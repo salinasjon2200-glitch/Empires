@@ -41,6 +41,8 @@ export interface ActionResolutionAdapter<TState, TAction extends EngineAction, T
     probabilities: OutcomeProbabilities,
     state: TState,
   ) => Promise<{ state: TState; result: TResult }>;
+  /** Optional terminal condition for scenarios that end mid-turn. */
+  shouldStop?: (state: TState) => boolean;
 }
 
 function assertValidTieOrder<TAction extends EngineAction>(
@@ -118,6 +120,9 @@ export async function resolveActionsInPriorityOrder<
       state = applied.state;
       orderedActions.push(action);
       results.push({ action, probabilities, roll, result: applied.result });
+      if (adapter.shouldStop?.(state)) {
+        return { finalState: state, orderedActions, results };
+      }
     }
   }
 
