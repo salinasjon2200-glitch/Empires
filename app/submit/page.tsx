@@ -15,7 +15,19 @@ export default function SubmitPage() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [submittedNames, setSubmittedNames] = useState<Set<string>>(new Set());
   const [year, setYear] = useState(2032);
-  const [actionText, setActionText] = useState('');
+  const SLOT_DEFINITIONS = [
+    { slotId: 'military-1', label: 'Military 1', category: 'Military' },
+    { slotId: 'military-2', label: 'Military 2', category: 'Military' },
+    { slotId: 'economic-1', label: 'Economic 1', category: 'Economic' },
+    { slotId: 'economic-2', label: 'Economic 2', category: 'Economic' },
+    { slotId: 'diplomatic-1', label: 'Diplomatic 1', category: 'Diplomatic' },
+    { slotId: 'diplomatic-2', label: 'Diplomatic 2', category: 'Diplomatic' },
+    { slotId: 'wildcard-1', label: 'Wildcard', category: 'Any category' },
+  ] as const;
+  type SlotId = (typeof SLOT_DEFINITIONS)[number]['slotId'];
+  type SlotDraft = { slotId: SlotId; text: string; priority: number };
+  const emptySlots = (): SlotDraft[] => SLOT_DEFINITIONS.map(slot => ({ slotId: slot.slotId, text: '', priority: 0 }));
+  const [actionSlots, setActionSlots] = useState<SlotDraft[]>(emptySlots);
   const [justSubmitted, setJustSubmitted] = useState(false); // optimistic flag for this session only
   const yearRef = useRef(2032);
   const [loading, setLoading] = useState(false);
@@ -69,7 +81,7 @@ export default function SubmitPage() {
           yearRef.current = serverYear;
           setYear(serverYear);
           setJustSubmitted(false);
-          setActionText('');
+          setActionSlots(emptySlots());
           // Refresh map and players for the new year
           const [mapR, playersR] = await Promise.all([
             fetch('/api/map/territories').then(r => r.json()),
@@ -97,17 +109,24 @@ export default function SubmitPage() {
     return () => clearInterval(interval);
   }, [lastTurnAt]);
 
+  const priorityTotal = actionSlots.reduce((sum, slot) => sum + slot.priority, 0);
+  const activeActionCount = actionSlots.filter(slot => slot.priority > 0).length;
+
+  function updateSlot(slotId: SlotId, changes: Partial<SlotDraft>) {
+    setActionSlots(current => current.map(slot => slot.slotId === slotId ? { ...slot, ...changes } : slot));
+  }
+
   async function submitAction() {
-    if (!actionText.trim() || !session) return;
+    if (!session || session.isMergedLeader) return;
     setLoading(true); setError('');
     const r = await fetch('/api/turns/actions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.sessionToken}` },
-      body: JSON.stringify({ action: actionText }),
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.sessionToken },
+      body: JSON.stringify({ slots: actionSlots }),
     });
     const d = await r.json();
     if (r.ok) {
-      if (session) setSubmittedNames(prev => { const s = new Set(Array.from(prev)); s.add(session.playerName); return s; });
+      setSubmittedNames(prev => { const s = new Set(Array.from(prev)); s.add(session.playerName); return s; });
       setJustSubmitted(true);
       setEditing(false);
     } else {
@@ -119,20 +138,22 @@ export default function SubmitPage() {
   async function startEditing() {
     if (!session) return;
     setEditing(true);
-    if (!actionText.trim()) {
-      // Fetch their saved action to pre-fill the textarea
-      try {
-        const r = await fetch('/api/turns/actions', {
-          headers: { 'Authorization': `Bearer ${session.sessionToken}` },
-        });
-        if (r.ok) {
-          const d = await r.json();
-          if (d.action) setActionText(d.action);
+    try {
+      const r = await fetch('/api/turns/actions', {
+        headers: { 'Authorization': 'Bearer ' + session.sessionToken },
+      });
+      if (r.ok) {
+        const d = await r.json();
+        if (Array.isArray(d.structuredAction?.slots)) {
+          const saved = d.structuredAction.slots as SlotDraft[];
+          setActionSlots(SLOT_DEFINITIONS.map(def => saved.find(s => s.slotId === def.slotId) ?? { slotId: def.slotId, text: '', priority: 0 }));
+        } else {
+          setActionSlots(emptySlots());
+          if (d.action) setError('Your previous submission used the old format. It remains preserved in the game record; this form starts a new structured submission.');
         }
-      } catch {}
-    }
+      }
+    } catch {}
   }
-
   // For merged leaders, submission is tracked under the empire name
   const submissionKey = session?.isMergedLeader ? session.empireName : session?.playerName ?? '';
   const submitted = justSubmitted || (!!session && submittedNames.has(submissionKey));
@@ -257,20 +278,37 @@ export default function SubmitPage() {
                 )}
                 <p className="label">{editing ? `Edit Your Actions for Year ${year}` : `Declare Your Actions for Year ${year}`}</p>
                 <p className="text-sm" style={{ color: 'var(--text2)' }}>
-                  Describe everything your empire does this year. Be specific. The AI GM evaluates all actions for realism.
-                  Fantasy and impossible actions will be rejected or downscaled.
+                  Submit up to seven orders. Each order must match its slot category, and all orders share 100 Priority Points. Higher priorities are evaluated first.
                 </p>
-              <textarea
-  className="input"
-  style={{ minHeight: 200 }}
-  placeholder="This year, our empire will... (1000 character maximum)"
-  value={actionText}
-  maxLength={1000}
-  onChange={e => setActionText(e.target.value)}
-/>
-<p className="text-xs text-right" style={{ color: actionText.length >= 1000 ? 'var(--danger)' : 'var(--text2)' }}>
-  {actionText.length}/1000 characters
-</p>
+                {!session.isMergedLeader && (
+                  <>
+                    <div className="flex items-center justify-between rounded px-3 py-2" style={{ background: 'var(--surface2)' }}>
+                      <span className="text-sm font-semibold">Priority Points assigned</span>
+                      <span className="font-bold" style={{ color: priorityTotal > 100 ? 'var(--danger)' : 'var(--accent)' }}>{priorityTotal}/100</span>
+                    </div>
+                    <div className="space-y-3">
+                      {SLOT_DEFINITIONS.map(slot => {
+                        const draft = actionSlots.find(item => item.slotId === slot.slotId)!;
+                        return (
+                          <div key={slot.slotId} className="rounded p-3 space-y-2" style={{ border: '1px solid var(--border)', background: 'var(--surface2)' }}>
+                            <div className="flex items-center justify-between gap-3">
+                              <label className="font-semibold text-sm">{slot.label} <span className="text-xs font-normal" style={{ color: 'var(--text2)' }}>({slot.category})</span></label>
+                              <select className="input" style={{ width: 110 }} value={draft.priority} onChange={e => updateSlot(slot.slotId, { priority: Number(e.target.value) })}>
+                                <option value={0}>Skip (0)</option>
+                                {Array.from({ length: 91 }, (_, i) => i + 10).map(value => <option key={value} value={value}>{value} PP</option>)}
+                              </select>
+                            </div>
+                            <textarea className="input" style={{ minHeight: 72 }} placeholder={draft.priority === 0 ? 'Set priority above 0 to use this slot…' : 'Describe this action (100 characters maximum)…'} value={draft.text} maxLength={100} disabled={draft.priority === 0} onChange={e => updateSlot(slot.slotId, { text: e.target.value })} />
+                            <p className="text-xs text-right" style={{ color: draft.text.length >= 100 ? 'var(--danger)' : 'var(--text2)' }}>{draft.text.length}/100 characters</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <p className="text-xs" style={{ color: 'var(--text2)' }}>{activeActionCount} active orders. Unused slots cost no Priority Points.</p>
+                  </>
+                )}
+                {session.isMergedLeader && <p className="text-sm" style={{ color: 'var(--text2)' }}>Merged-leader structured submissions are not enabled yet; the existing merged-leader submission system is preserved.</p>}
+
                 {error && <p className="danger text-sm">{error}</p>}
                 <div className="flex gap-3">
                   {editing && (
@@ -278,7 +316,7 @@ export default function SubmitPage() {
                       Cancel
                     </button>
                   )}
-                  <button className="btn-primary flex-1" onClick={submitAction} disabled={loading || !actionText.trim()}>
+                  <button className="btn-primary flex-1" onClick={submitAction} disabled={loading || session.isMergedLeader || activeActionCount === 0 || priorityTotal > 100 || actionSlots.some(slot => slot.priority > 0 && !slot.text.trim())}>
                     {loading ? 'Saving...' : editing ? 'Save Changes' : 'Declare Actions'}
                   </button>
                 </div>
