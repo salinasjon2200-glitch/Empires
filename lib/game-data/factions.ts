@@ -39,7 +39,13 @@ export const BLOC_FACTIONS: Record<string, BlocStats> = {
     economicSubstats: { currencyStability: 95, wages: 100, industrialProductivity: 82, financialProductivity: 93, naturalResources: 55 },
     buffs: ['Silicon Shield: best starting cyber-warfare capabilities and advanced warfare defense', 'Soft Power: one extra diplomatic action'],
     debuffs: ['Strategic suffocation: starts with no reliable way of producing energy without trade'],
-    memberStates: ['Slovenia', 'Estonia', 'Cyprus', 'Luxembourg', 'Malta'],
+    memberStates: [
+      'Austria', 'Belgium', 'Bulgaria', 'Croatia', 'Cyprus', 'Czechia',
+      'Denmark', 'Estonia', 'Finland', 'France', 'Germany', 'Greece',
+      'Hungary', 'Ireland', 'Italy', 'Latvia', 'Lithuania', 'Luxembourg',
+      'Malta', 'Netherlands', 'Poland', 'Portugal', 'Romania', 'Slovakia',
+      'Slovenia', 'Spain', 'Sweden',
+    ],
   },
   'Meridian Axis': {
     military: 41.6, economic: 60.4,
