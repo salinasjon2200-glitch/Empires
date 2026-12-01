@@ -289,7 +289,7 @@ export default function SubmitPage() {
                 )}
                 <p className="label">{editing ? `Edit Your Actions for Year ${year}` : `Declare Your Actions for Year ${year}`}</p>
                 <p className="text-sm" style={{ color: 'var(--text2)' }}>
-                  Submit up to seven orders. Each order must match its slot category, and all orders share 100 Priority Points. Higher priorities are evaluated first.
+                  Submit every available action slot. Category-specific bonus slots appear when your bloc qualifies through faction abilities or control of neutral nations. All orders share 100 Priority Points. Higher priorities are evaluated first; equal priorities are ordered contextually by the AI.
                 </p>
                 {!session.isMergedLeader && (
                   <>
