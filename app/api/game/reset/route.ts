@@ -55,6 +55,22 @@ export async function POST(req: NextRequest) {
 
   const archiveYears = (archive ?? []) as number[];
   const playerList = (players ?? []) as Player[];
+  const currentYear = currentState?.currentYear ?? startYear;
+  knownKeys.push(
+    `turn:${currentYear}:actions`,
+    `turn:${currentYear}:structured-actions`,
+    `turn:${currentYear}:action-resolution`,
+    `turn:${currentYear}:summary`,
+    `turn:${currentYear}:advisors`,
+    `turn:${currentYear}:processing`,
+    `turn:${currentYear}:codes`,
+    `turn:${currentYear}:stats`,
+  );
+  for (const player of playerList) {
+    if (player.isMerged || player.leaders) {
+      knownKeys.push(`turn:${currentYear}:leader-actions:${player.empire}`);
+    }
+  }
   const groupList = (groups ?? []) as Group[];
 
   for (const year of archiveYears) {
