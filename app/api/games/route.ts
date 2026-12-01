@@ -94,7 +94,8 @@ export async function POST(req: NextRequest) {
 
   if (normalizedScenario === 'cold-war-1949') {
     // Keep the scenario rules and historical leader roster in the game namespace.
-    // The live influence map is initialized separately once the two players join.
+    // Regional starting influence is intentionally not fabricated here; it is a
+    // separate scenario initialization step because the rules assign it to AI.
     await dbSet(`${id}:scenario:config`, COLD_WAR_1949_SCENARIO);
     await dbSet(`${id}:scenario:leaders`, COLD_WAR_LEADERS);
     await dbSet(`${id}:scenario:stats`, COLD_WAR_1949_SCENARIO.startingStats);
