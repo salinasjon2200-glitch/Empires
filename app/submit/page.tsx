@@ -16,6 +16,7 @@ export default function SubmitPage() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [submittedNames, setSubmittedNames] = useState<Set<string>>(new Set());
   const [year, setYear] = useState(2032);
+  const [scenarioId, setScenarioId] = useState('main');
   type SlotDraft = { slotId: string; text: string; priority: number };
   const controlledTerritories = Object.entries(territories as Record<string, { empire?: string }>)
     .filter(([, territory]) => territory.empire === session?.empireName)
@@ -50,6 +51,7 @@ export default function SubmitPage() {
       setPlayers(playerData.players ?? []);
       const yr = state.currentYear ?? 2032;
       setYear(yr);
+      setScenarioId(state.scenarioId ?? 'main');
       yearRef.current = yr;
       if (state.lastTurnCompletedAt) setLastTurnAt(state.lastTurnCompletedAt);
 
@@ -209,6 +211,7 @@ export default function SubmitPage() {
           </div>
           <div className="flex gap-3">
             <Link href="/results" className="btn-ghost text-sm">Results →</Link>
+            {scenarioId === 'cold-war-1949' && <Link href="/cold-war" className="btn-ghost text-sm">Cold War Status</Link>}
             <Link href="/warchest" className="btn-ghost text-sm">💰 War Chest</Link>
             <Link href="/gm" className="btn-ghost text-sm">GM</Link>
           </div>
