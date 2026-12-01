@@ -72,7 +72,7 @@ export const COLD_WAR_LEADERS: ColdWarLeader[] = [
   { faction: 'USA', name: 'The Shah', startYear: 1952, endYear: 1954, territory: 'Persia' },
   { faction: 'USA', name: 'Carlos Castillo Armas', startYear: 1953, endYear: 1955, territory: 'Central America' },
   { faction: 'USA', name: 'Duong Van Minh', startYear: 1962, endYear: 1964, territory: 'South Vietnam' },
-  { faction: 'USA', name: 'Humberto', startYear: 1963, endYear: 1965, territory: 'Brazil' },
+  { faction: 'USA', name: 'Humberto', startYear: 1963, endYear: 1965, territory: 'Brazil/Central S. America' },
   { faction: 'USA', name: 'Mobutu Sese Seko', startYear: 1964, endYear: 1966, territory: 'Central Africa' },
   { faction: 'USA', name: 'Suharto', startYear: 1966, endYear: 1968, territory: 'Indonesian Islands' },
   { faction: 'USA', name: 'Lon Nol', startYear: 1969, endYear: 1971, territory: 'S.E. Asia' },
