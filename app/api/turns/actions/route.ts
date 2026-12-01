@@ -13,15 +13,6 @@ export async function GET(req: NextRequest) {
   const k = gk(gameId);
 
   const state = await dbGet<GameState>(k('game:state'));
-  if (state?.scenarioId === 'cold-war-1949') {
-    const scenarioState = await dbGet<{ winner?: string }>(k('scenario:state'));
-    if (scenarioState?.winner) {
-      return NextResponse.json(
-        { error: `The Cold War scenario has ended. ${scenarioState.winner} won.` },
-        { status: 403 },
-      );
-    }
-  }
   const year = state?.currentYear ?? 2032;
   const actions = await dbGet<Record<string, string>>(k(`turn:${year}:actions`)) ?? {};
 
@@ -74,6 +65,15 @@ export async function POST(req: NextRequest) {
   }
 
   const state = await dbGet<GameState>(k('game:state'));
+  if (state?.scenarioId === 'cold-war-1949') {
+    const scenarioState = await dbGet<{ winner?: string }>(k('scenario:state'));
+    if (scenarioState?.winner) {
+      return NextResponse.json(
+        { error: `The Cold War scenario has ended. ${scenarioState.winner} won.` },
+        { status: 403 },
+      );
+    }
+  }
   const year = state?.currentYear ?? 2032;
 
   let body: { action?: unknown; slots?: unknown };
