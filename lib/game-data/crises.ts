@@ -2,7 +2,7 @@ export interface CrisisDefinition {
   id: string;
   name: string;
   description: string;
-  initialState: Record<string, number | string | boolean>;
+  initialState: Record<string, number | string | boolean | null>;
   endingCondition: string;
 }
 
@@ -15,6 +15,9 @@ export const CRISIS_DEFINITIONS: CrisisDefinition[] = [
       thinkingSpeed: 1,
       operationalSecurity: 100,
       serverIndependence: 0,
+      // The specification does not prescribe a starting Compute pool.
+      // Leave it unset for the GM/scenario configuration rather than inventing one.
+      compute: null,
     },
     endingCondition: 'The AI crisis ends when AI Compute reaches 0.',
   },
