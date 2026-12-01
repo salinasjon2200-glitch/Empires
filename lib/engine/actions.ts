@@ -1,0 +1,141 @@
+/**
+ * Structured action submission rules for the main bloc action system.
+ *
+ * This module is deliberately independent of the UI and database so the same
+ * validation can be reused by player submission, GM tools, and turn processing.
+ */
+
+export const ACTION_MAX_LENGTH = 100;
+export const PRIORITY_POINTS_PER_TURN = 100;
+
+export const ACTION_SLOTS = [
+  { id: 'military-1', category: 'military' },
+  { id: 'military-2', category: 'military' },
+  { id: 'economic-1', category: 'economic' },
+  { id: 'economic-2', category: 'economic' },
+  { id: 'diplomatic-1', category: 'diplomatic' },
+  { id: 'diplomatic-2', category: 'diplomatic' },
+  { id: 'wildcard-1', category: 'wildcard' },
+] as const;
+
+export type ActionSlotId = (typeof ACTION_SLOTS)[number]['id'];
+export type ActionCategory = (typeof ACTION_SLOTS)[number]['category'];
+
+export interface ActionSlotSubmission {
+  slotId: ActionSlotId;
+  text: string;
+  priority: number;
+}
+
+export interface StructuredActionSubmission {
+  slots: ActionSlotSubmission[];
+}
+
+export interface ActionValidationResult {
+  valid: boolean;
+  error?: string;
+  submission?: StructuredActionSubmission;
+}
+
+const slotById = new Map<string, (typeof ACTION_SLOTS)[number]>(
+  ACTION_SLOTS.map((slot) => [slot.id, slot]),
+);
+
+/**
+ * Validate an untrusted request body. Slot categories are assigned by the
+ * server from slotId; clients cannot turn a military slot into another type.
+ */
+export function validateActionSubmission(input: unknown): ActionValidationResult {
+  if (!input || typeof input !== 'object' || !('slots' in input)) {
+    return { valid: false, error: 'A structured action submission is required.' };
+  }
+
+  const rawSlots = (input as { slots?: unknown }).slots;
+  if (!Array.isArray(rawSlots) || rawSlots.length !== ACTION_SLOTS.length) {
+    return {
+      valid: false,
+      error: 'You must submit all seven action slots. Leave unused slots blank with 0 priority.',
+    };
+  }
+
+  const seen = new Set<string>();
+  const slots: ActionSlotSubmission[] = [];
+  let totalPriority = 0;
+
+  for (const raw of rawSlots) {
+    if (!raw || typeof raw !== 'object') {
+      return { valid: false, error: 'Each action slot must be a valid object.' };
+    }
+
+    const candidate = raw as { slotId?: unknown; text?: unknown; priority?: unknown };
+    if (typeof candidate.slotId !== 'string' || !slotById.has(candidate.slotId)) {
+      return { valid: false, error: 'An action slot has an unknown slot ID.' };
+    }
+    if (seen.has(candidate.slotId)) {
+      return { valid: false, error: 'Each action slot can only be submitted once.' };
+    }
+    seen.add(candidate.slotId);
+
+    if (typeof candidate.text !== 'string') {
+      return { valid: false, error: 'Action text must be a string.' };
+    }
+    const text = candidate.text.trim();
+    if (text.length > ACTION_MAX_LENGTH) {
+      return { valid: false, error: `Each action is limited to ${ACTION_MAX_LENGTH} characters.` };
+    }
+
+    if (
+      typeof candidate.priority !== 'number' ||
+      !Number.isInteger(candidate.priority) ||
+      (candidate.priority !== 0 && (candidate.priority < 10 || candidate.priority > 100))
+    ) {
+      return { valid: false, error: 'Priority must be 0 or a whole number from 10 to 100.' };
+    }
+
+    if (candidate.priority === 0 && text.length > 0) {
+      return { valid: false, error: 'Clear the action text when setting its priority to 0.' };
+    }
+    if (candidate.priority > 0 && text.length === 0) {
+      return { valid: false, error: 'Enter an action or set its priority to 0 to skip that slot.' };
+    }
+
+    totalPriority += candidate.priority;
+    slots.push({
+      slotId: candidate.slotId as ActionSlotId,
+      text,
+      priority: candidate.priority,
+    });
+  }
+
+  if (seen.size !== ACTION_SLOTS.length) {
+    return { valid: false, error: 'One or more required action slots are missing.' };
+  }
+  if (totalPriority > PRIORITY_POINTS_PER_TURN) {
+    return {
+      valid: false,
+      error: `You have ${PRIORITY_POINTS_PER_TURN} Priority Points total; your assignments currently use ${totalPriority}.`,
+    };
+  }
+
+  // Return a canonical order regardless of the order supplied by the client.
+  const canonicalSlots = ACTION_SLOTS.map(
+    (definition) => slots.find((slot) => slot.slotId === definition.id)!,
+  );
+
+  return {
+    valid: true,
+    submission: { slots: canonicalSlots },
+  };
+}
+
+/** Human-readable form retained for the existing Perfect Knowledge pipeline. */
+export function formatStructuredActions(submission: StructuredActionSubmission): string {
+  return submission.slots
+    .filter((slot) => slot.priority > 0)
+    .sort((a, b) => b.priority - a.priority)
+    .map((slot) => {
+      const category = slotById.get(slot.slotId)!.category.toUpperCase();
+      return `[${category} | Priority ${slot.priority}/100] ${slot.text}`;
+    })
+    .join('\n');
+}
