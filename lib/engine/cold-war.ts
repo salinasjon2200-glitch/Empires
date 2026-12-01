@@ -188,7 +188,11 @@ export function expireColdWarLeaders(
 export function playColdWarLeader(
   activeLeaders: ColdWarLeader[],
   leader: ColdWarLeader,
+  year: number,
 ): ColdWarLeader[] {
+  if (!Number.isInteger(year) || year < leader.startYear || year > leader.endYear) {
+    throw new Error(`Leader ${leader.name} is not historically available in ${year}.`);
+  }
   if (!leader.territory) {
     throw new Error('This leader has no assigned territory and cannot be placed yet.');
   }
