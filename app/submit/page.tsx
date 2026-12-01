@@ -28,6 +28,7 @@ export default function SubmitPage() {
   type SlotDraft = { slotId: SlotId; text: string; priority: number };
   const emptySlots = (): SlotDraft[] => SLOT_DEFINITIONS.map(slot => ({ slotId: slot.slotId, text: '', priority: 0 }));
   const [actionSlots, setActionSlots] = useState<SlotDraft[]>(emptySlots);
+  const [legacyActionText, setLegacyActionText] = useState('');
   const [justSubmitted, setJustSubmitted] = useState(false); // optimistic flag for this session only
   const yearRef = useRef(2032);
   const [loading, setLoading] = useState(false);
@@ -117,12 +118,13 @@ export default function SubmitPage() {
   }
 
   async function submitAction() {
-    if (!session || session.isMergedLeader) return;
+    if (!session) return;
+    if (session.isMergedLeader && !legacyActionText.trim()) return;
     setLoading(true); setError('');
     const r = await fetch('/api/turns/actions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.sessionToken },
-      body: JSON.stringify({ slots: actionSlots }),
+      body: JSON.stringify(session.isMergedLeader ? { action: legacyActionText } : { slots: actionSlots }),
     });
     const d = await r.json();
     if (r.ok) {
@@ -144,7 +146,9 @@ export default function SubmitPage() {
       });
       if (r.ok) {
         const d = await r.json();
-        if (Array.isArray(d.structuredAction?.slots)) {
+        if (session.isMergedLeader) {
+          setLegacyActionText(d.action ?? '');
+        } else if (Array.isArray(d.structuredAction?.slots)) {
           const saved = d.structuredAction.slots as SlotDraft[];
           setActionSlots(SLOT_DEFINITIONS.map(def => saved.find(s => s.slotId === def.slotId) ?? { slotId: def.slotId, text: '', priority: 0 }));
         } else {
@@ -307,7 +311,11 @@ export default function SubmitPage() {
                     <p className="text-xs" style={{ color: 'var(--text2)' }}>{activeActionCount} active orders. Unused slots cost no Priority Points.</p>
                   </>
                 )}
-                {session.isMergedLeader && <p className="text-sm" style={{ color: 'var(--text2)' }}>Merged-leader structured submissions are not enabled yet; the existing merged-leader submission system is preserved.</p>}
+                {session.isMergedLeader && <>
+                  <p className="text-sm" style={{ color: 'var(--text2)' }}>Merged-leader submissions continue using the existing shared-leadership system.</p>
+                  <textarea className="input" style={{ minHeight: 160 }} placeholder="Describe your leader's orders… (1000 character maximum)" value={legacyActionText} maxLength={1000} onChange={e => setLegacyActionText(e.target.value)} />
+                  <p className="text-xs text-right" style={{ color: 'var(--text2)' }}>{legacyActionText.length}/1000 characters</p>
+                </>}
 
                 {error && <p className="danger text-sm">{error}</p>}
                 <div className="flex gap-3">
@@ -316,7 +324,7 @@ export default function SubmitPage() {
                       Cancel
                     </button>
                   )}
-                  <button className="btn-primary flex-1" onClick={submitAction} disabled={loading || session.isMergedLeader || activeActionCount === 0 || priorityTotal > 100 || actionSlots.some(slot => slot.priority > 0 && !slot.text.trim())}>
+                  <button className="btn-primary flex-1" onClick={submitAction} disabled={loading || (session.isMergedLeader ? !legacyActionText.trim() : activeActionCount === 0 || priorityTotal > 100 || actionSlots.some(slot => slot.priority > 0 && !slot.text.trim()))}>
                     {loading ? 'Saving...' : editing ? 'Save Changes' : 'Declare Actions'}
                   </button>
                 </div>
