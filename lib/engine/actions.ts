@@ -54,7 +54,7 @@ export function getActionSlotsForBloc(
 }
 
 export interface ActionSlotSubmission {
-  slotId: ActionSlotId;
+  slotId: string;
   text: string;
   priority: number;
 }
