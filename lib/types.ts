@@ -39,6 +39,8 @@ export interface GameState {
     startedYear: number;
     state: Record<string, number | string | boolean | null>;
   } | null;
+  /** Separate strategic capability scores; legacy EmpireStats remain untouched. */
+  blocCapabilities?: Record<string, { military: number; economic: number }>;
 }
 
 export interface GameInstance {
