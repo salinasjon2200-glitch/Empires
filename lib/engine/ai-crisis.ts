@@ -57,9 +57,11 @@ export function applyAIAccelerationChanges(
     if (!Number.isFinite(changes.computeDelta)) {
       throw new Error('AI Compute change must be finite.');
     }
-    // A null pool means no starting Compute was configured; a faction may
-    // still create the first Compute through a successful action.
-    next.compute = Math.max(0, (current.compute ?? 0) + changes.computeDelta);
+    // A null pool remains unconfigured when the action makes no Compute change.
+    // A successful positive change may create the first Compute pool.
+    next.compute = current.compute === null && changes.computeDelta === 0
+      ? null
+      : Math.max(0, (current.compute ?? 0) + changes.computeDelta);
   }
 
   return next;
