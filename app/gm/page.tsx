@@ -1943,6 +1943,11 @@ async function runAlerts(targetYear: number) {
         <option value="cold-war-1949">Cold War (1949)</option>
       </select>
     </div>
+    {newGameScenario === 'cold-war-1949' && (
+      <div className="col-span-2 rounded px-3 py-2 text-sm" style={{ border: '1px solid var(--danger)', background: 'rgba(220, 38, 38, 0.08)', color: 'var(--text)' }}>
+        <strong>Asymmetric balance warning:</strong> This scenario is intentionally not fair or balanced. The better player should play the USSR; the worse player should play the USA.
+      </div>
+    )}
     <div>
       <label className="label">Start Year</label>
       <input
