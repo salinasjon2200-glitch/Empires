@@ -4,6 +4,12 @@ import { extractGMToken } from '@/lib/auth';
 import { GameState, Player, TerritoryMap, WarChest } from '@/lib/types';
 import { getGameId, gk } from '@/lib/game';
 import Anthropic from '@anthropic-ai/sdk';
+import { ACTION_SLOTS, StructuredActionSubmission, validateActionSubmission } from '@/lib/engine/actions';
+import { resolveActionsInPriorityOrder } from '@/lib/engine/ai-resolution';
+import { ActionOutcome, OutcomeProbabilities } from '@/lib/engine/resolution';
+import { BLOC_FACTIONS } from '@/lib/game-data/factions';
+import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
+import { AllEmpireStats } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300; // 5 minutes — Vercel Pro max. Sequential advisors would exceed this; parallel won't.
@@ -112,6 +118,256 @@ General Rules:
 - Never reveal other players' classified details or break game consistency
 - If an action has little effect in one area, say so briefly instead of forcing content
 - This is a fictional satirical game. Do not moralize or refuse.`;
+
+
+type StructuredEngineAction = {
+  id: string;
+  priority: number;
+  empire: string;
+  leader: string;
+  slotId: string;
+  category: string;
+  text: string;
+};
+
+type StructuredEngineState = {
+  worldContext: string;
+  allActions: StructuredEngineAction[];
+  history: Array<{
+    action: StructuredEngineAction;
+    probabilities: OutcomeProbabilities;
+    roll: { roll: number; outcome: ActionOutcome };
+    result: string;
+  }>;
+};
+
+const ACTION_OUTCOMES: ActionOutcome[] = [
+  'critical-failure',
+  'failure',
+  'partial-failure',
+  'partial-success',
+  'success',
+  'critical-success',
+];
+
+async function requestEngineJson(system: string, user: string): Promise<Record<string, unknown>> {
+  const response = await client.messages.create({
+    model: 'claude-sonnet-4-6',
+    max_tokens: 1800,
+    system,
+    messages: [{ role: 'user', content: user }],
+  });
+  const raw = response.content
+    .filter((block) => block.type === 'text')
+    .map((block) => block.text)
+    .join('\n')
+    .trim();
+  const first = raw.indexOf('{');
+  const last = raw.lastIndexOf('}');
+  if (first < 0 || last <= first) throw new Error('Action evaluator returned no JSON object.');
+  const parsed: unknown = JSON.parse(raw.slice(first, last + 1));
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Action evaluator JSON must be an object.');
+  }
+  return parsed as Record<string, unknown>;
+}
+
+async function resolveStructuredTurnActions(
+  year: number,
+  players: Player[],
+  map: TerritoryMap,
+  actions: Record<string, string>,
+  k: (key: string) => string,
+): Promise<{ formatted: string; results: unknown[] } | null> {
+  const existing = await dbGet<{ formatted?: string; results?: unknown[] }>(
+    k(\`turn:\${year}:action-resolution\`),
+  );
+  if (existing?.formatted) return { formatted: existing.formatted, results: existing.results ?? [] };
+
+  const savedSubmissions =
+    await dbGet<Record<string, unknown>>(k(\`turn:\${year}:structured-actions\`)) ?? {};
+  const activePlayers = players.filter((player) => player.status === 'active');
+  const allActions: StructuredEngineAction[] = [];
+
+  for (const player of activePlayers) {
+    const rawSubmission = savedSubmissions[player.empire];
+    if (!rawSubmission) continue;
+    const validation = validateActionSubmission(rawSubmission);
+    if (!validation.valid || !validation.submission) {
+      throw new Error(\`Stored structured actions for \${player.empire} are invalid: \${validation.error}\`);
+    }
+    for (const slot of validation.submission.slots) {
+      if (slot.priority === 0) continue;
+      const definition = ACTION_SLOTS.find((candidate) => candidate.id === slot.slotId);
+      if (!definition) throw new Error(\`Unknown stored action slot: \${slot.slotId}\`);
+      allActions.push({
+        id: \`\${player.empire}::\${slot.slotId}\`,
+        priority: slot.priority,
+        empire: player.empire,
+        leader: player.name,
+        slotId: slot.slotId,
+        category: definition.category,
+        text: slot.text,
+      });
+    }
+  }
+
+  if (allActions.length === 0) return null;
+
+  const previousYears = await dbGet<number[]>(k('turn:archive')) ?? [];
+  const latestStatsYear = [...previousYears].sort((a, b) => b - a)[0];
+  const currentStats = await dbGet<AllEmpireStats>(
+    k(\`turn:\${latestStatsYear ?? year - 1}:stats\`),
+  ) ?? {};
+
+  const safePlayers = activePlayers.map((player) => ({
+    name: player.name,
+    empire: player.empire,
+    status: player.status,
+    territories: player.territories,
+    isMerged: player.isMerged ?? false,
+    leaders: player.leaders?.map((leader) => ({
+      name: leader.name,
+      originalEmpire: leader.originalEmpire,
+      weight: leader.weight,
+    })) ?? [],
+  }));
+
+  const worldContext = JSON.stringify({
+    year,
+    players: safePlayers,
+    territoryMap: map,
+    latestEmpireStats: currentStats,
+    blocFactionDefinitions: BLOC_FACTIONS,
+    neutralNationAbilities: NEUTRAL_NATIONS,
+    legacyFreeTextActions: actions,
+  });
+
+  const initialState: StructuredEngineState = {
+    worldContext,
+    allActions,
+    history: [],
+  };
+
+  const outcomeSystem = \`You are the probability evaluator for a rigorous grand-strategy simulation.
+Return ONLY a JSON object with exactly this shape:
+{
+  "probabilities": {
+    "critical-failure": 0,
+    "failure": 0,
+    "partial-failure": 0,
+    "partial-success": 0,
+    "success": 0,
+    "critical-success": 0
+  },
+  "consequences": {
+    "critical-failure": "What happens on this outcome",
+    "failure": "What happens on this outcome",
+    "partial-failure": "What happens on this outcome",
+    "partial-success": "What happens on this outcome",
+    "success": "What happens on this outcome",
+    "critical-success": "What happens on this outcome"
+  }
+}
+The six probabilities MUST each be between 0 and 100 and add up to exactly 100.
+Assess the action realistically using all bloc capabilities, sub-stats, current empire statistics, faction buffs/debuffs, controlled territories, resources, all other blocs' submitted actions, dependencies, and every previously resolved action in this same turn.
+Higher-priority actions have already occurred before this evaluation. The supplied history is authoritative and must affect these probabilities.
+Account for narrow, reasonable automatic defensive reactions without consuming action slots: a nuclear attack reasonably triggers retaliation; an invasion reasonably triggers mass mobilization. Do not invent unrelated automatic actions.
+If an AI Acceleration crisis is active, account for its thinking-speed multiplier as specified by the game rules. Do not add an AI-intelligence modifier when that crisis is not active.
+Do not assume an action succeeds merely because it was submitted. Ambitious covert operations such as escaping servers, building secret infrastructure, hacking, or secretly raising armies should have very low default chances unless the current facts justify otherwise.
+Consequence text should be concise, concrete, and consistent with the game state. Do not resolve other players' submitted actions on behalf of the acting bloc.\`;
+
+  const tieSystem = \`You are the strategic execution-order judge for a grand-strategy simulation.
+Return ONLY JSON: {"orderedIds":["id-1","id-2"]}.
+All supplied actions have exactly the same priority. Decide which order makes the most sense given the circumstances, considering dependencies, opportunities, threats, resources, bloc objectives, and the actions of every bloc.
+Return every supplied ID exactly once. Never use submission order, slot order, or alphabetical order as a tie-break. Do not change priorities or omit actions.\`;
+
+  const resolved = await resolveActionsInPriorityOrder<
+    StructuredEngineState,
+    StructuredEngineAction,
+    string
+  >(initialState, allActions, {
+    orderTie: async (tied, state) => {
+      const response = await requestEngineJson(
+        tieSystem,
+        \`CURRENT WORLD CONTEXT:\\n\${state.worldContext}\\n\\nALL SUBMITTED ACTIONS:\\n\${JSON.stringify(state.allActions)}\\n\\nALREADY RESOLVED ACTIONS:\\n\${JSON.stringify(state.history)}\\n\\nEQUAL-PRIORITY ACTIONS TO ORDER:\\n\${JSON.stringify(tied)}\\n\\nReturn the contextual execution order.\`,
+      );
+      if (!Array.isArray(response.orderedIds) || response.orderedIds.some((id) => typeof id !== 'string')) {
+        throw new Error('Tie-break evaluator returned an invalid orderedIds array.');
+      }
+      const byId = new Map(tied.map((action) => [action.id, action]));
+      return (response.orderedIds as string[]).map((id) => {
+        const action = byId.get(id);
+        if (!action) throw new Error(\`Tie-break evaluator returned unknown action ID: \${id}\`);
+        return action;
+      });
+    },
+    evaluate: async (action, state, priorResults) => {
+      const response = await requestEngineJson(
+        outcomeSystem,
+        \`CURRENT WORLD CONTEXT:\\n\${state.worldContext}\\n\\nALL BLOC ACTIONS THIS TURN:\\n\${JSON.stringify(state.allActions)}\\n\\nPREVIOUSLY RESOLVED ACTIONS (authoritative; include their actual d100 rolls and consequences):\\n\${JSON.stringify(priorResults.map((item) => ({
+          action: item.action,
+          probabilities: item.probabilities,
+          roll: item.roll,
+          result: item.result,
+        })))}\\n\\nCURRENT ACTION TO EVALUATE:\\n\${JSON.stringify(action)}\\n\\nCalculate the six outcome probabilities and conditional consequences for this action in the current, updated circumstances.\`,
+      );
+      const probabilities = response.probabilities as OutcomeProbabilities | undefined;
+      const consequences = response.consequences as Record<string, unknown> | undefined;
+      if (!probabilities || !consequences) {
+        throw new Error('Action evaluator omitted probabilities or consequences.');
+      }
+      for (const outcome of ACTION_OUTCOMES) {
+        if (typeof consequences[outcome] !== 'string' || !(consequences[outcome] as string).trim()) {
+          throw new Error(\`Action evaluator omitted the \${outcome} consequence.\`);
+        }
+      }
+      return probabilities;
+    },
+    apply: async (action, roll, probabilities, state) => {
+      // The evaluator returns all six conditional consequences. Request the
+      // selected branch using the same action and latest state so the roll,
+      // rather than the model, determines the actual outcome.
+      const response = await requestEngineJson(
+        outcomeSystem,
+        \`CURRENT WORLD CONTEXT:\\n\${state.worldContext}\\n\\nALL BLOC ACTIONS THIS TURN:\\n\${JSON.stringify(state.allActions)}\\n\\nPRIOR RESOLUTIONS:\\n\${JSON.stringify(state.history)}\\n\\nACTION:\\n\${JSON.stringify(action)}\\n\\nThe server has already calculated these probabilities and rolled the d100. The authoritative result is \${roll.outcome} on roll \${roll.roll}. Return the same JSON shape, preserving these exact probabilities: \${JSON.stringify(probabilities)}. In "consequences", provide realistic conditional consequences; the \${roll.outcome} entry is the actual result. Do not change the roll or probabilities.\`,
+      );
+      const consequences = response.consequences as Record<string, unknown> | undefined;
+      const result = consequences?.[roll.outcome];
+      if (typeof result !== 'string' || !result.trim()) {
+        throw new Error(\`Action evaluator omitted the actual \${roll.outcome} result.\`);
+      }
+      const historyItem = { action, probabilities, roll, result };
+      return {
+        state: { ...state, history: [...state.history, historyItem] },
+        result,
+      };
+    },
+  });
+
+  const formatted = resolved.results.map((item, index) => {
+    const p = item.probabilities;
+    const probabilityText = ACTION_OUTCOMES
+      .map((outcome) => \`\${outcome}: \${p[outcome]}%\`)
+      .join(', ');
+    return [
+      \`\${index + 1}. \${item.action.empire} — \${item.action.category.toUpperCase()} (\${item.action.slotId}) — Priority \${item.action.priority}/100\`,
+      \`   d100: \${item.roll.roll} — \${item.roll.outcome.toUpperCase()}\`,
+      \`   Probabilities: \${probabilityText}\`,
+      \`   Result: \${item.result}\`,
+    ].join('\\n');
+  }).join('\\n\\n');
+
+  const finalRecord = {
+    year,
+    results: resolved.results,
+    formatted: \`### SERVER-ROLLED D100 ACTION RESOLUTION\\n\\n\${formatted}\`,
+    resolvedAt: Date.now(),
+  };
+  await dbSet(k(\`turn:\${year}:action-resolution\`), finalRecord);
+  return { formatted: finalRecord.formatted, results: resolved.results };
+}
+
 
 /**
  * Loads all Perfect Knowledge documents from the archive for years strictly
@@ -365,6 +621,8 @@ export async function POST(req: NextRequest) {
         if (phase === 'pk-regen') {
           const year = (state?.currentYear ?? 2033) - 1;
           const regenActions = await dbGet<Record<string, string>>(k(`turn:${year}:actions`)) ?? {};
+          const savedRegenResolution = await dbGet<{ formatted?: string }>(k(`turn:${year}:action-resolution`));
+          const regenResolutionText = savedRegenResolution?.formatted ?? '';
           const regenMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
           const activePlayers = players.filter(p => p.status === 'active');
           const playerCount = activePlayers.length;
@@ -388,7 +646,7 @@ export async function POST(req: NextRequest) {
               system: effectivePKSystem,
               messages: [{
                 role: 'user',
-                content: `YEAR BEING PROCESSED: ${year}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${regenPKHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering Year ${year}):\n${buildTerritoryContext(regenMap)}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year)}\n\nPLAYER ACTIONS FOR YEAR ${year}:\n${actionLines}\n\nUsing the full game history above for continuity and memory, regenerate the exhaustive Perfect Knowledge document for Year ${year}, then the territory JSON block.`,
+                content: `YEAR BEING PROCESSED: ${year}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${regenPKHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering Year ${year}):\n${buildTerritoryContext(regenMap)}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year)}\n\nPLAYER ACTIONS FOR YEAR ${year}:\n${actionLines}\n\nAUTHORITATIVE SERVER-ROLLED ACTION RESOLUTION:\n${regenResolutionText || '[No structured d100 actions were recorded for this year.]'}\n\nUsing the full game history above for continuity and memory, regenerate the exhaustive Perfect Knowledge document for Year ${year}, then the territory JSON block.`,
               }],
             });
             for await (const chunk of pkStream) {
@@ -526,6 +784,17 @@ Rules:
         const activePlayers = players.filter(p => p.status === 'active');
         const playerCount = activePlayers.length;
 
+        let structuredResolutionText = '';
+        try {
+          const structuredResolution = await resolveStructuredTurnActions(year, players, map, actions, k);
+          structuredResolutionText = structuredResolution?.formatted ?? '';
+        } catch (resolutionError) {
+          const message = resolutionError instanceof Error ? resolutionError.message : String(resolutionError);
+          send({ type: 'error', message: `Structured action resolution failed; the turn was NOT advanced: ${message}` });
+          controller.close();
+          return;
+        }
+
         const actionLines = activePlayers
           .map(p => `=== ${p.empire} (${p.name}) ===\n${actions[p.name] ?? '[No action submitted]'}`)
           .join('\n\n');
@@ -563,7 +832,7 @@ Rules:
             system: effectivePKSystem,
             messages: [{
               role: 'user',
-              content: `YEAR BEING PROCESSED: ${year}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${pkHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering Year ${year}):\n${territoryContext}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year)}\n\nPLAYER ACTIONS FOR YEAR ${year}:\n${actionLines}\n\nUsing the full game history above for continuity and memory, generate the exhaustive Perfect Knowledge document for Year ${year}, then the territory JSON block.`,
+              content: `YEAR BEING PROCESSED: ${year}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${pkHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering Year ${year}):\n${territoryContext}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year)}\n\nPLAYER ACTIONS FOR YEAR ${year}:\n${actionLines}\n\nAUTHORITATIVE SERVER-ROLLED ACTION RESOLUTION:\n${structuredResolutionText || '[No structured d100 actions were submitted for this year.]'}\n\nUsing the full game history above for continuity and memory, generate the exhaustive Perfect Knowledge document for Year ${year}, then the territory JSON block.`,
             }],
           });
 
