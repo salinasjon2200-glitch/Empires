@@ -60,13 +60,13 @@ function assertValidTieOrder<TAction extends EngineAction>(
 }
 
 /**
- * Resolves one bloc's actions in priority order. Equal-priority order is
+ * Resolves all supplied actions in priority order. The caller validates each bloc's separate 100-point budget before combining them. Equal-priority order is
  * delegated to the contextual evaluator; no submission-order fallback exists.
  *
  * Each action's probabilities are calculated after earlier actions have been
  * rolled and applied, so earlier outcomes can affect later chances.
  */
-export async function resolveBlocActions<
+export async function resolveActionsInPriorityOrder<
   TState,
   TAction extends EngineAction,
   TResult,
@@ -89,11 +89,6 @@ export async function resolveBlocActions<
     (action.priority !== 0 && (action.priority < 10 || action.priority > 100))
   )) {
     throw new Error('Action priorities must be 0 or whole numbers from 10 to 100.');
-  }
-
-  const totalPriority = actions.reduce((sum, action) => sum + action.priority, 0);
-  if (totalPriority > 100) {
-    throw new Error('A bloc cannot spend more than 100 Priority Points in one turn.');
   }
 
   const active = actions.filter(action => action.priority > 0);
