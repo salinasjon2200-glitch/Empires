@@ -840,10 +840,29 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     ].join('\n');
   }).join('\n\n');
 
+  const finalStateSummary = resolved.finalState.blocCapabilities
+    ? `\n\n### FINAL MAIN-GAME CAPABILITIES\n${JSON.stringify({
+        capabilities: resolved.finalState.blocCapabilities,
+        substats: resolved.finalState.blocCapabilitySubstats,
+        winner: resolved.finalState.mainGameWinner,
+        victoryReason: resolved.finalState.mainGameVictoryReason,
+      })}`
+    : resolved.finalState.coldWarState
+      ? `\n\n### FINAL COLD WAR STATE\n${JSON.stringify({
+          defcon: resolved.finalState.coldWarState.defcon,
+          victoryPoints: resolved.finalState.coldWarState.victoryPoints,
+          territoryControl: resolved.finalState.coldWarState.territoryControl,
+          spaceRaceMilestones: resolved.finalState.coldWarState.spaceRaceMilestones,
+          activeLeaders: resolved.finalState.coldWarState.activeLeaders,
+          winner: resolved.finalState.coldWarState.winner,
+          lossReason: resolved.finalState.coldWarState.lossReason,
+        })}`
+      : '';
+
   const finalRecord = {
     year,
     results: resolved.results,
-    formatted: `### SERVER-ROLLED D100 ACTION RESOLUTION\n\n${formatted}`,
+    formatted: `### SERVER-ROLLED D100 ACTION RESOLUTION\n\n${formatted}${finalStateSummary}`,
     finalState: {
       blocCapabilities: resolved.finalState.blocCapabilities,
       blocCapabilitySubstats: resolved.finalState.blocCapabilitySubstats,
