@@ -403,6 +403,7 @@ async function resolveStructuredTurnActions(
     scenarioId: gameState?.scenarioId ?? 'main',
     scenarioContext,
     crisesEnabled: gameState?.crisesEnabled ?? true,
+    crisisDefinitions: CRISIS_DEFINITIONS,
     activeCrisis: gameState?.activeCrisis ?? null,
     players: safePlayers,
     territoryMap: map,
