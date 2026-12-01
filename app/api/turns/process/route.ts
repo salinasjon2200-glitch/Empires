@@ -4,7 +4,7 @@ import { extractGMToken } from '@/lib/auth';
 import { AllEmpireStats, GameState, Player, TerritoryMap, WarChest } from '@/lib/types';
 import { getGameId, gk } from '@/lib/game';
 import Anthropic from '@anthropic-ai/sdk';
-import { ACTION_SLOTS, validateActionSubmission } from '@/lib/engine/actions';
+import { getActionSlotsForBloc, validateActionSubmission } from '@/lib/engine/actions';
 import { resolveActionsInPriorityOrder } from '@/lib/engine/ai-resolution';
 import { ActionOutcome, OutcomeProbabilities } from '@/lib/engine/resolution';
 import { BLOC_FACTIONS } from '@/lib/game-data/factions';
@@ -252,13 +252,14 @@ async function resolveStructuredTurnActions(
   for (const player of activePlayers) {
     const rawSubmission = savedSubmissions[player.empire];
     if (!rawSubmission) continue;
-    const validation = validateActionSubmission(rawSubmission);
+    const slotDefinitions = getActionSlotsForBloc(player.empire, player.territories ?? []);
+    const validation = validateActionSubmission(rawSubmission, slotDefinitions);
     if (!validation.valid || !validation.submission) {
       throw new Error(`Stored structured actions for ${player.empire} are invalid: ${validation.error}`);
     }
     for (const slot of validation.submission.slots) {
       if (slot.priority === 0) continue;
-      const definition = ACTION_SLOTS.find((candidate) => candidate.id === slot.slotId);
+      const definition = slotDefinitions.find((candidate) => candidate.id === slot.slotId);
       if (!definition) throw new Error(`Unknown stored action slot: ${slot.slotId}`);
       allActions.push({
         id: `${player.empire}::${slot.slotId}`,
