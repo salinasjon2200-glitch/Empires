@@ -22,7 +22,7 @@ Return ONLY valid JSON in this shape:
 For every territory supplied, assign separate USA and USSR influence scores from 0 to 100, reflecting the historical geopolitical situation in 1949. Scores are independent influence levels, not percentages that must sum to 100. Do not invent additional territories. Include every supplied territory exactly once. Starting leaders listed in the user-provided rules must already have a meaningful influence advantage in their assigned territory; account for Syngman Rhee in South Korea, Rafael Trujillo in Dominican Republic/Haiti, and Kim Il Sung in North Korea. Do not invent a numeric fixed leader bonus; reflect their local political influence in the initial scores.`,
     messages: [{
       role: 'user',
-      content: `Generate the starting influence map for 1949 for these territories:\n${JSON.stringify(COLD_WAR_1949_SCENARIO.territories)}\n\nUse the historical balance of power as of 1949. Return only the JSON object.`,
+      content: `Generate the starting influence map for 1949 for these territories:\n${JSON.stringify(COLD_WAR_1949_SCENARIO.territories)}\n\nStarting leaders: ${JSON.stringify(COLD_WAR_LEADERS.filter((leader) => leader.startsInGame && leader.startYear <= 1949 && leader.endYear >= 1949))}\n\nUse the historical balance of power as of 1949. Return only the JSON object.`,
     }],
   });
   const raw = response.content
