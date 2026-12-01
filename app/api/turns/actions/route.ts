@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
 
     const actions = await dbGet<Record<string, string>>(k(`turn:${year}:actions`)) ?? {};
     const formatted = formatStructuredActions(validation.submission);
-    actions[session.empireName] = formatted || '(No actions submitted.)';
+    actions[session.playerName] = formatted || '(No actions submitted.)';
     await dbSet(k(`turn:${year}:actions`), actions);
 
     return NextResponse.json({ success: true, structured: true });
