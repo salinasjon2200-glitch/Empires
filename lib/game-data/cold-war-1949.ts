@@ -37,7 +37,8 @@ export const COLD_WAR_1949_SCENARIO = {
     'Central America', 'Panama', 'Cuba', 'Dominican Republic/Haiti',
     'Venezuela', 'Peru/Colombia/Bolivia', 'Brazil/Central S. America',
     'Chile', 'Argentina', 'North Africa', 'Central Africa', 'West Africa',
-    'East Africa', 'South Africa',
+    'East Africa', 'South Africa', 'Afghanistan', 'South Vietnam',
+    'North Vietnam', 'Philippines',
   ],
   spaceRacePoints: {
     satellite: 1,
