@@ -476,7 +476,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       defconChanceCache.set(action.id, { lowerChance, raiseChance });
 
       const rawColdWarEffects = response.coldWarEffects as Record<string, unknown> | undefined;
-      if (state.coldWarState && (!rawColdWarEffects || typeof rawColdWarEffects !== 'object')) {
+      if (state.coldWarState && (!rawColdWarEffects || typeof rawColdWarEffects !== 'object' || Array.isArray(rawColdWarEffects))) {
         throw new Error('Cold War action evaluator omitted conditional scenario effects.');
       }
       const validatedEffects = {} as Record<ActionOutcome, ColdWarActionEffects>;
@@ -484,7 +484,11 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         'satellite', 'humanOrbit', 'lunarRover', 'humanMoonLanding',
       ];
       for (const outcome of ACTION_OUTCOMES) {
-        const raw = (rawColdWarEffects?.[outcome] ?? {}) as Record<string, unknown>;
+        const rawOutcome = rawColdWarEffects?.[outcome];
+        if (state.coldWarState && (!rawOutcome || typeof rawOutcome !== 'object' || Array.isArray(rawOutcome))) {
+          throw new Error(`Cold War evaluator omitted the ${outcome} effects object.`);
+        }
+        const raw = (rawOutcome ?? {}) as Record<string, unknown>;
         const influenceChanges = raw.influenceChanges ?? [];
         const territoryControlChanges = raw.territoryControlChanges ?? [];
         const spaceRaceMilestones = raw.spaceRaceMilestones ?? [];
@@ -576,7 +580,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         if (!chances) throw new Error(`No DEFCON probabilities were cached for ${action.id}.`);
         const defconRoll = Math.floor(Math.random() * 100) + 1;
         const defconResolution = resolveColdWarDefconAction(
-          state.coldWarState,
+          updatedScenarioState,
           action.empire as ColdWarFaction,
           chances.lowerChance,
           chances.raiseChance,
@@ -592,7 +596,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           };
         }
         nextState = { ...state, coldWarState: updatedColdWarState, coldWarInfluence: updatedInfluence };
-        finalResult = `${result}\nDEFCON d100: ${defconRoll} — ${defconResolution.change}; DEFCON is now ${updatedColdWarState.defcon}.${defconResolution.losingFaction ? ` ${defconResolution.losingFaction} loses; ${updatedColdWarState.winner} wins.` : ''}`;
+        finalResult += `\nDEFCON d100: ${defconRoll} — ${defconResolution.change}; DEFCON is now ${updatedColdWarState.defcon}.${defconResolution.losingFaction ? ` ${defconResolution.losingFaction} loses; ${updatedColdWarState.winner} wins.` : ''}`;
       }
       const historyItem = { action, probabilities, roll, result: finalResult };
       return {
