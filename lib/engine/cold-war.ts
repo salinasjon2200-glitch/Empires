@@ -98,7 +98,7 @@ export function awardColdWarTerritoryPoints(
   faction: ColdWarFaction,
   territory: string,
 ): ColdWarState {
-  if (!COLD_WAR_1949_SCENARIO.territories.includes(territory)) {
+  if (!(COLD_WAR_1949_SCENARIO.territories as readonly string[]).includes(territory)) {
     throw new Error(`Unknown Cold War territory: ${territory}`);
   }
   const points = coldWarTerritoryPointValue(territory);
