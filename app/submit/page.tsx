@@ -123,7 +123,7 @@ export default function SubmitPage() {
   const activeActionCount = actionSlots.filter(slot => slot.priority > 0).length;
 
   function updateSlot(slotId: string, changes: Partial<SlotDraft>) {
-    setActionSlots(current => current.map(slot => slot.id === slotId ? { ...slot, ...changes } : slot));
+    setActionSlots(current => current.map(slot => slot.slotId === slotId ? { ...slot, ...changes } : slot));
   }
 
   async function submitAction() {
