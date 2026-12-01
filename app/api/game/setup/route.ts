@@ -5,8 +5,58 @@ import { extractGMToken } from '@/lib/auth';
 import { Player, GameState, TerritoryMap } from '@/lib/types';
 import { PLAYER_COLORS } from '@/lib/constants';
 import { getGameId, gk } from '@/lib/game';
+import Anthropic from '@anthropic-ai/sdk';
+import { COLD_WAR_1949_SCENARIO } from '@/lib/game-data/cold-war-1949';
 
 export const dynamic = 'force-dynamic';
+
+const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+
+async function generateColdWarStartingInfluence(): Promise<Record<string, { USA: number; USSR: number }>> {
+  const response = await anthropic.messages.create({
+    model: 'claude-sonnet-4-6',
+    max_tokens: 3500,
+    system: `You are initializing the 1949 Cold War influence map for a historical grand-strategy simulation.
+Return ONLY valid JSON in this shape:
+{"influence":{"Finland":{"USA":50,"USSR":50}}}
+For every territory supplied, assign separate USA and USSR influence scores from 0 to 100, reflecting the historical geopolitical situation in 1949. Scores are independent influence levels, not percentages that must sum to 100. Do not invent additional territories. Include every supplied territory exactly once.`,
+    messages: [{
+      role: 'user',
+      content: `Generate the starting influence map for 1949 for these territories:\n${JSON.stringify(COLD_WAR_1949_SCENARIO.territories)}\n\nUse the historical balance of power as of 1949. Return only the JSON object.`,
+    }],
+  });
+  const raw = response.content
+    .filter((block) => block.type === 'text')
+    .map((block) => block.text)
+    .join('\n');
+  const first = raw.indexOf('{');
+  const last = raw.lastIndexOf('}');
+  if (first < 0 || last <= first) throw new Error('AI did not return a valid influence JSON object.');
+  const parsed = JSON.parse(raw.slice(first, last + 1)) as {
+    influence?: Record<string, { USA?: unknown; USSR?: unknown }>;
+  };
+  if (!parsed.influence || typeof parsed.influence !== 'object') {
+    throw new Error('AI influence response is missing the influence map.');
+  }
+
+  const result: Record<string, { USA: number; USSR: number }> = {};
+  for (const territory of COLD_WAR_1949_SCENARIO.territories) {
+    const values = parsed.influence[territory];
+    if (
+      !values ||
+      typeof values.USA !== 'number' ||
+      typeof values.USSR !== 'number' ||
+      !Number.isFinite(values.USA) ||
+      !Number.isFinite(values.USSR) ||
+      values.USA < 0 || values.USA > 100 ||
+      values.USSR < 0 || values.USSR > 100
+    ) {
+      throw new Error(`AI returned invalid starting influence for ${territory}.`);
+    }
+    result[territory] = { USA: values.USA, USSR: values.USSR };
+  }
+  return result;
+}
 
 // POST – register a new player (GM only)
 export async function POST(req: NextRequest) {
@@ -41,6 +91,17 @@ export async function POST(req: NextRequest) {
   const color = PLAYER_COLORS[players.length % PLAYER_COLORS.length];
   const passwordHash = await hashPassword(password);
   const joinedYear = state?.currentYear ?? 2032;
+  let coldWarInfluence: Record<string, { USA: number; USSR: number }> | null = null;
+  if (state?.scenarioId === 'cold-war-1949' && players.length === 1) {
+    try {
+      coldWarInfluence = await generateColdWarStartingInfluence();
+    } catch (error) {
+      return NextResponse.json({
+        error: `Could not initialize the Cold War influence map. The second player was NOT registered. ${error instanceof Error ? error.message : String(error)}`,
+      }, { status: 502 });
+    }
+  }
+
   const startingTerritories = state?.scenarioId === 'cold-war-1949' ? [empire] : [];
   const newPlayer: Player = { name, empire, email: email || undefined, passwordHash, color, status: 'active', joinedYear, territories: startingTerritories };
   players.push(newPlayer);
@@ -56,6 +117,9 @@ export async function POST(req: NextRequest) {
       since: 1949,
     };
     await dbSet(k('map:territories'), map);
+    if (coldWarInfluence) {
+      await dbSet(k('scenario:influence'), coldWarInfluence);
+    }
   }
 
   // Send notification email
