@@ -83,6 +83,7 @@ export default function SubmitPage() {
           setYear(serverYear);
           setJustSubmitted(false);
           setActionSlots(emptySlots());
+          setLegacyActionText('');
           // Refresh map and players for the new year
           const [mapR, playersR] = await Promise.all([
             fetch('/api/map/territories').then(r => r.json()),
