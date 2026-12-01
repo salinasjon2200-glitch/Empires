@@ -35,6 +35,7 @@ export async function POST(req: NextRequest) {
     warChestPerPlayer,
     scenarioId,
     crisesEnabled,
+    initialAICompute,
   } = body;
 
   if (
@@ -52,6 +53,15 @@ export async function POST(req: NextRequest) {
     scenarioId === 'cold-war-1949' ? 'cold-war-1949' : 'main';
   const effectiveStartYear = normalizedScenario === 'cold-war-1949' ? 1949 : startYear;
   const effectiveCrisesEnabled = typeof crisesEnabled === 'boolean' ? crisesEnabled : true;
+  if (
+    initialAICompute !== undefined &&
+    initialAICompute !== null &&
+    (!Number.isInteger(initialAICompute) || initialAICompute < 0 || initialAICompute > 1000000000)
+  ) {
+    return NextResponse.json({ error: 'Initial AI Compute must be a non-negative whole number.' }, { status: 400 });
+  }
+  const effectiveInitialAICompute =
+    typeof initialAICompute === 'number' ? initialAICompute : null;
   const id = uuidv4().slice(0, 8);
 
   const instance: GameInstance = {
@@ -73,6 +83,7 @@ export async function POST(req: NextRequest) {
     startYear: effectiveStartYear,
     scenarioId: normalizedScenario,
     crisesEnabled: effectiveCrisesEnabled,
+    crisisConfig: { initialAICompute: effectiveInitialAICompute },
     activeCrisis: null,
     blocCapabilities: normalizedScenario === 'main' ? getStartingCapabilities() : undefined,
     theme: 'dark-military',
