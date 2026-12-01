@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet } from '@/lib/db';
 import { extractGMToken } from '@/lib/auth';
-import { GameState, Player, TerritoryMap, WarChest } from '@/lib/types';
+import { AllEmpireStats, GameState, Player, TerritoryMap, WarChest } from '@/lib/types';
 import { getGameId, gk } from '@/lib/game';
 import Anthropic from '@anthropic-ai/sdk';
-import { ACTION_SLOTS, StructuredActionSubmission, validateActionSubmission } from '@/lib/engine/actions';
+import { ACTION_SLOTS, validateActionSubmission } from '@/lib/engine/actions';
 import { resolveActionsInPriorityOrder } from '@/lib/engine/ai-resolution';
 import { ActionOutcome, OutcomeProbabilities } from '@/lib/engine/resolution';
 import { BLOC_FACTIONS } from '@/lib/game-data/factions';
 import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
-import { AllEmpireStats } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300; // 5 minutes — Vercel Pro max. Sequential advisors would exceed this; parallel won't.
@@ -57,6 +56,13 @@ For every active player, list their empire name as a subheading, then go through
 ❌ DENIED — [action]: Why it failed, backfired, or was rejected as implausible.
 
 Be thorough. Every meaningful thing a player tried to do must get a verdict. Do not skip actions. If a player submitted nothing, note that.
+
+AUTHORITATIVE D100 RULES:
+- For every structured action listed in the SERVER-ROLLED D100 ACTION RESOLUTION, reproduce its exact six-class outcome, d100 roll, and probability distribution in the action verdicts.
+- The server-generated d100 result is authoritative. Never reroll it, replace it with CANON/PARTIAL/DENIED, or contradict its selected outcome.
+- Execute higher-priority actions before lower-priority actions. For equal priorities, follow the contextual AI ordering recorded in the resolution; do not use slot order or submission order.
+- Results of earlier actions are already included in the evaluation context and must inform later consequences.
+- Continue using CANON/PARTIAL/DENIED only for legacy free-text actions that have no server-generated d100 resolution.
 
 ### CLASSIFIED DETAILS
 Information that is real but was deliberately kept out of the public newspaper — secret programs, private diplomacy, intelligence operations, hidden military movements, things players think they got away with, real casualty figures, etc.
