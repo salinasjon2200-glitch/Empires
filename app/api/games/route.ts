@@ -199,16 +199,25 @@ export async function DELETE(req: NextRequest) {
     );
   }
 
-const keysToDelete = Array.from(
-  new Set([
-   await Promise.all(
-    keysToDelete.map(key => dbDel(key))
+  const keysToDelete = Array.from(
+    new Set([
+      ...gameKeys,
+      ...sessionKeys,
+    ])
   );
-  ])
-);
 
-  await Promise.all(
-    keysToDelete.map(key => dbDel(key).catch(() => {}))
+  try {
+    await Promise.all(
+      keysToDelete.map(key => dbDel(key))
+    );
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error: 'Some game data could not be deleted. The game was not removed from the game list.',
+      },
+      { status: 500 }
+    );
+  }
   );
 
   // Remove the game itself from the game index.
