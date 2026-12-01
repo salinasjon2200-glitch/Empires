@@ -15,6 +15,7 @@ export interface ColdWarState {
   defcon: number;
   consecutiveActionsWithoutDefconDrop: number;
   victoryPoints: Record<ColdWarFaction, number>;
+  territoryControl: Record<string, ColdWarFaction>;
   spaceRaceMilestones: Partial<Record<ColdWarSpaceRaceMilestone, ColdWarFaction>>;
   activeLeaders: ColdWarLeader[];
 }
@@ -102,13 +103,20 @@ export function awardColdWarTerritoryPoints(
   if (!(COLD_WAR_1949_SCENARIO.territories as readonly string[]).includes(territory)) {
     throw new Error(`Unknown Cold War territory: ${territory}`);
   }
+  const previousController = state.territoryControl[territory];
+  if (previousController === faction) return state;
+
   const points = coldWarTerritoryPointValue(territory);
+  const victoryPoints = { ...state.victoryPoints };
+  if (previousController) {
+    victoryPoints[previousController] = Math.max(0, victoryPoints[previousController] - points);
+  }
+  victoryPoints[faction] += points;
+
   return {
     ...state,
-    victoryPoints: {
-      ...state.victoryPoints,
-      [faction]: state.victoryPoints[faction] + points,
-    },
+    victoryPoints,
+    territoryControl: { ...state.territoryControl, [territory]: faction },
   };
 }
 
