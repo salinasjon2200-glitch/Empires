@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet } from '@/lib/db';
 import { getSession, extractToken, extractGMToken } from '@/lib/auth';
-import { GameState, Player } from '@/lib/types';
+import { GameState, Player, TerritoryMap } from '@/lib/types';
 import { getGameId, gk } from '@/lib/game';
 import { formatStructuredActions, getActionSlotsForBloc, validateActionSubmission } from '@/lib/engine/actions';
 
@@ -96,7 +96,11 @@ export async function POST(req: NextRequest) {
       }, { status: 400 });
     }
 
-    const slotDefinitions = getActionSlotsForBloc(session.empireName, empire?.territories ?? []);
+    const territoryMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+    const controlledTerritories = Object.entries(territoryMap)
+      .filter(([, territory]) => territory.empire === session.empireName)
+      .map(([territory]) => territory);
+    const slotDefinitions = getActionSlotsForBloc(session.empireName, controlledTerritories);
     const validation = validateActionSubmission(body, slotDefinitions);
     if (!validation.valid || !validation.submission) {
       return NextResponse.json({ error: validation.error ?? 'Invalid action submission.' }, { status: 400 });
