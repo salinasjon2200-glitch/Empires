@@ -177,7 +177,10 @@ function advanceGlobalCrisis(
       activeCrisis: {
         id: definition.id,
         startedYear: year,
-        state: { ...definition.initialState },
+        state: {
+          ...definition.initialState,
+          compute: gameState.crisisConfig?.initialAICompute ?? definition.initialState.compute,
+        },
       },
     },
     started: definition.id,
