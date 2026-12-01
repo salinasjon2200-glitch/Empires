@@ -115,7 +115,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, structured: true });
   }
 
-  // Legacy free-text path retained for the current player UI and merged leaders.
+  // Only merged-leader accounts retain the legacy free-text path. Every ordinary bloc must use validated action slots.
+  if (!session.isMergedLeader) {
+    return NextResponse.json({ error: 'Structured action slots are required. Refresh the action page and submit through the seven-slot form.' }, { status: 400 });
+  }
+
   const action = typeof body.action === 'string' ? body.action : '';
   if (!action.trim()) {
     return NextResponse.json({ error: 'Action cannot be empty' }, { status: 400 });
