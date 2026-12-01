@@ -11,8 +11,9 @@ import { BLOC_FACTIONS } from '@/lib/game-data/factions';
 import { getStartingCapabilities } from '@/lib/game-data/victory';
 import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
 import { CRISIS_DEFINITIONS, aiThinkingSpeedForTurn, crisisStartChancePercent } from '@/lib/game-data/crises';
-import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarTerritoryPoints, awardColdWarSpaceRaceMilestone } from '@/lib/engine/cold-war';
+import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarTerritoryPoints, awardColdWarSpaceRaceMilestone, getAvailableColdWarLeaders, playColdWarLeader, assassinateColdWarLeader } from '@/lib/engine/cold-war';
 import type { ColdWarState, ColdWarFaction, ColdWarInfluenceMap, ColdWarSpaceRaceMilestone } from '@/lib/engine/cold-war';
+import { COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
 import type { ColdWarLeader } from '@/lib/game-data/cold-war-1949';
 
 export const dynamic = 'force-dynamic';
@@ -205,6 +206,7 @@ type ColdWarActionEffects = {
   influenceChanges: Array<{ territory: string; faction: ColdWarFaction; delta: number }>;
   territoryControlChanges: Array<{ territory: string; faction: ColdWarFaction }>;
   spaceRaceMilestones: ColdWarSpaceRaceMilestone[];
+  leaderOperations: Array<{ type: 'play' | 'assassinate'; name: string }>;
 };
 
 type StructuredEngineState = {
@@ -232,7 +234,7 @@ const ACTION_OUTCOMES: ActionOutcome[] = [
 async function requestEngineJson(system: string, user: string): Promise<Record<string, unknown>> {
   const response = await client.messages.create({
     model: 'claude-sonnet-4-6',
-    max_tokens: 1800,
+    max_tokens: 2600,
     system,
     messages: [{ role: 'user', content: user }],
   });
@@ -387,12 +389,12 @@ Return ONLY a JSON object with exactly this shape:
   },
   "defcon": { "lowerChance": 0, "raiseChance": 0 },
   "coldWarEffects": {
-    "critical-failure": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [] },
-    "failure": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [] },
-    "partial-failure": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [] },
-    "partial-success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [] },
-    "success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [] },
-    "critical-success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [] }
+    "critical-failure": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
+    "failure": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
+    "partial-failure": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
+    "partial-success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
+    "success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
+    "critical-success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] }
   }
 }
 The six probabilities MUST each be between 0 and 100 and add up to exactly 100. In the Cold War scenario, always provide DEFCON lowerChance and raiseChance as percentages; each must be 0–100 and their sum cannot exceed 100. For other scenarios, set both to 0.
@@ -400,7 +402,7 @@ Assess the action realistically using all bloc capabilities, sub-stats, current 
 For the main scenario, Economic Capability is the average of Industrial Productivity, Financial Productivity, and Natural Resources. The victory condition is one bloc having either greater Military Capability or greater Economic Capability than every other bloc combined. Use the separate blocCapabilities state; do not substitute unrelated legacy country statistics.
 Higher-priority actions have already occurred before this evaluation. The supplied history is authoritative and must affect these probabilities.
 Account for narrow, reasonable automatic defensive reactions without consuming action slots: a nuclear attack reasonably triggers retaliation; an invasion reasonably triggers mass mobilization. Do not invent unrelated automatic actions.
-In the Cold War scenario, every action also receives a separate server-rolled d100 DEFCON check using the returned integer lowerChance and raiseChance values; this check is independent of the six-class action outcome. Set those chances based on the action and current DEFCON, with a combined total no greater than 100. A lowering roll that reaches DEFCON 1 makes the acting faction lose immediately. For each possible outcome, return coldWarEffects: influenceChanges (territory, faction, signed delta), territoryControlChanges (territory, faction), and spaceRaceMilestones (only milestones actually achieved by this action/outcome). Use only listed territories and valid milestone names. A territory may change control only if that faction has the higher influence after the supplied influence changes; ties remain contested and award no territory points. Do not invent influence or milestone effects that the action does not justify. For the main scenario, all coldWarEffects arrays must be empty. Active leaders provide their faction a local influence and action-success advantage in their assigned territory. A newly played leader in a territory containing opposing leaders displaces those opposing leaders. Leaders whose historical tenure has ended are no longer active; assassination removes a leader.
+In the Cold War scenario, every action also receives a separate server-rolled d100 DEFCON check using the returned integer lowerChance and raiseChance values; this check is independent of the six-class action outcome. Set those chances based on the action and current DEFCON, with a combined total no greater than 100. A lowering roll that reaches DEFCON 1 makes the acting faction lose immediately. For each possible outcome, return coldWarEffects: influenceChanges (territory, faction, signed delta), territoryControlChanges (territory, faction), and spaceRaceMilestones (only milestones actually achieved by this action/outcome), and leaderOperations (play or assassinate plus the exact historical leader name). Use only listed territories and valid milestone names. A territory may change control only if that faction has the higher influence after the supplied influence changes; ties remain contested and award no territory points. Do not invent influence or milestone effects that the action does not justify. For the main scenario, all coldWarEffects arrays must be empty. Active leaders provide their faction a local influence and action-success advantage in their assigned territory. A newly played leader in a territory containing opposing leaders displaces those opposing leaders. Leaders whose historical tenure has ended are no longer active; assassination removes a leader.
 If an AI Acceleration crisis is active, account for its thinking-speed multiplier as specified by the game rules. Do not add an AI-intelligence modifier when that crisis is not active.
 Do not assume an action succeeds merely because it was submitted. Ambitious covert operations such as escaping servers, building secret infrastructure, hacking, or secretly raising armies should have very low default chances unless the current facts justify otherwise.
 Consequence text should be concise, concrete, and consistent with the game state. In the Cold War scenario, do not narrate a DEFCON roll or DEFCON state change; the server performs and reports that separate roll. Do not resolve other players' submitted actions on behalf of the acting bloc.`;
@@ -492,7 +494,8 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         const influenceChanges = raw.influenceChanges ?? [];
         const territoryControlChanges = raw.territoryControlChanges ?? [];
         const spaceRaceMilestones = raw.spaceRaceMilestones ?? [];
-        if (!Array.isArray(influenceChanges) || !Array.isArray(territoryControlChanges) || !Array.isArray(spaceRaceMilestones)) {
+        const leaderOperations = raw.leaderOperations ?? [];
+        if (!Array.isArray(influenceChanges) || !Array.isArray(territoryControlChanges) || !Array.isArray(spaceRaceMilestones) || !Array.isArray(leaderOperations)) {
           throw new Error(`Invalid Cold War effects arrays for ${outcome}.`);
         }
         const checkedInfluence = influenceChanges.map((change) => {
@@ -522,10 +525,20 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           }
           return milestone as ColdWarSpaceRaceMilestone;
         });
+        const checkedLeaderOperations = leaderOperations.map((operation) => {
+          if (!operation || typeof operation !== 'object') throw new Error('Invalid Cold War leader operation.');
+          const item = operation as Record<string, unknown>;
+          if (
+            (item.type !== 'play' && item.type !== 'assassinate') ||
+            typeof item.name !== 'string' || !item.name.trim()
+          ) throw new Error('Invalid Cold War leader operation fields.');
+          return { type: item.type, name: item.name.trim() } as { type: 'play' | 'assassinate'; name: string };
+        });
         validatedEffects[outcome] = {
           influenceChanges: checkedInfluence,
           territoryControlChanges: checkedControl,
           spaceRaceMilestones: checkedMilestones,
+          leaderOperations: checkedLeaderOperations,
         };
       }
       coldWarEffectsCache.set(action.id, validatedEffects);
@@ -561,6 +574,31 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           updatedScenarioState = awardColdWarTerritoryPoints(updatedScenarioState, change.faction, change.territory);
           appliedTerritoryChanges.push(`${change.territory} controlled by ${change.faction}`);
         }
+        const leaderUpdates: string[] = [];
+        for (const operation of scenarioEffects.leaderOperations) {
+          if (operation.type === 'play') {
+            const leader = COLD_WAR_LEADERS.find(
+              (candidate) => candidate.name === operation.name && candidate.faction === action.empire,
+            );
+            if (!leader || !getAvailableColdWarLeaders(action.empire as ColdWarFaction, year).some(candidate => candidate.name === leader.name)) {
+              throw new Error(`Leader ${operation.name} is not available to ${action.empire} in ${year}.`);
+            }
+            updatedScenarioState = {
+              ...updatedScenarioState,
+              activeLeaders: playColdWarLeader(updatedScenarioState.activeLeaders, leader, year),
+            };
+            leaderUpdates.push(`${leader.name} placed in ${leader.territory ?? 'an unassigned territory'}`);
+          } else {
+            const beforeCount = updatedScenarioState.activeLeaders.length;
+            updatedScenarioState = {
+              ...updatedScenarioState,
+              activeLeaders: assassinateColdWarLeader(updatedScenarioState.activeLeaders, operation.name),
+            };
+            if (updatedScenarioState.activeLeaders.length < beforeCount) {
+              leaderUpdates.push(`${operation.name} assassinated`);
+            }
+          }
+        }
         const awardedMilestones: string[] = [];
         for (const milestone of scenarioEffects.spaceRaceMilestones) {
           const award = awardColdWarSpaceRaceMilestone(updatedScenarioState, action.empire as ColdWarFaction, milestone);
@@ -575,6 +613,9 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         }
         if (awardedMilestones.length > 0) {
           finalResult += `\nSpace Race: ${awardedMilestones.join('; ')}.`;
+        }
+        if (leaderUpdates.length > 0) {
+          finalResult += `\nLeader changes: ${leaderUpdates.join('; ')}.`;
         }
         const chances = defconChanceCache.get(action.id);
         if (!chances) throw new Error(`No DEFCON probabilities were cached for ${action.id}.`);
