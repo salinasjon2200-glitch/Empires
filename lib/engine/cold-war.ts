@@ -16,6 +16,7 @@ export interface ColdWarState {
   consecutiveActionsWithoutDefconDrop: number;
   victoryPoints: Record<ColdWarFaction, number>;
   spaceRaceMilestones: Partial<Record<ColdWarSpaceRaceMilestone, ColdWarFaction>>;
+  activeLeaders: ColdWarLeader[];
 }
 
 export interface DefconResolution {
@@ -154,4 +155,57 @@ export function getAvailableColdWarLeaders(
   return COLD_WAR_LEADERS.filter(
     (leader) => leader.faction === faction && leader.startYear <= year && leader.endYear >= year,
   );
+}
+
+/** Leaders explicitly marked as present when the 1949 scenario begins. */
+export function getStartingColdWarLeaders(year = 1949): ColdWarLeader[] {
+  return COLD_WAR_LEADERS.filter(
+    (leader) => leader.startsInGame && leader.startYear <= year && leader.endYear >= year,
+  );
+}
+
+/** Remove leaders whose historical tenure has ended. */
+export function expireColdWarLeaders(
+  activeLeaders: ColdWarLeader[],
+  year: number,
+): ColdWarLeader[] {
+  return activeLeaders.filter((leader) => leader.endYear >= year);
+}
+
+/**
+ * Playing a leader places them in their assigned territory. If the territory
+ * contains leaders of the opposing superpower, those leaders are displaced.
+ */
+export function playColdWarLeader(
+  activeLeaders: ColdWarLeader[],
+  leader: ColdWarLeader,
+): ColdWarLeader[] {
+  if (!leader.territory) {
+    throw new Error('This leader has no assigned territory and cannot be placed yet.');
+  }
+  const retained = activeLeaders.filter(
+    (existing) =>
+      existing.territory !== leader.territory ||
+      existing.faction === leader.faction,
+  );
+  return [...retained, leader];
+}
+
+/** A leader in a territory grants its faction the local action-success advantage. */
+export function hasColdWarLeaderAdvantage(
+  activeLeaders: ColdWarLeader[],
+  faction: ColdWarFaction,
+  territory: string,
+): boolean {
+  return activeLeaders.some(
+    (leader) => leader.faction === faction && leader.territory === territory,
+  );
+}
+
+/** Assassination removes the named leader from the active roster. */
+export function assassinateColdWarLeader(
+  activeLeaders: ColdWarLeader[],
+  leaderName: string,
+): ColdWarLeader[] {
+  return activeLeaders.filter((leader) => leader.name !== leaderName);
 }
