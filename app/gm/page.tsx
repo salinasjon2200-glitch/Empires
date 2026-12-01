@@ -77,6 +77,7 @@ export default function GMPage() {
   const [newGameYear, setNewGameYear] = useState(2032);
   const [newGameScenario, setNewGameScenario] = useState<'main' | 'cold-war-1949'>('main');
   const [newGameCrisesEnabled, setNewGameCrisesEnabled] = useState(true);
+  const [newGameInitialAICompute, setNewGameInitialAICompute] = useState('');
   const [newGameContent, setNewGameContent] = useState<'unrestricted' | 'school'>('unrestricted');
   const [newGameSetup, setNewGameSetup] = useState<'bidding' | 'random'>('bidding');
   const [creatingGame, setCreatingGame] = useState(false);
@@ -1987,6 +1988,22 @@ async function runAlerts(targetYear: number) {
       </label>
     </div>
     <div>
+      <label className="label">Initial AI Compute (optional)</label>
+      <input
+        className="input text-sm"
+        type="number"
+        min="0"
+        step="1"
+        placeholder="Not specified — leave blank"
+        value={newGameInitialAICompute}
+        onChange={e => setNewGameInitialAICompute(e.target.value)}
+        disabled={!newGameCrisesEnabled}
+      />
+      <p className="text-xs mt-1" style={{ color: 'var(--text2)' }}>
+        Your rules do not specify a starting Compute pool. Leave blank rather than inventing one.
+      </p>
+    </div>
+    <div>
       <label className="label">Setup Mode</label>
       <select
         className="input text-sm"
@@ -2019,6 +2036,7 @@ async function runAlerts(targetYear: number) {
           setupMode: newGameSetup,
           scenarioId: newGameScenario,
           crisesEnabled: newGameCrisesEnabled,
+          initialAICompute: newGameInitialAICompute.trim() === '' ? null : Number(newGameInitialAICompute),
         }),
       });
 
