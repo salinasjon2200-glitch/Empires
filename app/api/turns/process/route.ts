@@ -11,8 +11,9 @@ import { BLOC_FACTIONS } from '@/lib/game-data/factions';
 import { getStartingCapabilities } from '@/lib/game-data/victory';
 import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
 import { CRISIS_DEFINITIONS, aiThinkingSpeedForTurn, crisisStartChancePercent } from '@/lib/game-data/crises';
-import { expireColdWarLeaders } from '@/lib/engine/cold-war';
-import { ColdWarLeader } from '@/lib/game-data/cold-war-1949';
+import { expireColdWarLeaders, resolveColdWarDefconAction } from '@/lib/engine/cold-war';
+import type { ColdWarState, ColdWarFaction } from '@/lib/engine/cold-war';
+import type { ColdWarLeader } from '@/lib/game-data/cold-war-1949';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300; // 5 minutes — Vercel Pro max. Sequential advisors would exceed this; parallel won't.
@@ -202,6 +203,7 @@ type StructuredEngineAction = {
 
 type StructuredEngineState = {
   worldContext: string;
+  coldWarState: ColdWarState | null;
   allActions: StructuredEngineAction[];
   history: Array<{
     action: StructuredEngineAction;
@@ -310,11 +312,15 @@ async function resolveStructuredTurnActions(
     })) ?? [],
   }));
 
+  const coldWarState = gameState?.scenarioId === 'cold-war-1949'
+    ? await dbGet<ColdWarState>(k('scenario:state'))
+    : null;
+
   const scenarioContext = gameState?.scenarioId === 'cold-war-1949'
     ? {
         config: await dbGet<Record<string, unknown>>(k('scenario:config')),
         startingStats: await dbGet<Record<string, unknown>>(k('scenario:stats')),
-        scenarioState: await dbGet<Record<string, unknown>>(k('scenario:state')),
+        scenarioState: coldWarState,
         influence: await dbGet<Record<string, unknown>>(k('scenario:influence')),
         leaders: await dbGet<unknown[]>(k('scenario:leaders')),
       }
@@ -344,6 +350,7 @@ async function resolveStructuredTurnActions(
 
   const initialState: StructuredEngineState = {
     worldContext,
+    coldWarState,
     allActions,
     history: [],
   };
@@ -366,9 +373,10 @@ Return ONLY a JSON object with exactly this shape:
     "partial-success": "What happens on this outcome",
     "success": "What happens on this outcome",
     "critical-success": "What happens on this outcome"
-  }
+  },
+  "defcon": { "lowerChance": 0, "raiseChance": 0 }
 }
-The six probabilities MUST each be between 0 and 100 and add up to exactly 100.
+The six probabilities MUST each be between 0 and 100 and add up to exactly 100. In the Cold War scenario, always provide DEFCON lowerChance and raiseChance as percentages; each must be 0–100 and their sum cannot exceed 100. For other scenarios, set both to 0.
 Assess the action realistically using all bloc capabilities, sub-stats, current empire statistics, faction buffs/debuffs, controlled territories, resources, all other blocs' submitted actions, dependencies, and every previously resolved action in this same turn.
 For the main scenario, Economic Capability is the average of Industrial Productivity, Financial Productivity, and Natural Resources. The victory condition is one bloc having either greater Military Capability or greater Economic Capability than every other bloc combined. Use the separate blocCapabilities state; do not substitute unrelated legacy country statistics.
 Higher-priority actions have already occurred before this evaluation. The supplied history is authoritative and must affect these probabilities.
@@ -384,6 +392,7 @@ All supplied actions have exactly the same priority. Decide which order makes th
 Return every supplied ID exactly once. Never use submission order, slot order, or alphabetical order as a tie-break. Do not change priorities or omit actions.`;
 
   const consequenceCache = new Map<string, Record<string, string>>();
+  const defconChanceCache = new Map<string, { lowerChance: number; raiseChance: number }>();
 
   const resolved = await resolveActionsInPriorityOrder<
     StructuredEngineState,
@@ -408,7 +417,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     evaluate: async (action, state, priorResults) => {
       const response = await requestEngineJson(
         outcomeSystem,
-        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nALL BLOC ACTIONS THIS TURN:\n${JSON.stringify(state.allActions)}\n\nPREVIOUSLY RESOLVED ACTIONS (authoritative; include their actual d100 rolls and consequences):\n${JSON.stringify(priorResults.map((item) => ({
+        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nALL BLOC ACTIONS THIS TURN:\n${JSON.stringify(state.allActions)}\n\nPREVIOUSLY RESOLVED ACTIONS (authoritative; include their actual d100 rolls and consequences):\n${JSON.stringify(priorResults.map((item) => ({
           action: item.action,
           probabilities: item.probabilities,
           roll: item.roll,
@@ -428,6 +437,20 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         validatedConsequences[outcome] = consequences[outcome] as string;
       }
       consequenceCache.set(action.id, validatedConsequences);
+      const defcon = response.defcon as Record<string, unknown> | undefined;
+      const lowerChance = defcon?.lowerChance ?? 0;
+      const raiseChance = defcon?.raiseChance ?? 0;
+      if (
+        typeof lowerChance !== 'number' || !Number.isFinite(lowerChance) || lowerChance < 0 || lowerChance > 100 ||
+        typeof raiseChance !== 'number' || !Number.isFinite(raiseChance) || raiseChance < 0 || raiseChance > 100 ||
+        lowerChance + raiseChance > 100
+      ) {
+        throw new Error('Action evaluator returned invalid DEFCON probabilities.');
+      }
+      if (state.coldWarState && action.empire !== 'USA' && action.empire !== 'USSR') {
+        throw new Error(`Invalid Cold War acting faction: ${action.empire}`);
+      }
+      defconChanceCache.set(action.id, { lowerChance, raiseChance });
       return probabilities;
     },
     apply: async (action, roll, probabilities, state) => {
@@ -438,13 +461,43 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       if (typeof result !== 'string' || !result.trim()) {
         throw new Error(`No cached consequence exists for ${action.id} / ${roll.outcome}.`);
       }
-      const historyItem = { action, probabilities, roll, result };
+      let nextState = state;
+      let finalResult = result;
+      if (state.coldWarState) {
+        const chances = defconChanceCache.get(action.id);
+        if (!chances) throw new Error(`No DEFCON probabilities were cached for ${action.id}.`);
+        const defconRoll = Math.floor(Math.random() * 100) + 1;
+        const defconResolution = resolveColdWarDefconAction(
+          state.coldWarState,
+          action.empire as ColdWarFaction,
+          chances.lowerChance,
+          chances.raiseChance,
+          defconRoll,
+        );
+        let updatedColdWarState = defconResolution.state;
+        if (defconResolution.losingFaction) {
+          const winner: ColdWarFaction = defconResolution.losingFaction === 'USA' ? 'USSR' : 'USA';
+          updatedColdWarState = {
+            ...updatedColdWarState,
+            winner,
+            lossReason: `${defconResolution.losingFaction} triggered DEFCON 1 with its action.`,
+          };
+        }
+        nextState = { ...state, coldWarState: updatedColdWarState };
+        finalResult = `${result}\\nDEFCON d100: ${defconRoll} — ${defconResolution.change}; DEFCON is now ${updatedColdWarState.defcon}.${defconResolution.losingFaction ? ` ${defconResolution.losingFaction} loses; ${updatedColdWarState.winner} wins.` : ''}`;
+      }
+      const historyItem = { action, probabilities, roll, result: finalResult };
       return {
-        state: { ...state, history: [...state.history, historyItem] },
-        result,
+        state: { ...nextState, history: [...state.history, historyItem] },
+        result: finalResult,
       };
     },
+    shouldStop: (state) => Boolean(state.coldWarState?.winner),
   });
+
+  if (resolved.finalState.coldWarState) {
+    await dbSet(k('scenario:state'), resolved.finalState.coldWarState);
+  }
 
   const formatted = resolved.results.map((item, index) => {
     const p = item.probabilities;
