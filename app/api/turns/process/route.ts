@@ -402,7 +402,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     orderTie: async (tied, state) => {
       const response = await requestEngineJson(
         tieSystem,
-        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nALL SUBMITTED ACTIONS:\n${JSON.stringify(state.allActions)}\n\nALREADY RESOLVED ACTIONS:\n${JSON.stringify(state.history)}\n\nEQUAL-PRIORITY ACTIONS TO ORDER:\n${JSON.stringify(tied)}\n\nReturn the contextual execution order.`,
+        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nALL SUBMITTED ACTIONS:\n${JSON.stringify(state.allActions)}\n\nALREADY RESOLVED ACTIONS:\n${JSON.stringify(state.history)}\n\nEQUAL-PRIORITY ACTIONS TO ORDER:\n${JSON.stringify(tied)}\n\nReturn the contextual execution order.`,
       );
       if (!Array.isArray(response.orderedIds) || response.orderedIds.some((id) => typeof id !== 'string')) {
         throw new Error('Tie-break evaluator returned an invalid orderedIds array.');
@@ -444,8 +444,8 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       const lowerChance = defcon?.lowerChance ?? 0;
       const raiseChance = defcon?.raiseChance ?? 0;
       if (
-        typeof lowerChance !== 'number' || !Number.isFinite(lowerChance) || lowerChance < 0 || lowerChance > 100 ||
-        typeof raiseChance !== 'number' || !Number.isFinite(raiseChance) || raiseChance < 0 || raiseChance > 100 ||
+        typeof lowerChance !== 'number' || !Number.isInteger(lowerChance) || lowerChance < 0 || lowerChance > 100 ||
+        typeof raiseChance !== 'number' || !Number.isInteger(raiseChance) || raiseChance < 0 || raiseChance > 100 ||
         lowerChance + raiseChance > 100
       ) {
         throw new Error('Action evaluator returned invalid DEFCON probabilities.');
