@@ -303,6 +303,7 @@ async function resolveStructuredTurnActions(
         config: await dbGet<Record<string, unknown>>(k('scenario:config')),
         startingStats: await dbGet<Record<string, unknown>>(k('scenario:stats')),
         scenarioState: await dbGet<Record<string, unknown>>(k('scenario:state')),
+        influence: await dbGet<Record<string, unknown>>(k('scenario:influence')),
         leaders: await dbGet<unknown[]>(k('scenario:leaders')),
       }
     : null;
