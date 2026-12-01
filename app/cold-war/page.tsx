@@ -13,6 +13,8 @@ type ColdWarPayload = {
   year: number;
   state: {
     defcon: number;
+    winner?: 'USA' | 'USSR';
+    lossReason?: string;
     victoryPoints: { USA: number; USSR: number };
     territoryControl?: Record<string, 'USA' | 'USSR'>;
     spaceRaceMilestones?: Record<string, 'USA' | 'USSR'>;
@@ -90,6 +92,14 @@ export default function ColdWarPage() {
           <strong className="text-red-400">Asymmetric balance warning</strong>
           <p className="text-sm mt-1">{data.scenario.asymmetricBalanceWarning}</p>
         </section>
+
+        {state?.winner && (
+          <section className="rounded p-4 border border-emerald-500/50 bg-emerald-500/5">
+            <strong className="text-emerald-400">{state.winner} WINS THE COLD WAR</strong>
+            <p className="text-sm mt-1">{state.lossReason || 'The scenario victory condition has been reached.'}</p>
+            <p className="text-sm mt-1">Further player action submissions are closed.</p>
+          </section>
+        )}
 
         <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="card">
