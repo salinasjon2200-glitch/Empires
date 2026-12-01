@@ -183,6 +183,7 @@ async function resolveStructuredTurnActions(
   players: Player[],
   map: TerritoryMap,
   actions: Record<string, string>,
+  gameState: GameState | null,
   k: (key: string) => string,
 ): Promise<{ formatted: string; results: unknown[] } | null> {
   const existing = await dbGet<{ formatted?: string; results?: unknown[] }>(
@@ -246,6 +247,9 @@ async function resolveStructuredTurnActions(
 
   const worldContext = JSON.stringify({
     year,
+    scenarioId: gameState?.scenarioId ?? 'main',
+    crisesEnabled: gameState?.crisesEnabled ?? true,
+    activeCrisis: gameState?.activeCrisis ?? null,
     players: safePlayers,
     territoryMap: map,
     latestEmpireStats: currentStats,
@@ -798,7 +802,7 @@ Rules:
         let structuredResolutionText = '';
         try {
           send({ type: 'progress', step: 1, message: 'Evaluating structured actions, resolving priority ties, and rolling d100 outcomes...' });
-          const structuredResolution = await resolveStructuredTurnActions(year, players, map, actions, k);
+          const structuredResolution = await resolveStructuredTurnActions(year, players, map, actions, state, k);
           structuredResolutionText = structuredResolution?.formatted ?? '';
         } catch (resolutionError) {
           const message = resolutionError instanceof Error ? resolutionError.message : String(resolutionError);
