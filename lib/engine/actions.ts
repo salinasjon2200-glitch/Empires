@@ -19,7 +19,39 @@ export const ACTION_SLOTS = [
 ] as const;
 
 export type ActionSlotId = (typeof ACTION_SLOTS)[number]['id'];
-export type ActionCategory = (typeof ACTION_SLOTS)[number]['category'];
+export type ActionCategory = 'military' | 'economic' | 'diplomatic' | 'wildcard';
+
+export interface ActionSlotDefinition {
+  id: string;
+  category: ActionCategory;
+  label: string;
+}
+
+export function getActionSlotsForBloc(
+  blocName: string,
+  controlledTerritories: string[] = [],
+): ActionSlotDefinition[] {
+  const slots: ActionSlotDefinition[] = ACTION_SLOTS.map((slot) => ({
+    ...slot,
+    label: slot.category === 'wildcard'
+      ? 'Wildcard'
+      : slot.category[0].toUpperCase() + slot.category.slice(1) + ' ' + (slot.id.endsWith('-1') ? '1' : '2'),
+  }));
+
+  if (blocName === 'European Union') {
+    slots.push({ id: 'bonus-eu-diplomatic', category: 'diplomatic', label: 'EU Soft Power — Diplomatic' });
+  }
+  if (controlledTerritories.includes('Switzerland')) {
+    slots.push({ id: 'bonus-switzerland-economic', category: 'economic', label: 'Swiss Bank — Economic' });
+  }
+  if (controlledTerritories.includes('Israel')) {
+    slots.push({ id: 'bonus-israel-diplomatic', category: 'diplomatic', label: 'Global Influence — Diplomatic' });
+  }
+  if (controlledTerritories.includes('Iraq')) {
+    slots.push({ id: 'bonus-iraq-military', category: 'military', label: 'Fertile Crescent — Military' });
+  }
+  return slots;
+}
 
 export interface ActionSlotSubmission {
   slotId: ActionSlotId;
@@ -37,24 +69,27 @@ export interface ActionValidationResult {
   submission?: StructuredActionSubmission;
 }
 
-const slotById = new Map<string, (typeof ACTION_SLOTS)[number]>(
-  ACTION_SLOTS.map((slot) => [slot.id, slot]),
-);
+const slotById = (definitions: ActionSlotDefinition[]) =>
+  new Map<string, ActionSlotDefinition>(definitions.map((slot) => [slot.id, slot]));
 
 /**
  * Validate an untrusted request body. Slot categories are assigned by the
  * server from slotId; clients cannot turn a military slot into another type.
  */
-export function validateActionSubmission(input: unknown): ActionValidationResult {
+export function validateActionSubmission(
+  input: unknown,
+  definitions: ActionSlotDefinition[] = getActionSlotsForBloc(''),
+): ActionValidationResult {
+  const definitionById = slotById(definitions);
   if (!input || typeof input !== 'object' || !('slots' in input)) {
     return { valid: false, error: 'A structured action submission is required.' };
   }
 
   const rawSlots = (input as { slots?: unknown }).slots;
-  if (!Array.isArray(rawSlots) || rawSlots.length !== ACTION_SLOTS.length) {
+  if (!Array.isArray(rawSlots) || rawSlots.length !== definitions.length) {
     return {
       valid: false,
-      error: 'You must submit all seven action slots. Leave unused slots blank with 0 priority.',
+      error: 'You must submit all available action slots. Leave unused slots blank with 0 priority.',
     };
   }
 
@@ -68,7 +103,7 @@ export function validateActionSubmission(input: unknown): ActionValidationResult
     }
 
     const candidate = raw as { slotId?: unknown; text?: unknown; priority?: unknown };
-    if (typeof candidate.slotId !== 'string' || !slotById.has(candidate.slotId)) {
+    if (typeof candidate.slotId !== 'string' || !definitionById.has(candidate.slotId)) {
       return { valid: false, error: 'An action slot has an unknown slot ID.' };
     }
     if (seen.has(candidate.slotId)) {
@@ -107,7 +142,7 @@ export function validateActionSubmission(input: unknown): ActionValidationResult
     });
   }
 
-  if (seen.size !== ACTION_SLOTS.length) {
+  if (seen.size !== definitions.length) {
     return { valid: false, error: 'One or more required action slots are missing.' };
   }
   if (totalPriority > PRIORITY_POINTS_PER_TURN) {
@@ -118,7 +153,7 @@ export function validateActionSubmission(input: unknown): ActionValidationResult
   }
 
   // Return a canonical order regardless of the order supplied by the client.
-  const canonicalSlots = ACTION_SLOTS.map(
+  const canonicalSlots = definitions.map(
     (definition) => slots.find((slot) => slot.slotId === definition.id)!,
   );
 
@@ -129,7 +164,11 @@ export function validateActionSubmission(input: unknown): ActionValidationResult
 }
 
 /** Human-readable form retained for the existing Perfect Knowledge pipeline. */
-export function formatStructuredActions(submission: StructuredActionSubmission): string {
+export function formatStructuredActions(
+  submission: StructuredActionSubmission,
+  definitions: ActionSlotDefinition[] = getActionSlotsForBloc(''),
+): string {
+  const definitionById = slotById(definitions);
   const active = submission.slots.filter((slot) => slot.priority > 0);
   const priorities = [...new Set(active.map((slot) => slot.priority))].sort((a, b) => b - a);
 
@@ -140,10 +179,10 @@ export function formatStructuredActions(submission: StructuredActionSubmission):
       : `[PRIORITY ${priority}/100]`;
 
     const lines = tied.map((slot) => {
-      const category = slotById.get(slot.slotId)!.category.toUpperCase();
+      const category = definitionById.get(slot.slotId)!.category.toUpperCase();
       return `[ ${category} ] ${slot.text}`;
     });
 
-    return [heading, ...lines].join('\\n');
-  }).join('\\n\\n');
+    return [heading, ...lines].join('\n');
+  }).join('\n\n');
 }
