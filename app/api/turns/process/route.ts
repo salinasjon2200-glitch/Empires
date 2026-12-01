@@ -12,7 +12,7 @@ import { getStartingCapabilities, getStartingCapabilitySubstats, applyBlocCapabi
 import type { BlocCapabilitySubstats, BlocCapabilityChange } from '@/lib/game-data/victory';
 import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
 import { CRISIS_DEFINITIONS, aiThinkingSpeedForTurn, crisisStartChancePercent } from '@/lib/game-data/crises';
-import { applyAIAccelerationChanges } from '@/lib/engine/ai-crisis';
+import { allocateAIActionBudget, applyAIAccelerationChanges } from '@/lib/engine/ai-crisis';
 import type { AIAccelerationState, AIAccelerationChanges } from '@/lib/engine/ai-crisis';
 import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarTerritoryPoints, awardColdWarSpaceRaceMilestone, removeColdWarTerritoryControl, getAvailableColdWarLeaders, playColdWarLeader, assassinateColdWarLeader } from '@/lib/engine/cold-war';
 import type { ColdWarState, ColdWarFaction, ColdWarInfluenceMap, ColdWarSpaceRaceMilestone } from '@/lib/engine/cold-war';
@@ -203,6 +203,7 @@ type StructuredEngineAction = {
   slotId: string;
   category: string;
   text: string;
+  aiComputeCost?: number;
 };
 
 type ColdWarActionEffects = {
