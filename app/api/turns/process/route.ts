@@ -268,10 +268,43 @@ async function resolveStructuredTurnActions(
   gameState: GameState | null,
   k: (key: string) => string,
 ): Promise<{ formatted: string; results: unknown[] } | null> {
-  const existing = await dbGet<{ formatted?: string; results?: unknown[] }>(
-    k(`turn:${year}:action-resolution`),
-  );
-  if (existing?.formatted) return { formatted: existing.formatted, results: existing.results ?? [] };
+  const existing = await dbGet<{
+    formatted?: string;
+    results?: unknown[];
+    finalState?: {
+      blocCapabilities?: Record<string, { military: number; economic: number }> | null;
+      blocCapabilitySubstats?: Record<string, BlocCapabilitySubstats> | null;
+      mainGameWinner?: string | null;
+      mainGameVictoryReason?: string | null;
+      coldWarState?: ColdWarState | null;
+      coldWarInfluence?: ColdWarInfluenceMap | null;
+    };
+  }>(k(`turn:${year}:action-resolution`));
+  if (existing?.formatted) {
+    if (existing.finalState) {
+      if (existing.finalState.coldWarState) {
+        await dbSet(k('scenario:state'), existing.finalState.coldWarState);
+      }
+      if (existing.finalState.coldWarInfluence) {
+        await dbSet(k('scenario:influence'), existing.finalState.coldWarInfluence);
+      }
+      if (gameState && existing.finalState.blocCapabilities && existing.finalState.blocCapabilitySubstats) {
+        const storedGameState = await dbGet<GameState>(k('game:state')) ?? gameState;
+        await dbSet(k('game:state'), {
+          ...storedGameState,
+          blocCapabilities: existing.finalState.blocCapabilities,
+          blocCapabilitySubstats: existing.finalState.blocCapabilitySubstats,
+          ...(existing.finalState.mainGameWinner
+            ? {
+                winner: existing.finalState.mainGameWinner,
+                victoryReason: existing.finalState.mainGameVictoryReason ?? undefined,
+              }
+            : {}),
+        });
+      }
+    }
+    return { formatted: existing.formatted, results: existing.results ?? [] };
+  }
 
   const savedSubmissions =
     await dbGet<Record<string, unknown>>(k(`turn:${year}:structured-actions`)) ?? {};
@@ -785,31 +818,6 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     shouldStop: (state) => Boolean(state.mainGameWinner || state.coldWarState?.winner),
   });
 
-  if (resolved.finalState.coldWarState) {
-    await dbSet(k('scenario:state'), resolved.finalState.coldWarState);
-  }
-  if (
-    gameState &&
-    resolved.finalState.blocCapabilities &&
-    resolved.finalState.blocCapabilitySubstats
-  ) {
-    const updatedGameState: GameState = {
-      ...gameState,
-      blocCapabilities: resolved.finalState.blocCapabilities,
-      blocCapabilitySubstats: resolved.finalState.blocCapabilitySubstats,
-      ...(resolved.finalState.mainGameWinner
-        ? {
-            winner: resolved.finalState.mainGameWinner,
-            victoryReason: resolved.finalState.mainGameVictoryReason ?? undefined,
-          }
-        : {}),
-    };
-    await dbSet(k('game:state'), updatedGameState);
-  }
-  if (resolved.finalState.coldWarInfluence) {
-    await dbSet(k('scenario:influence'), resolved.finalState.coldWarInfluence);
-  }
-
   const formatted = resolved.results.map((item, index) => {
     const p = item.probabilities;
     const probabilityText = ACTION_OUTCOMES
@@ -827,9 +835,40 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     year,
     results: resolved.results,
     formatted: `### SERVER-ROLLED D100 ACTION RESOLUTION\n\n${formatted}`,
+    finalState: {
+      blocCapabilities: resolved.finalState.blocCapabilities,
+      blocCapabilitySubstats: resolved.finalState.blocCapabilitySubstats,
+      mainGameWinner: resolved.finalState.mainGameWinner,
+      mainGameVictoryReason: resolved.finalState.mainGameVictoryReason,
+      coldWarState: resolved.finalState.coldWarState,
+      coldWarInfluence: resolved.finalState.coldWarInfluence,
+    },
     resolvedAt: Date.now(),
   };
   await dbSet(k(`turn:${year}:action-resolution`), finalRecord);
+
+  // Persist only after the authoritative resolution record exists. If a later
+  // write fails, the retry path above restores this exact final state.
+  if (resolved.finalState.coldWarState) {
+    await dbSet(k('scenario:state'), resolved.finalState.coldWarState);
+  }
+  if (resolved.finalState.coldWarInfluence) {
+    await dbSet(k('scenario:influence'), resolved.finalState.coldWarInfluence);
+  }
+  if (gameState && resolved.finalState.blocCapabilities && resolved.finalState.blocCapabilitySubstats) {
+    const updatedGameState: GameState = {
+      ...gameState,
+      blocCapabilities: resolved.finalState.blocCapabilities,
+      blocCapabilitySubstats: resolved.finalState.blocCapabilitySubstats,
+      ...(resolved.finalState.mainGameWinner
+        ? {
+            winner: resolved.finalState.mainGameWinner,
+            victoryReason: resolved.finalState.mainGameVictoryReason ?? undefined,
+          }
+        : {}),
+    };
+    await dbSet(k('game:state'), updatedGameState);
+  }
   return { formatted: finalRecord.formatted, results: resolved.results };
 }
 
