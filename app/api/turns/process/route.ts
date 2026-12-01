@@ -367,8 +367,8 @@ async function resolveStructuredTurnActions(
       ),
     })),
     latestEmpireStats: currentStats,
-    blocCapabilities: gameState?.blocCapabilities ??
-      (gameState?.scenarioId === 'cold-war-1949' ? null : getStartingCapabilities()),
+    blocCapabilities,
+    blocCapabilitySubstats,
     blocFactionDefinitions: BLOC_FACTIONS,
     neutralNationAbilities: NEUTRAL_NATIONS,
     legacyFreeTextActions: actions,
@@ -425,7 +425,7 @@ Return ONLY a JSON object with exactly this shape:
 }
 The six probabilities MUST each be between 0 and 100 and add up to exactly 100. In the Cold War scenario, always provide DEFCON lowerChance and raiseChance as percentages; each must be 0–100 and their sum cannot exceed 100. For other scenarios, set both to 0.
 Assess the action realistically using all bloc capabilities, sub-stats, current empire statistics, faction buffs/debuffs, controlled territories, resources, all other blocs' submitted actions, dependencies, and every previously resolved action in this same turn.
-For the main scenario, Economic Capability is the average of Industrial Productivity, Financial Productivity, and Natural Resources. The victory condition is one bloc having either greater Military Capability or greater Economic Capability than every other bloc combined. Use the separate blocCapabilities state; do not substitute unrelated legacy country statistics. For each possible outcome, return mainGameEffects.capabilityChanges only where that outcome genuinely changes a bloc: each entry has bloc, optional militaryCapabilityDelta, optional militarySubstatDeltas, and optional economicSubstatDeltas. Use small, realistic deltas for one action; all scores stay within 0–100. Economic Capability is recalculated by the server from the three specified economic sub-stats, so never supply a direct economic delta. For the Cold War scenario, all mainGameEffects capabilityChanges arrays must be empty.
+For the main scenario, Economic Capability is the average of Industrial Productivity, Financial Productivity, and Natural Resources. The victory condition is one bloc having either greater Military Capability or greater Economic Capability than every other bloc combined. Use the separate blocCapabilities state; do not substitute unrelated legacy country statistics. For each possible outcome, return mainGameEffects.capabilityChanges only where that outcome genuinely changes a bloc: each entry has bloc, optional militaryCapabilityDelta, optional militarySubstatDeltas, and optional economicSubstatDeltas. If overall Military Capability changes, supply militaryCapabilityDelta; military sub-stat changes alone do not automatically alter the overall score because the rules do not specify a military aggregation formula. Use small, realistic deltas for one action; all scores stay within 0–100. Economic Capability is recalculated by the server from the three specified economic sub-stats, so never supply a direct economic delta. For the Cold War scenario, all mainGameEffects capabilityChanges arrays must be empty.
 Higher-priority actions have already occurred before this evaluation. The supplied history is authoritative and must affect these probabilities.
 Account for narrow, reasonable automatic defensive reactions without consuming action slots: a nuclear attack reasonably triggers retaliation; an invasion reasonably triggers mass mobilization. Do not invent unrelated automatic actions.
 In the Cold War scenario, every action also receives a separate server-rolled d100 DEFCON check using the returned integer lowerChance and raiseChance values; this check is independent of the six-class action outcome. Set those chances based on the action and current DEFCON, with a combined total no greater than 100. A lowering roll that reaches DEFCON 1 makes the acting faction lose immediately. For each possible outcome, return coldWarEffects: influenceChanges (territory, faction, signed delta), territoryControlChanges (territory, faction), and spaceRaceMilestones (only milestones actually achieved by this action/outcome), and leaderOperations (play or assassinate plus the exact historical leader name). Use only listed territories and valid milestone names. A territory may change control only if that faction has the higher influence after the supplied influence changes; ties remain contested and award no territory points. Do not invent influence or milestone effects that the action does not justify. For the main scenario, all coldWarEffects arrays must be empty. Active leaders provide their faction a local influence and action-success advantage in their assigned territory. A newly played leader in a territory containing opposing leaders displaces those opposing leaders. Leaders whose historical tenure has ended are no longer active; assassination removes an active leader. Only play a leader from the acting faction's historical roster if that leader is available in the current year and has an assigned territory. When playing a leader, include any justified immediate local influence change in influenceChanges; do not invent a fixed bonus.
@@ -451,7 +451,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     orderTie: async (tied, state) => {
       const response = await requestEngineJson(
         tieSystem,
-        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nCURRENT COLD WAR INFLUENCE MAP:\n${JSON.stringify(state.coldWarInfluence)}\n\nALL SUBMITTED ACTIONS:\n${JSON.stringify(state.allActions)}\n\nALREADY RESOLVED ACTIONS:\n${JSON.stringify(state.history)}\n\nEQUAL-PRIORITY ACTIONS TO ORDER:\n${JSON.stringify(tied)}\n\nReturn the contextual execution order.`,
+        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT MAIN-GAME CAPABILITIES:\n${JSON.stringify(state.blocCapabilities)}\n\nCURRENT MAIN-GAME CAPABILITY SUB-STATS:\n${JSON.stringify(state.blocCapabilitySubstats)}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nCURRENT COLD WAR INFLUENCE MAP:\n${JSON.stringify(state.coldWarInfluence)}\n\nALL SUBMITTED ACTIONS:\n${JSON.stringify(state.allActions)}\n\nALREADY RESOLVED ACTIONS:\n${JSON.stringify(state.history)}\n\nEQUAL-PRIORITY ACTIONS TO ORDER:\n${JSON.stringify(tied)}\n\nReturn the contextual execution order.`,
       );
       if (!Array.isArray(response.orderedIds) || response.orderedIds.some((id) => typeof id !== 'string')) {
         throw new Error('Tie-break evaluator returned an invalid orderedIds array.');
@@ -466,7 +466,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     evaluate: async (action, state, priorResults) => {
       const response = await requestEngineJson(
         outcomeSystem,
-        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nCURRENT COLD WAR INFLUENCE MAP:\n${JSON.stringify(state.coldWarInfluence)}\n\nALL BLOC ACTIONS THIS TURN:\n${JSON.stringify(state.allActions)}\n\nPREVIOUSLY RESOLVED ACTIONS (authoritative; include their actual d100 rolls and consequences):\n${JSON.stringify(priorResults.map((item) => ({
+        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT MAIN-GAME CAPABILITIES:\n${JSON.stringify(state.blocCapabilities)}\n\nCURRENT MAIN-GAME CAPABILITY SUB-STATS:\n${JSON.stringify(state.blocCapabilitySubstats)}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nCURRENT COLD WAR INFLUENCE MAP:\n${JSON.stringify(state.coldWarInfluence)}\n\nALL BLOC ACTIONS THIS TURN:\n${JSON.stringify(state.allActions)}\n\nPREVIOUSLY RESOLVED ACTIONS (authoritative; include their actual d100 rolls and consequences):\n${JSON.stringify(priorResults.map((item) => ({
           action: item.action,
           probabilities: item.probabilities,
           roll: item.roll,
@@ -909,6 +909,12 @@ export async function POST(req: NextRequest) {
   const k = gk(gameId);
   if (phase === 'pk') {
     const gameState = await dbGet<GameState>(k('game:state'));
+    if (gameState?.winner) {
+      return NextResponse.json(
+        { error: `The game has ended. ${gameState.winner} won. Use PK regeneration for the completed year if needed.` },
+        { status: 409 },
+      );
+    }
     if (gameState?.scenarioId === 'cold-war-1949') {
       const scenarioState = await dbGet<{ winner?: string }>(k('scenario:state'));
       if (scenarioState?.winner) {
@@ -1292,6 +1298,8 @@ Rules:
           send({ type: 'progress', step: 1, message: 'Evaluating structured actions, resolving priority ties, and rolling d100 outcomes...' });
           const structuredResolution = await resolveStructuredTurnActions(year, players, map, actions, state, k);
           structuredResolutionText = structuredResolution?.formatted ?? '';
+          // Reload the state persisted by the action engine so the year advance cannot overwrite capability changes or a recorded winner.
+          state = await dbGet<GameState>(k('game:state')) ?? state;
         } catch (resolutionError) {
           const message = resolutionError instanceof Error ? resolutionError.message : String(resolutionError);
           send({ type: 'error', message: `Structured action resolution failed; the turn was NOT advanced: ${message}` });
