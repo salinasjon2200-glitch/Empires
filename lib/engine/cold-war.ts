@@ -103,7 +103,8 @@ export function awardColdWarTerritoryPoints(
   if (!(COLD_WAR_1949_SCENARIO.territories as readonly string[]).includes(territory)) {
     throw new Error(`Unknown Cold War territory: ${territory}`);
   }
-  const previousController = state.territoryControl[territory];
+  const territoryControl = state.territoryControl ?? {};
+  const previousController = territoryControl[territory];
   if (previousController === faction) return state;
 
   const points = coldWarTerritoryPointValue(territory);
@@ -116,7 +117,7 @@ export function awardColdWarTerritoryPoints(
   return {
     ...state,
     victoryPoints,
-    territoryControl: { ...state.territoryControl, [territory]: faction },
+    territoryControl: { ...territoryControl, [territory]: faction },
   };
 }
 
