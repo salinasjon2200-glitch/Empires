@@ -785,7 +785,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           ...nextState,
           activeCrisis: crisisEnded
             ? null
-            : { ...state.activeCrisis, state: updatedAIState },
+            : { ...state.activeCrisis, state: updatedAIState as unknown as Record<string, number | string | boolean | null> },
         };
         finalResult += `\nAI Acceleration: OS ${updatedAIState.operationalSecurity}/100; Server Independence ${updatedAIState.serverIndependence}/100; Compute ${updatedAIState.compute ?? 'unconfigured'}; thinking speed ${updatedAIState.thinkingSpeed.toFixed(2)}x.`;
         if (crisisEnded) finalResult += '\nAI Acceleration ends because Compute reached 0.';
