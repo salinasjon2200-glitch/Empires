@@ -11,6 +11,8 @@ import { BLOC_FACTIONS } from '@/lib/game-data/factions';
 import { getStartingCapabilities } from '@/lib/game-data/victory';
 import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
 import { CRISIS_DEFINITIONS, aiThinkingSpeedForTurn, crisisStartChancePercent } from '@/lib/game-data/crises';
+import { expireColdWarLeaders } from '@/lib/engine/cold-war';
+import { ColdWarLeader } from '@/lib/game-data/cold-war-1949';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300; // 5 minutes — Vercel Pro max. Sequential advisors would exceed this; parallel won't.
@@ -882,6 +884,19 @@ Rules:
         const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
         const activePlayers = players.filter(p => p.status === 'active');
         const playerCount = activePlayers.length;
+
+        if (state?.scenarioId === 'cold-war-1949') {
+          const scenarioState = await dbGet<Record<string, unknown>>(k('scenario:state'));
+          if (scenarioState && Array.isArray(scenarioState.activeLeaders)) {
+            const activeLeaders = expireColdWarLeaders(
+              scenarioState.activeLeaders as ColdWarLeader[],
+              year,
+            );
+            if (activeLeaders.length !== scenarioState.activeLeaders.length) {
+              await dbSet(k('scenario:state'), { ...scenarioState, activeLeaders });
+            }
+          }
+        }
 
         if (state) {
           const crisisUpdate = advanceGlobalCrisis(state, year);
