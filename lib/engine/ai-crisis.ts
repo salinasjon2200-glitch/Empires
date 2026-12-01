@@ -57,10 +57,9 @@ export function applyAIAccelerationChanges(
     if (!Number.isFinite(changes.computeDelta)) {
       throw new Error('AI Compute change must be finite.');
     }
-    if (current.compute === null) {
-      throw new Error('AI starting Compute has not been configured.');
-    }
-    next.compute = Math.max(0, current.compute + changes.computeDelta);
+    // A null pool means no starting Compute was configured; a faction may
+    // still create the first Compute through a successful action.
+    next.compute = Math.max(0, (current.compute ?? 0) + changes.computeDelta);
   }
 
   return next;
