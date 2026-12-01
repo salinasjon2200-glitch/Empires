@@ -116,11 +116,18 @@ export function awardColdWarTerritoryPoints(
     victoryPoints[previousController] = Math.max(0, victoryPoints[previousController] - points);
   }
   victoryPoints[faction] += points;
+  const winner = state.winner ??
+    (victoryPoints.USA >= COLD_WAR_1949_SCENARIO.victoryPointsToWin
+      ? 'USA'
+      : victoryPoints.USSR >= COLD_WAR_1949_SCENARIO.victoryPointsToWin
+        ? 'USSR'
+        : undefined);
 
   return {
     ...state,
     victoryPoints,
     territoryControl: { ...territoryControl, [territory]: faction },
+    ...(winner ? { winner } : {}),
   };
 }
 
@@ -154,6 +161,7 @@ export function awardColdWarSpaceRaceMilestone(
 export function getColdWarWinner(
   state: ColdWarState,
 ): ColdWarFaction | null {
+  if (state.winner) return state.winner;
   if (state.victoryPoints.USA >= COLD_WAR_1949_SCENARIO.victoryPointsToWin) return 'USA';
   if (state.victoryPoints.USSR >= COLD_WAR_1949_SCENARIO.victoryPointsToWin) return 'USSR';
   return null;
