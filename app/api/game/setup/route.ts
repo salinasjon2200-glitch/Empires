@@ -6,7 +6,7 @@ import { Player, GameState, TerritoryMap } from '@/lib/types';
 import { PLAYER_COLORS } from '@/lib/constants';
 import { getGameId, gk } from '@/lib/game';
 import Anthropic from '@anthropic-ai/sdk';
-import { COLD_WAR_1949_SCENARIO } from '@/lib/game-data/cold-war-1949';
+import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +19,7 @@ async function generateColdWarStartingInfluence(): Promise<Record<string, { USA:
     system: `You are initializing the 1949 Cold War influence map for a historical grand-strategy simulation.
 Return ONLY valid JSON in this shape:
 {"influence":{"Finland":{"USA":50,"USSR":50}}}
-For every territory supplied, assign separate USA and USSR influence scores from 0 to 100, reflecting the historical geopolitical situation in 1949. Scores are independent influence levels, not percentages that must sum to 100. Do not invent additional territories. Include every supplied territory exactly once.`,
+For every territory supplied, assign separate USA and USSR influence scores from 0 to 100, reflecting the historical geopolitical situation in 1949. Scores are independent influence levels, not percentages that must sum to 100. Do not invent additional territories. Include every supplied territory exactly once. Starting leaders listed in the user-provided rules must already have a meaningful influence advantage in their assigned territory; account for Syngman Rhee in South Korea, Rafael Trujillo in Dominican Republic/Haiti, and Kim Il Sung in North Korea. Do not invent a numeric fixed leader bonus; reflect their local political influence in the initial scores.`,
     messages: [{
       role: 'user',
       content: `Generate the starting influence map for 1949 for these territories:\n${JSON.stringify(COLD_WAR_1949_SCENARIO.territories)}\n\nUse the historical balance of power as of 1949. Return only the JSON object.`,
