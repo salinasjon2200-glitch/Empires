@@ -309,7 +309,7 @@ export default function SubmitPage() {
                                 {Array.from({ length: 91 }, (_, i) => i + 10).map(value => <option key={value} value={value}>{value} PP</option>)}
                               </select>
                             </div>
-                            <textarea className="input" style={{ minHeight: 72 }} placeholder={draft.priority === 0 ? 'Set priority above 0 to use this slot…' : 'Describe this action (100 characters maximum)…'} value={draft.text} maxLength={100} disabled={draft.priority === 0} onChange={e => updateSlot(slot.slotId, { text: e.target.value })} />
+                            <textarea className="input" style={{ minHeight: 72 }} placeholder={draft.priority === 0 ? 'Set priority above 0 to use this slot…' : 'Describe this action (100 characters maximum)…'} value={draft.text} maxLength={100} disabled={draft.priority === 0} onChange={e => updateSlot(slot.id, { text: e.target.value })} />
                             <p className="text-xs text-right" style={{ color: draft.text.length >= 100 ? 'var(--danger)' : 'var(--text2)' }}>{draft.text.length}/100 characters</p>
                           </div>
                         );
