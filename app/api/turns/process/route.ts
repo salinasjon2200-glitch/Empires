@@ -8,7 +8,8 @@ import { getActionSlotsForBloc, validateActionSubmission } from '@/lib/engine/ac
 import { resolveActionsInPriorityOrder } from '@/lib/engine/ai-resolution';
 import { ActionOutcome, OutcomeProbabilities } from '@/lib/engine/resolution';
 import { BLOC_FACTIONS } from '@/lib/game-data/factions';
-import { getStartingCapabilities } from '@/lib/game-data/victory';
+import { getStartingCapabilities, getStartingCapabilitySubstats, applyBlocCapabilityChanges, hasWonByCapability } from '@/lib/game-data/victory';
+import type { BlocCapabilitySubstats, BlocCapabilityChange } from '@/lib/game-data/victory';
 import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
 import { CRISIS_DEFINITIONS, aiThinkingSpeedForTurn, crisisStartChancePercent } from '@/lib/game-data/crises';
 import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarTerritoryPoints, awardColdWarSpaceRaceMilestone, removeColdWarTerritoryControl, getAvailableColdWarLeaders, playColdWarLeader, assassinateColdWarLeader } from '@/lib/engine/cold-war';
@@ -209,8 +210,14 @@ type ColdWarActionEffects = {
   leaderOperations: Array<{ type: 'play' | 'assassinate'; name: string }>;
 };
 
+type MainGameActionEffects = { capabilityChanges: BlocCapabilityChange[] };
+
 type StructuredEngineState = {
   worldContext: string;
+  blocCapabilities: Record<string, { military: number; economic: number }> | null;
+  blocCapabilitySubstats: Record<string, BlocCapabilitySubstats> | null;
+  mainGameWinner: string | null;
+  mainGameVictoryReason: string | null;
   coldWarState: ColdWarState | null;
   coldWarInfluence: ColdWarInfluenceMap | null;
   allActions: StructuredEngineAction[];
@@ -321,6 +328,13 @@ async function resolveStructuredTurnActions(
     })) ?? [],
   }));
 
+  const mainGame = gameState?.scenarioId !== 'cold-war-1949';
+  const blocCapabilities = mainGame
+    ? gameState?.blocCapabilities ?? getStartingCapabilities()
+    : null;
+  const blocCapabilitySubstats = mainGame
+    ? gameState?.blocCapabilitySubstats ?? getStartingCapabilitySubstats()
+    : null;
   const coldWarState = gameState?.scenarioId === 'cold-war-1949'
     ? await dbGet<ColdWarState>(k('scenario:state'))
     : null;
@@ -362,6 +376,10 @@ async function resolveStructuredTurnActions(
 
   const initialState: StructuredEngineState = {
     worldContext,
+    blocCapabilities,
+    blocCapabilitySubstats,
+    mainGameWinner: gameState?.winner ?? null,
+    mainGameVictoryReason: gameState?.victoryReason ?? null,
     coldWarState,
     coldWarInfluence,
     allActions,
@@ -395,11 +413,19 @@ Return ONLY a JSON object with exactly this shape:
     "partial-success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
     "success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
     "critical-success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] }
+  },
+  "mainGameEffects": {
+    "critical-failure": { "capabilityChanges": [] },
+    "failure": { "capabilityChanges": [] },
+    "partial-failure": { "capabilityChanges": [] },
+    "partial-success": { "capabilityChanges": [] },
+    "success": { "capabilityChanges": [] },
+    "critical-success": { "capabilityChanges": [] }
   }
 }
 The six probabilities MUST each be between 0 and 100 and add up to exactly 100. In the Cold War scenario, always provide DEFCON lowerChance and raiseChance as percentages; each must be 0–100 and their sum cannot exceed 100. For other scenarios, set both to 0.
 Assess the action realistically using all bloc capabilities, sub-stats, current empire statistics, faction buffs/debuffs, controlled territories, resources, all other blocs' submitted actions, dependencies, and every previously resolved action in this same turn.
-For the main scenario, Economic Capability is the average of Industrial Productivity, Financial Productivity, and Natural Resources. The victory condition is one bloc having either greater Military Capability or greater Economic Capability than every other bloc combined. Use the separate blocCapabilities state; do not substitute unrelated legacy country statistics.
+For the main scenario, Economic Capability is the average of Industrial Productivity, Financial Productivity, and Natural Resources. The victory condition is one bloc having either greater Military Capability or greater Economic Capability than every other bloc combined. Use the separate blocCapabilities state; do not substitute unrelated legacy country statistics. For each possible outcome, return mainGameEffects.capabilityChanges only where that outcome genuinely changes a bloc: each entry has bloc, optional militaryCapabilityDelta, optional militarySubstatDeltas, and optional economicSubstatDeltas. Use small, realistic deltas for one action; all scores stay within 0–100. Economic Capability is recalculated by the server from the three specified economic sub-stats, so never supply a direct economic delta. For the Cold War scenario, all mainGameEffects capabilityChanges arrays must be empty.
 Higher-priority actions have already occurred before this evaluation. The supplied history is authoritative and must affect these probabilities.
 Account for narrow, reasonable automatic defensive reactions without consuming action slots: a nuclear attack reasonably triggers retaliation; an invasion reasonably triggers mass mobilization. Do not invent unrelated automatic actions.
 In the Cold War scenario, every action also receives a separate server-rolled d100 DEFCON check using the returned integer lowerChance and raiseChance values; this check is independent of the six-class action outcome. Set those chances based on the action and current DEFCON, with a combined total no greater than 100. A lowering roll that reaches DEFCON 1 makes the acting faction lose immediately. For each possible outcome, return coldWarEffects: influenceChanges (territory, faction, signed delta), territoryControlChanges (territory, faction), and spaceRaceMilestones (only milestones actually achieved by this action/outcome), and leaderOperations (play or assassinate plus the exact historical leader name). Use only listed territories and valid milestone names. A territory may change control only if that faction has the higher influence after the supplied influence changes; ties remain contested and award no territory points. Do not invent influence or milestone effects that the action does not justify. For the main scenario, all coldWarEffects arrays must be empty. Active leaders provide their faction a local influence and action-success advantage in their assigned territory. A newly played leader in a territory containing opposing leaders displaces those opposing leaders. Leaders whose historical tenure has ended are no longer active; assassination removes an active leader. Only play a leader from the acting faction's historical roster if that leader is available in the current year and has an assigned territory. When playing a leader, include any justified immediate local influence change in influenceChanges; do not invent a fixed bonus.
@@ -415,6 +441,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
   const consequenceCache = new Map<string, Record<string, string>>();
   const defconChanceCache = new Map<string, { lowerChance: number; raiseChance: number }>();
   const coldWarEffectsCache = new Map<string, Record<ActionOutcome, ColdWarActionEffects>>();
+  const mainGameEffectsCache = new Map<string, Record<ActionOutcome, MainGameActionEffects>>();
 
   const resolved = await resolveActionsInPriorityOrder<
     StructuredEngineState,
@@ -542,6 +569,66 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         };
       }
       coldWarEffectsCache.set(action.id, validatedEffects);
+
+      const rawMainGameEffects = response.mainGameEffects as Record<string, unknown> | undefined;
+      if (state.blocCapabilities && (!rawMainGameEffects || typeof rawMainGameEffects !== 'object' || Array.isArray(rawMainGameEffects))) {
+        throw new Error('Main-game evaluator omitted conditional capability effects.');
+      }
+      const validatedMainEffects = {} as Record<ActionOutcome, MainGameActionEffects>;
+      for (const outcome of ACTION_OUTCOMES) {
+        const rawOutcome = rawMainGameEffects?.[outcome];
+        if (state.blocCapabilities && (!rawOutcome || typeof rawOutcome !== 'object' || Array.isArray(rawOutcome))) {
+          throw new Error(`Main-game evaluator omitted the ${outcome} capability effects.`);
+        }
+        const raw = (rawOutcome ?? {}) as Record<string, unknown>;
+        const capabilityChanges = raw.capabilityChanges ?? [];
+        if (!Array.isArray(capabilityChanges)) {
+          throw new Error(`Invalid main-game capability changes for ${outcome}.`);
+        }
+        const checkedChanges = capabilityChanges.map((change) => {
+          if (!change || typeof change !== 'object' || Array.isArray(change)) {
+            throw new Error('Invalid main-game capability change.');
+          }
+          const item = change as Record<string, unknown>;
+          if (typeof item.bloc !== 'string' || !state.blocCapabilities?.[item.bloc]) {
+            throw new Error('Capability change references an unknown bloc.');
+          }
+          const validateDeltas = (value: unknown, allowed: string[], label: string) => {
+            if (value === undefined) return undefined;
+            if (!value || typeof value !== 'object' || Array.isArray(value)) {
+              throw new Error(`Invalid ${label} object for ${item.bloc}.`);
+            }
+            const output: Record<string, number> = {};
+            for (const [key, delta] of Object.entries(value as Record<string, unknown>)) {
+              if (!allowed.includes(key) || typeof delta !== 'number' || !Number.isFinite(delta) || delta < -100 || delta > 100) {
+                throw new Error(`Invalid ${label} delta for ${item.bloc}: ${key}`);
+              }
+              output[key] = delta;
+            }
+            return output;
+          };
+          if (
+            item.militaryCapabilityDelta !== undefined &&
+            (typeof item.militaryCapabilityDelta !== 'number' || !Number.isFinite(item.militaryCapabilityDelta) || item.militaryCapabilityDelta < -100 || item.militaryCapabilityDelta > 100)
+          ) throw new Error(`Invalid military capability delta for ${item.bloc}.`);
+          return {
+            bloc: item.bloc,
+            militaryCapabilityDelta: item.militaryCapabilityDelta as number | undefined,
+            militarySubstatDeltas: validateDeltas(
+              item.militarySubstatDeltas,
+              ['groundStrength','navalCapability','airCapability','nuclearCapability','spaceCapability'],
+              'military sub-stat',
+            ) as BlocCapabilityChange['militarySubstatDeltas'],
+            economicSubstatDeltas: validateDeltas(
+              item.economicSubstatDeltas,
+              ['currencyStability','wages','industrialProductivity','financialProductivity','naturalResources'],
+              'economic sub-stat',
+            ) as BlocCapabilityChange['economicSubstatDeltas'],
+          };
+        });
+        validatedMainEffects[outcome] = { capabilityChanges: checkedChanges };
+      }
+      mainGameEffectsCache.set(action.id, validatedMainEffects);
       return probabilities;
     },
     apply: async (action, roll, probabilities, state) => {
@@ -554,6 +641,43 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       }
       let nextState = state;
       let finalResult = result;
+      if (state.blocCapabilities && state.blocCapabilitySubstats) {
+        const capabilityChanges = mainGameEffectsCache.get(action.id)?.[roll.outcome]?.capabilityChanges;
+        if (!capabilityChanges) throw new Error(`No main-game capability effects were cached for ${action.id}.`);
+        if (capabilityChanges.length > 0) {
+          const updated = applyBlocCapabilityChanges(
+            state.blocCapabilities,
+            state.blocCapabilitySubstats,
+            capabilityChanges,
+          );
+          const winner = Object.keys(updated.capabilities).find(
+            (bloc) => hasWonByCapability(bloc, updated.capabilities),
+          ) ?? null;
+          let victoryReason = state.mainGameVictoryReason;
+          if (winner) {
+            const own = updated.capabilities[winner];
+            const rivals = Object.entries(updated.capabilities).filter(([name]) => name !== winner);
+            const rivalMilitary = rivals.reduce((sum, [, value]) => sum + value.military, 0);
+            const rivalEconomic = rivals.reduce((sum, [, value]) => sum + value.economic, 0);
+            const militaryWin = own.military > rivalMilitary;
+            const economicWin = own.economic > rivalEconomic;
+            victoryReason = militaryWin && economicWin
+              ? 'Military and Economic Capability both exceed every other bloc combined.'
+              : militaryWin
+                ? 'Military Capability exceeds every other bloc combined.'
+                : 'Economic Capability exceeds every other bloc combined.';
+            finalResult += `\n${winner} meets the main-game victory condition. ${victoryReason}`;
+          }
+          nextState = {
+            ...nextState,
+            blocCapabilities: updated.capabilities,
+            blocCapabilitySubstats: updated.substats,
+            mainGameWinner: winner ?? state.mainGameWinner,
+            mainGameVictoryReason: victoryReason,
+          };
+          finalResult += `\nCapability state updated for: ${capabilityChanges.map(change => change.bloc).join(', ')}.`;
+        }
+      }
       if (state.coldWarState) {
         const scenarioEffects = coldWarEffectsCache.get(action.id)?.[roll.outcome];
         if (!scenarioEffects || !state.coldWarInfluence) {
@@ -658,11 +782,29 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         result: finalResult,
       };
     },
-    shouldStop: (state) => Boolean(state.coldWarState?.winner),
+    shouldStop: (state) => Boolean(state.mainGameWinner || state.coldWarState?.winner),
   });
 
   if (resolved.finalState.coldWarState) {
     await dbSet(k('scenario:state'), resolved.finalState.coldWarState);
+  }
+  if (
+    gameState &&
+    resolved.finalState.blocCapabilities &&
+    resolved.finalState.blocCapabilitySubstats
+  ) {
+    const updatedGameState: GameState = {
+      ...gameState,
+      blocCapabilities: resolved.finalState.blocCapabilities,
+      blocCapabilitySubstats: resolved.finalState.blocCapabilitySubstats,
+      ...(resolved.finalState.mainGameWinner
+        ? {
+            winner: resolved.finalState.mainGameWinner,
+            victoryReason: resolved.finalState.mainGameVictoryReason ?? undefined,
+          }
+        : {}),
+    };
+    await dbSet(k('game:state'), updatedGameState);
   }
   if (resolved.finalState.coldWarInfluence) {
     await dbSet(k('scenario:influence'), resolved.finalState.coldWarInfluence);
