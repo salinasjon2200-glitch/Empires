@@ -131,6 +131,26 @@ export function awardColdWarTerritoryPoints(
   };
 }
 
+/** Remove a territory's points when influence becomes tied and it is contested. */
+export function removeColdWarTerritoryControl(
+  state: ColdWarState,
+  territory: string,
+): ColdWarState {
+  if (!(COLD_WAR_1949_SCENARIO.territories as readonly string[]).includes(territory)) {
+    throw new Error(`Unknown Cold War territory: ${territory}`);
+  }
+  const previousController = state.territoryControl[territory];
+  if (!previousController) return state;
+
+  const victoryPoints = { ...state.victoryPoints };
+  const points = coldWarTerritoryPointValue(territory);
+  victoryPoints[previousController] = Math.max(0, victoryPoints[previousController] - points);
+  const territoryControl = { ...state.territoryControl };
+  delete territoryControl[territory];
+
+  return { ...state, victoryPoints, territoryControl };
+}
+
 /** A space-race milestone awards points only to its first claimant. */
 export function awardColdWarSpaceRaceMilestone(
   state: ColdWarState,
