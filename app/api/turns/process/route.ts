@@ -282,6 +282,8 @@ Return ONLY JSON: {"orderedIds":["id-1","id-2"]}.
 All supplied actions have exactly the same priority. Decide which order makes the most sense given the circumstances, considering dependencies, opportunities, threats, resources, bloc objectives, and the actions of every bloc.
 Return every supplied ID exactly once. Never use submission order, slot order, or alphabetical order as a tie-break. Do not change priorities or omit actions.\`;
 
+  const consequenceCache = new Map<string, Record<string, string>>();
+
   const resolved = await resolveActionsInPriorityOrder<
     StructuredEngineState,
     StructuredEngineAction,
@@ -317,25 +319,23 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       if (!probabilities || !consequences) {
         throw new Error('Action evaluator omitted probabilities or consequences.');
       }
+      const validatedConsequences: Record<string, string> = {};
       for (const outcome of ACTION_OUTCOMES) {
         if (typeof consequences[outcome] !== 'string' || !(consequences[outcome] as string).trim()) {
-          throw new Error(\`Action evaluator omitted the \${outcome} consequence.\`);
+          throw new Error(`Action evaluator omitted the ${outcome} consequence.`);
         }
+        validatedConsequences[outcome] = consequences[outcome] as string;
       }
+      consequenceCache.set(action.id, validatedConsequences);
       return probabilities;
     },
     apply: async (action, roll, probabilities, state) => {
-      // The evaluator returns all six conditional consequences. Request the
-      // selected branch using the same action and latest state so the roll,
-      // rather than the model, determines the actual outcome.
-      const response = await requestEngineJson(
-        outcomeSystem,
-        \`CURRENT WORLD CONTEXT:\\n\${state.worldContext}\\n\\nALL BLOC ACTIONS THIS TURN:\\n\${JSON.stringify(state.allActions)}\\n\\nPRIOR RESOLUTIONS:\\n\${JSON.stringify(state.history)}\\n\\nACTION:\\n\${JSON.stringify(action)}\\n\\nThe server has already calculated these probabilities and rolled the d100. The authoritative result is \${roll.outcome} on roll \${roll.roll}. Return the same JSON shape, preserving these exact probabilities: \${JSON.stringify(probabilities)}. In "consequences", provide realistic conditional consequences; the \${roll.outcome} entry is the actual result. Do not change the roll or probabilities.\`,
-      );
-      const consequences = response.consequences as Record<string, unknown> | undefined;
+      // The exact conditional consequences generated alongside the
+      // probabilities are cached so the server roll alone selects the result.
+      const consequences = consequenceCache.get(action.id);
       const result = consequences?.[roll.outcome];
       if (typeof result !== 'string' || !result.trim()) {
-        throw new Error(\`Action evaluator omitted the actual \${roll.outcome} result.\`);
+        throw new Error(`No cached consequence exists for ${action.id} / ${roll.outcome}.`);
       }
       const historyItem = { action, probabilities, roll, result };
       return {
@@ -786,6 +786,7 @@ Rules:
 
         let structuredResolutionText = '';
         try {
+          send({ type: 'progress', step: 1, message: 'Evaluating structured actions, resolving priority ties, and rolling d100 outcomes...' });
           const structuredResolution = await resolveStructuredTurnActions(year, players, map, actions, k);
           structuredResolutionText = structuredResolution?.formatted ?? '';
         } catch (resolutionError) {
