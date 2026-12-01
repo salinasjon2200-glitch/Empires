@@ -8,6 +8,7 @@ import { getActionSlotsForBloc, validateActionSubmission } from '@/lib/engine/ac
 import { resolveActionsInPriorityOrder } from '@/lib/engine/ai-resolution';
 import { ActionOutcome, OutcomeProbabilities } from '@/lib/engine/resolution';
 import { BLOC_FACTIONS } from '@/lib/game-data/factions';
+import { getStartingCapabilities } from '@/lib/game-data/victory';
 import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
 import { CRISIS_DEFINITIONS, aiThinkingSpeedForTurn, crisisStartChancePercent } from '@/lib/game-data/crises';
 
@@ -326,7 +327,8 @@ async function resolveStructuredTurnActions(
     players: safePlayers,
     territoryMap: map,
     latestEmpireStats: currentStats,
-    blocCapabilities: gameState?.blocCapabilities ?? null,
+    blocCapabilities: gameState?.blocCapabilities ??
+      (gameState?.scenarioId === 'cold-war-1949' ? null : getStartingCapabilities()),
     blocFactionDefinitions: BLOC_FACTIONS,
     neutralNationAbilities: NEUTRAL_NATIONS,
     legacyFreeTextActions: actions,
@@ -360,6 +362,7 @@ Return ONLY a JSON object with exactly this shape:
 }
 The six probabilities MUST each be between 0 and 100 and add up to exactly 100.
 Assess the action realistically using all bloc capabilities, sub-stats, current empire statistics, faction buffs/debuffs, controlled territories, resources, all other blocs' submitted actions, dependencies, and every previously resolved action in this same turn.
+For the main scenario, Economic Capability is the average of Industrial Productivity, Financial Productivity, and Natural Resources. The victory condition is one bloc having either greater Military Capability or greater Economic Capability than every other bloc combined. Use the separate blocCapabilities state; do not substitute unrelated legacy country statistics.
 Higher-priority actions have already occurred before this evaluation. The supplied history is authoritative and must affect these probabilities.
 Account for narrow, reasonable automatic defensive reactions without consuming action slots: a nuclear attack reasonably triggers retaliation; an invasion reasonably triggers mass mobilization. Do not invent unrelated automatic actions.
 In the Cold War scenario, active leaders provide their faction a local influence and action-success advantage in their assigned territory. A newly played leader in a territory containing opposing leaders displaces those opposing leaders. Leaders whose historical tenure has ended are no longer active; assassination removes a leader.
