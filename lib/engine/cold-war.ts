@@ -218,3 +218,49 @@ export function assassinateColdWarLeader(
 ): ColdWarLeader[] {
   return activeLeaders.filter((leader) => leader.name !== leaderName);
 }
+
+export type ColdWarInfluenceMap = Record<string, { USA: number; USSR: number }>;
+
+/** Apply a bounded influence change to one of the scenario's listed territories. */
+export function applyColdWarInfluenceChange(
+  influence: ColdWarInfluenceMap,
+  territory: string,
+  faction: ColdWarFaction,
+  delta: number,
+): ColdWarInfluenceMap {
+  if (!(COLD_WAR_1949_SCENARIO.territories as readonly string[]).includes(territory)) {
+    throw new Error(`Unknown Cold War territory: ${territory}`);
+  }
+  if (!Number.isFinite(delta)) {
+    throw new Error('Influence change must be a finite number.');
+  }
+  const current = influence[territory];
+  if (
+    !current ||
+    !Number.isFinite(current.USA) ||
+    !Number.isFinite(current.USSR) ||
+    current.USA < 0 || current.USA > 100 ||
+    current.USSR < 0 || current.USSR > 100
+  ) {
+    throw new Error(`Starting influence is missing or invalid for ${territory}.`);
+  }
+  return {
+    ...influence,
+    [territory]: {
+      ...current,
+      [faction]: Math.max(0, Math.min(100, current[faction] + delta)),
+    },
+  };
+}
+
+/** Returns the influence leader; equal scores remain contested. */
+export function getColdWarInfluenceLeader(
+  influence: ColdWarInfluenceMap,
+  territory: string,
+): ColdWarFaction | null {
+  const scores = influence[territory];
+  if (!scores) return null;
+  if (scores.USA > scores.USSR) return 'USA';
+  if (scores.USSR > scores.USA) return 'USSR';
+  return null;
+}
