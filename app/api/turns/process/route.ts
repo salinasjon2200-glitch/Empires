@@ -221,10 +221,15 @@ async function resolveStructuredTurnActions(
   if (allActions.length === 0) return null;
 
   const previousYears = await dbGet<number[]>(k('turn:archive')) ?? [];
-  const latestStatsYear = [...previousYears].sort((a, b) => b - a)[0];
-  const currentStats = await dbGet<AllEmpireStats>(
-    k(`turn:${latestStatsYear ?? year - 1}:stats`),
-  ) ?? {};
+  const statsYears = [...new Set([...previousYears, year - 1])].sort((a, b) => b - a);
+  let currentStats: AllEmpireStats = {};
+  for (const statsYear of statsYears) {
+    const candidate = await dbGet<AllEmpireStats>(k(`turn:${statsYear}:stats`));
+    if (candidate && Object.keys(candidate).length > 0) {
+      currentStats = candidate;
+      break;
+    }
+  }
 
   const safePlayers = activePlayers.map((player) => ({
     name: player.name,
