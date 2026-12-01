@@ -40,7 +40,9 @@ export function getStartingCapabilities(): Record<string, BlocCapability> {
       name,
       {
         military: stats.military,
-        economic: stats.economic,
+        // The game rules define Economic Capability as the average of these
+        // three sub-stats; do not use the faction's separate headline score.
+        economic: economicCapability(stats.economicSubstats),
       },
     ]),
   );
