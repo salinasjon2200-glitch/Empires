@@ -180,12 +180,12 @@ async function resolveStructuredTurnActions(
   k: (key: string) => string,
 ): Promise<{ formatted: string; results: unknown[] } | null> {
   const existing = await dbGet<{ formatted?: string; results?: unknown[] }>(
-    k(\`turn:\${year}:action-resolution\`),
+    k(`turn:${year}:action-resolution`),
   );
   if (existing?.formatted) return { formatted: existing.formatted, results: existing.results ?? [] };
 
   const savedSubmissions =
-    await dbGet<Record<string, unknown>>(k(\`turn:\${year}:structured-actions\`)) ?? {};
+    await dbGet<Record<string, unknown>>(k(`turn:${year}:structured-actions`)) ?? {};
   const activePlayers = players.filter((player) => player.status === 'active');
   const allActions: StructuredEngineAction[] = [];
 
@@ -194,14 +194,14 @@ async function resolveStructuredTurnActions(
     if (!rawSubmission) continue;
     const validation = validateActionSubmission(rawSubmission);
     if (!validation.valid || !validation.submission) {
-      throw new Error(\`Stored structured actions for \${player.empire} are invalid: \${validation.error}\`);
+      throw new Error(`Stored structured actions for ${player.empire} are invalid: ${validation.error}`);
     }
     for (const slot of validation.submission.slots) {
       if (slot.priority === 0) continue;
       const definition = ACTION_SLOTS.find((candidate) => candidate.id === slot.slotId);
-      if (!definition) throw new Error(\`Unknown stored action slot: \${slot.slotId}\`);
+      if (!definition) throw new Error(`Unknown stored action slot: ${slot.slotId}`);
       allActions.push({
-        id: \`\${player.empire}::\${slot.slotId}\`,
+        id: `${player.empire}::${slot.slotId}`,
         priority: slot.priority,
         empire: player.empire,
         leader: player.name,
@@ -217,7 +217,7 @@ async function resolveStructuredTurnActions(
   const previousYears = await dbGet<number[]>(k('turn:archive')) ?? [];
   const latestStatsYear = [...previousYears].sort((a, b) => b - a)[0];
   const currentStats = await dbGet<AllEmpireStats>(
-    k(\`turn:\${latestStatsYear ?? year - 1}:stats\`),
+    k(`turn:${latestStatsYear ?? year - 1}:stats`),
   ) ?? {};
 
   const safePlayers = activePlayers.map((player) => ({
@@ -249,7 +249,7 @@ async function resolveStructuredTurnActions(
     history: [],
   };
 
-  const outcomeSystem = \`You are the probability evaluator for a rigorous grand-strategy simulation.
+  const outcomeSystem = `You are the probability evaluator for a rigorous grand-strategy simulation.
 Return ONLY a JSON object with exactly this shape:
 {
   "probabilities": {
@@ -275,12 +275,12 @@ Higher-priority actions have already occurred before this evaluation. The suppli
 Account for narrow, reasonable automatic defensive reactions without consuming action slots: a nuclear attack reasonably triggers retaliation; an invasion reasonably triggers mass mobilization. Do not invent unrelated automatic actions.
 If an AI Acceleration crisis is active, account for its thinking-speed multiplier as specified by the game rules. Do not add an AI-intelligence modifier when that crisis is not active.
 Do not assume an action succeeds merely because it was submitted. Ambitious covert operations such as escaping servers, building secret infrastructure, hacking, or secretly raising armies should have very low default chances unless the current facts justify otherwise.
-Consequence text should be concise, concrete, and consistent with the game state. Do not resolve other players' submitted actions on behalf of the acting bloc.\`;
+Consequence text should be concise, concrete, and consistent with the game state. Do not resolve other players' submitted actions on behalf of the acting bloc.`;
 
-  const tieSystem = \`You are the strategic execution-order judge for a grand-strategy simulation.
+  const tieSystem = `You are the strategic execution-order judge for a grand-strategy simulation.
 Return ONLY JSON: {"orderedIds":["id-1","id-2"]}.
 All supplied actions have exactly the same priority. Decide which order makes the most sense given the circumstances, considering dependencies, opportunities, threats, resources, bloc objectives, and the actions of every bloc.
-Return every supplied ID exactly once. Never use submission order, slot order, or alphabetical order as a tie-break. Do not change priorities or omit actions.\`;
+Return every supplied ID exactly once. Never use submission order, slot order, or alphabetical order as a tie-break. Do not change priorities or omit actions.`;
 
   const consequenceCache = new Map<string, Record<string, string>>();
 
@@ -292,7 +292,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     orderTie: async (tied, state) => {
       const response = await requestEngineJson(
         tieSystem,
-        \`CURRENT WORLD CONTEXT:\\n\${state.worldContext}\\n\\nALL SUBMITTED ACTIONS:\\n\${JSON.stringify(state.allActions)}\\n\\nALREADY RESOLVED ACTIONS:\\n\${JSON.stringify(state.history)}\\n\\nEQUAL-PRIORITY ACTIONS TO ORDER:\\n\${JSON.stringify(tied)}\\n\\nReturn the contextual execution order.\`,
+        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nALL SUBMITTED ACTIONS:\n${JSON.stringify(state.allActions)}\n\nALREADY RESOLVED ACTIONS:\n${JSON.stringify(state.history)}\n\nEQUAL-PRIORITY ACTIONS TO ORDER:\n${JSON.stringify(tied)}\n\nReturn the contextual execution order.`,
       );
       if (!Array.isArray(response.orderedIds) || response.orderedIds.some((id) => typeof id !== 'string')) {
         throw new Error('Tie-break evaluator returned an invalid orderedIds array.');
@@ -300,19 +300,19 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       const byId = new Map(tied.map((action) => [action.id, action]));
       return (response.orderedIds as string[]).map((id) => {
         const action = byId.get(id);
-        if (!action) throw new Error(\`Tie-break evaluator returned unknown action ID: \${id}\`);
+        if (!action) throw new Error(`Tie-break evaluator returned unknown action ID: ${id}`);
         return action;
       });
     },
     evaluate: async (action, state, priorResults) => {
       const response = await requestEngineJson(
         outcomeSystem,
-        \`CURRENT WORLD CONTEXT:\\n\${state.worldContext}\\n\\nALL BLOC ACTIONS THIS TURN:\\n\${JSON.stringify(state.allActions)}\\n\\nPREVIOUSLY RESOLVED ACTIONS (authoritative; include their actual d100 rolls and consequences):\\n\${JSON.stringify(priorResults.map((item) => ({
+        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nALL BLOC ACTIONS THIS TURN:\n${JSON.stringify(state.allActions)}\n\nPREVIOUSLY RESOLVED ACTIONS (authoritative; include their actual d100 rolls and consequences):\n${JSON.stringify(priorResults.map((item) => ({
           action: item.action,
           probabilities: item.probabilities,
           roll: item.roll,
           result: item.result,
-        })))}\\n\\nCURRENT ACTION TO EVALUATE:\\n\${JSON.stringify(action)}\\n\\nCalculate the six outcome probabilities and conditional consequences for this action in the current, updated circumstances.\`,
+        })))}\n\nCURRENT ACTION TO EVALUATE:\n${JSON.stringify(action)}\n\nCalculate the six outcome probabilities and conditional consequences for this action in the current, updated circumstances.`,
       );
       const probabilities = response.probabilities as OutcomeProbabilities | undefined;
       const consequences = response.consequences as Record<string, unknown> | undefined;
@@ -348,23 +348,23 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
   const formatted = resolved.results.map((item, index) => {
     const p = item.probabilities;
     const probabilityText = ACTION_OUTCOMES
-      .map((outcome) => \`\${outcome}: \${p[outcome]}%\`)
+      .map((outcome) => `${outcome}: ${p[outcome]}%`)
       .join(', ');
     return [
-      \`\${index + 1}. \${item.action.empire} — \${item.action.category.toUpperCase()} (\${item.action.slotId}) — Priority \${item.action.priority}/100\`,
-      \`   d100: \${item.roll.roll} — \${item.roll.outcome.toUpperCase()}\`,
-      \`   Probabilities: \${probabilityText}\`,
-      \`   Result: \${item.result}\`,
-    ].join('\\n');
-  }).join('\\n\\n');
+      `${index + 1}. ${item.action.empire} — ${item.action.category.toUpperCase()} (${item.action.slotId}) — Priority ${item.action.priority}/100`,
+      `   d100: ${item.roll.roll} — ${item.roll.outcome.toUpperCase()}`,
+      `   Probabilities: ${probabilityText}`,
+      `   Result: ${item.result}`,
+    ].join('\n');
+  }).join('\n\n');
 
   const finalRecord = {
     year,
     results: resolved.results,
-    formatted: \`### SERVER-ROLLED D100 ACTION RESOLUTION\\n\\n\${formatted}\`,
+    formatted: `### SERVER-ROLLED D100 ACTION RESOLUTION\n\n${formatted}`,
     resolvedAt: Date.now(),
   };
-  await dbSet(k(\`turn:\${year}:action-resolution\`), finalRecord);
+  await dbSet(k(`turn:${year}:action-resolution`), finalRecord);
   return { formatted: finalRecord.formatted, results: resolved.results };
 }
 
