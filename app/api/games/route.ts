@@ -191,13 +191,19 @@ export async function DELETE(req: NextRequest) {
 
     sessionKeys = matchingSessions;
   } catch {
-    sessionKeys = [];
+    return NextResponse.json(
+      {
+        error: 'Could not safely inspect player sessions. The game was NOT deleted.',
+      },
+      { status: 500 }
+    );
   }
 
 const keysToDelete = Array.from(
   new Set([
-    ...gameKeys,
-    ...sessionKeys,
+   await Promise.all(
+    keysToDelete.map(key => dbDel(key))
+  );
   ])
 );
 
