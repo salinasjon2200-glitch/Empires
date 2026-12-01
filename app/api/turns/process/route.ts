@@ -298,9 +298,19 @@ async function resolveStructuredTurnActions(
     })) ?? [],
   }));
 
+  const scenarioContext = gameState?.scenarioId === 'cold-war-1949'
+    ? {
+        config: await dbGet<Record<string, unknown>>(k('scenario:config')),
+        startingStats: await dbGet<Record<string, unknown>>(k('scenario:stats')),
+        scenarioState: await dbGet<Record<string, unknown>>(k('scenario:state')),
+        leaders: await dbGet<unknown[]>(k('scenario:leaders')),
+      }
+    : null;
+
   const worldContext = JSON.stringify({
     year,
     scenarioId: gameState?.scenarioId ?? 'main',
+    scenarioContext,
     crisesEnabled: gameState?.crisesEnabled ?? true,
     activeCrisis: gameState?.activeCrisis ?? null,
     players: safePlayers,
