@@ -706,7 +706,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           typeof operationalSecurityDelta !== 'number' || !Number.isFinite(operationalSecurityDelta) || operationalSecurityDelta < -100 || operationalSecurityDelta > 100 ||
           typeof serverIndependenceDelta !== 'number' || !Number.isFinite(serverIndependenceDelta) || serverIndependenceDelta < -100 || serverIndependenceDelta > 100 ||
           typeof computeDelta !== 'number' || !Number.isFinite(computeDelta) || computeDelta < -1000000000 || computeDelta > 1000000000 ||
-          typeof thinkingSpeedMultiplier !== 'number' || !Number.isFinite(thinkingSpeedMultiplier) || thinkingSpeedMultiplier <= 0 || thinkingSpeedMultiplier > 10
+          typeof thinkingSpeedMultiplier !== 'number' || !Number.isFinite(thinkingSpeedMultiplier) || thinkingSpeedMultiplier <= 0
         ) {
           throw new Error(`Invalid AI Acceleration changes for ${outcome}.`);
         }
