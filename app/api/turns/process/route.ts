@@ -293,12 +293,16 @@ async function resolveStructuredTurnActions(
       if (existing.finalState.coldWarInfluence) {
         await dbSet(k('scenario:influence'), existing.finalState.coldWarInfluence);
       }
-      if (gameState && existing.finalState.blocCapabilities && existing.finalState.blocCapabilitySubstats) {
+      if (gameState) {
         const storedGameState = await dbGet<GameState>(k('game:state')) ?? gameState;
         await dbSet(k('game:state'), {
           ...storedGameState,
-          blocCapabilities: existing.finalState.blocCapabilities,
-          blocCapabilitySubstats: existing.finalState.blocCapabilitySubstats,
+          ...(existing.finalState.blocCapabilities
+            ? { blocCapabilities: existing.finalState.blocCapabilities }
+            : {}),
+          ...(existing.finalState.blocCapabilitySubstats
+            ? { blocCapabilitySubstats: existing.finalState.blocCapabilitySubstats }
+            : {}),
           activeCrisis: existing.finalState.activeCrisis,
           ...(existing.finalState.mainGameWinner
             ? {
