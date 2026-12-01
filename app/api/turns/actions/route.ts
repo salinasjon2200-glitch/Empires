@@ -3,7 +3,7 @@ import { dbGet, dbSet } from '@/lib/db';
 import { getSession, extractToken, extractGMToken } from '@/lib/auth';
 import { GameState, Player } from '@/lib/types';
 import { getGameId, gk } from '@/lib/game';
-import { formatStructuredActions, validateActionSubmission } from '@/lib/engine/actions';
+import { formatStructuredActions, getActionSlotsForBloc, validateActionSubmission } from '@/lib/engine/actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,7 +81,8 @@ export async function POST(req: NextRequest) {
       }, { status: 400 });
     }
 
-    const validation = validateActionSubmission(body);
+    const slotDefinitions = getActionSlotsForBloc(session.empireName, empire?.territories ?? []);
+    const validation = validateActionSubmission(body, slotDefinitions);
     if (!validation.valid || !validation.submission) {
       return NextResponse.json({ error: validation.error ?? 'Invalid action submission.' }, { status: 400 });
     }
@@ -92,7 +93,7 @@ export async function POST(req: NextRequest) {
     await dbSet(k(`turn:${year}:structured-actions`), structuredActions);
 
     const actions = await dbGet<Record<string, string>>(k(`turn:${year}:actions`)) ?? {};
-    const formatted = formatStructuredActions(validation.submission);
+    const formatted = formatStructuredActions(validation.submission, slotDefinitions);
     actions[session.playerName] = formatted || '(No actions submitted.)';
     await dbSet(k(`turn:${year}:actions`), actions);
 
