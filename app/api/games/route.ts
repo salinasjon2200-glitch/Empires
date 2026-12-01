@@ -245,7 +245,6 @@ export async function DELETE(req: NextRequest) {
       { status: 500 }
     );
   }
-  );
 
   // Remove the game itself from the game index.
   const newIndex = index.filter(g => g.id !== id);
