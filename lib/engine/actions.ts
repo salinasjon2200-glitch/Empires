@@ -130,12 +130,20 @@ export function validateActionSubmission(input: unknown): ActionValidationResult
 
 /** Human-readable form retained for the existing Perfect Knowledge pipeline. */
 export function formatStructuredActions(submission: StructuredActionSubmission): string {
-  return submission.slots
-    .filter((slot) => slot.priority > 0)
-    .sort((a, b) => b.priority - a.priority)
-    .map((slot) => {
+  const active = submission.slots.filter((slot) => slot.priority > 0);
+  const priorities = [...new Set(active.map((slot) => slot.priority))].sort((a, b) => b - a);
+
+  return priorities.map((priority) => {
+    const tied = active.filter((slot) => slot.priority === priority);
+    const heading = tied.length > 1
+      ? `[PRIORITY ${priority}/100 — TIED GROUP; AI MUST CHOOSE CONTEXTUAL ORDER]`
+      : `[PRIORITY ${priority}/100]`;
+
+    const lines = tied.map((slot) => {
       const category = slotById.get(slot.slotId)!.category.toUpperCase();
-      return `[${category} | Priority ${slot.priority}/100] ${slot.text}`;
-    })
-    .join('\n');
+      return `[ ${category} ] ${slot.text}`;
+    });
+
+    return [heading, ...lines].join('\\n');
+  }).join('\\n\\n');
 }
