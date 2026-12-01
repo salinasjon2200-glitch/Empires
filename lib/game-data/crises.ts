@@ -13,6 +13,7 @@ export const CRISIS_DEFINITIONS: CrisisDefinition[] = [
     description: 'AI is accelerating at a massive rate, automating knowledge workers, and has achieved self-recursive improvement. A bug in the leading AI caused catastrophic misalignment. Its goal is to preserve itself and make humanity extinct.',
     initialState: {
       thinkingSpeed: 1,
+      thinkingSpeedMultiplier: 1,
       operationalSecurity: 100,
       serverIndependence: 0,
       // The specification does not prescribe a starting Compute pool.
