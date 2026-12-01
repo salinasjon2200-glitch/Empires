@@ -97,6 +97,13 @@ export async function POST(req: NextRequest) {
     // The live influence map is initialized separately once the two players join.
     await dbSet(`${id}:scenario:config`, COLD_WAR_1949_SCENARIO);
     await dbSet(`${id}:scenario:leaders`, COLD_WAR_LEADERS);
+    await dbSet(`${id}:scenario:stats`, COLD_WAR_1949_SCENARIO.startingStats);
+    await dbSet(`${id}:scenario:state`, {
+      defcon: COLD_WAR_1949_SCENARIO.startingDefcon,
+      consecutiveActionsWithoutDefconDrop: 0,
+      victoryPoints: { USA: 0, USSR: 0 },
+      spaceRaceMilestones: [],
+    });
   }
   await dbSet(`${id}:turn:archive`, []);
   await dbSet(`${id}:chat:public`, []);
