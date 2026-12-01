@@ -318,6 +318,7 @@ async function resolveStructuredTurnActions(
     players: safePlayers,
     territoryMap: map,
     latestEmpireStats: currentStats,
+    blocCapabilities: gameState?.blocCapabilities ?? null,
     blocFactionDefinitions: BLOC_FACTIONS,
     neutralNationAbilities: NEUTRAL_NATIONS,
     legacyFreeTextActions: actions,
