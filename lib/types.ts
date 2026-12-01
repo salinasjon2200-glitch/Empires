@@ -34,6 +34,7 @@ export interface GameState {
   joinPassword?: string;
   scenarioId?: 'main' | 'cold-war-1949';
   crisesEnabled?: boolean;
+  crisisConfig?: { initialAICompute?: number | null };
   activeCrisis?: {
     id: string;
     startedYear: number;
