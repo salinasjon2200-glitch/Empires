@@ -858,11 +858,15 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           lossReason: resolved.finalState.coldWarState.lossReason,
         })}`
       : '';
+  const cancelledActions = Math.max(0, allActions.length - resolved.results.length);
+  const cancellationSummary = cancelledActions > 0
+    ? `\n\n${cancelledActions} remaining active action(s) were cancelled because the scenario reached its victory condition.`
+    : '';
 
   const finalRecord = {
     year,
     results: resolved.results,
-    formatted: `### SERVER-ROLLED D100 ACTION RESOLUTION\n\n${formatted}${finalStateSummary}`,
+    formatted: `### SERVER-ROLLED D100 ACTION RESOLUTION\n\n${formatted}${finalStateSummary}${cancellationSummary}`,
     finalState: {
       blocCapabilities: resolved.finalState.blocCapabilities,
       blocCapabilitySubstats: resolved.finalState.blocCapabilitySubstats,
