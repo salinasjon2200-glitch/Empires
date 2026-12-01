@@ -105,6 +105,7 @@ export async function POST(req: NextRequest) {
       defcon: COLD_WAR_1949_SCENARIO.startingDefcon,
       consecutiveActionsWithoutDefconDrop: 0,
       victoryPoints: { USA: 0, USSR: 0 },
+      territoryControl: {},
       spaceRaceMilestones: {},
       activeLeaders: COLD_WAR_LEADERS.filter(
         (leader) => leader.startsInGame && leader.startYear <= 1949 && leader.endYear >= 1949,
