@@ -48,7 +48,9 @@ export function rollActionOutcome(
   random: () => number = Math.random,
 ): ActionRoll {
   validateOutcomeProbabilities(probabilities);
-  const roll = Math.floor(random() * 100) + 1;
+  const randomValue = random();
+  if (!Number.isFinite(randomValue)) throw new Error('Random source must return a finite number.');
+  const roll = Math.min(99, Math.max(0, Math.floor(randomValue * 100))) + 1;
   let upperBound = 0;
   for (const outcome of OUTCOME_ORDER) {
     upperBound += probabilities[outcome];
