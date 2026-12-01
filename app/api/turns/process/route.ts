@@ -461,7 +461,14 @@ Return ONLY a JSON object with exactly this shape:
     "success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
     "critical-success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] }
   },
-  "crisisChanges": { "operationalSecurityDelta": 0, "serverIndependenceDelta": 0, "computeDelta": 0, "thinkingSpeedMultiplier": 1 },
+  "crisisChanges": {
+    "critical-failure": { "operationalSecurityDelta": 0, "serverIndependenceDelta": 0, "computeDelta": 0, "thinkingSpeedMultiplier": 1 },
+    "failure": { "operationalSecurityDelta": 0, "serverIndependenceDelta": 0, "computeDelta": 0, "thinkingSpeedMultiplier": 1 },
+    "partial-failure": { "operationalSecurityDelta": 0, "serverIndependenceDelta": 0, "computeDelta": 0, "thinkingSpeedMultiplier": 1 },
+    "partial-success": { "operationalSecurityDelta": 0, "serverIndependenceDelta": 0, "computeDelta": 0, "thinkingSpeedMultiplier": 1 },
+    "success": { "operationalSecurityDelta": 0, "serverIndependenceDelta": 0, "computeDelta": 0, "thinkingSpeedMultiplier": 1 },
+    "critical-success": { "operationalSecurityDelta": 0, "serverIndependenceDelta": 0, "computeDelta": 0, "thinkingSpeedMultiplier": 1 }
+  },
   "mainGameEffects": {
     "critical-failure": { "capabilityChanges": [] },
     "failure": { "capabilityChanges": [] },
