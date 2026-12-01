@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet } from '@/lib/db';
 import { hashPassword } from '@/lib/auth';
 import { extractGMToken } from '@/lib/auth';
-import { Player, GameState } from '@/lib/types';
+import { Player, GameState, TerritoryMap } from '@/lib/types';
 import { PLAYER_COLORS } from '@/lib/constants';
 import { getGameId, gk } from '@/lib/game';
 
@@ -28,12 +28,35 @@ export async function POST(req: NextRequest) {
   }
 
   const state = await dbGet<GameState>(k('game:state'));
+
+  if (state?.scenarioId === 'cold-war-1949') {
+    if (players.length >= 2) {
+      return NextResponse.json({ error: 'The Cold War scenario supports exactly two players: USA and USSR.' }, { status: 409 });
+    }
+    if (empire !== 'USA' && empire !== 'USSR') {
+      return NextResponse.json({ error: 'Cold War players must register as USA or USSR.' }, { status: 400 });
+    }
+  }
+
   const color = PLAYER_COLORS[players.length % PLAYER_COLORS.length];
   const passwordHash = await hashPassword(password);
   const joinedYear = state?.currentYear ?? 2032;
-  const newPlayer: Player = { name, empire, email: email || undefined, passwordHash, color, status: 'active', joinedYear, territories: [] };
+  const startingTerritories = state?.scenarioId === 'cold-war-1949' ? [empire] : [];
+  const newPlayer: Player = { name, empire, email: email || undefined, passwordHash, color, status: 'active', joinedYear, territories: startingTerritories };
   players.push(newPlayer);
   await dbSet(k('game:players'), players);
+
+  if (state?.scenarioId === 'cold-war-1949') {
+    const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+    map[empire] = {
+      empire,
+      leader: name,
+      color,
+      status: 'active',
+      since: 1949,
+    };
+    await dbSet(k('map:territories'), map);
+  }
 
   // Send notification email
   if (process.env.RESEND_API_KEY) {
