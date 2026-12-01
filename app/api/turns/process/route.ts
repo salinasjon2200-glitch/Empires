@@ -1315,6 +1315,12 @@ Rules:
         const activePlayers = players.filter(p => p.status === 'active');
         const playerCount = activePlayers.length;
 
+        if (state?.scenarioId === 'cold-war-1949' && activePlayers.length !== 2) {
+          send({ type: 'error', message: 'The Cold War scenario requires both USA and USSR players before a turn can be processed.' });
+          controller.close();
+          return;
+        }
+
         if (state?.scenarioId === 'cold-war-1949') {
           const scenarioState = await dbGet<Record<string, unknown>>(k('scenario:state'));
           if (scenarioState && Array.isArray(scenarioState.activeLeaders)) {
