@@ -792,7 +792,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           state.activeCrisis.state as unknown as AIAccelerationState,
           crisisChanges,
         );
-        if (action.empire === 'AI Acceleration' && action.aiComputeCost) {
+        if (action.empire === 'AI Acceleration' && action.aiComputeCost && (state.activeCrisis.state.compute ?? 0) >= action.aiComputeCost) {
           updatedAIState = { ...updatedAIState, compute: Math.max(0, (updatedAIState.compute ?? 0) - action.aiComputeCost) };
           finalResult += '\nAI action Compute cost: ' + action.aiComputeCost + '.';
         }
