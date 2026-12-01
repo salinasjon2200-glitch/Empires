@@ -33,7 +33,7 @@ export function validateOutcomeProbabilities(
   probabilities: OutcomeProbabilities,
 ): void {
   const values = OUTCOME_ORDER.map(key => probabilities[key]);
-  if (values.some(value => !Number.isFinite(value) || value < 0 || value > 100)) {
+  if (values.some(value => !Number.isInteger(value) || value < 0 || value > 100)) {
     throw new Error('Every outcome probability must be between 0 and 100.');
   }
   const total = values.reduce((sum, value) => sum + value, 0);
