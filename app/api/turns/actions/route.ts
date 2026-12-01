@@ -65,6 +65,12 @@ export async function POST(req: NextRequest) {
   }
 
   const state = await dbGet<GameState>(k('game:state'));
+  if (state?.winner) {
+    return NextResponse.json(
+      { error: `The game has ended. ${state.winner} won. ${state.victoryReason ?? ''}`.trim() },
+      { status: 403 },
+    );
+  }
   if (state?.scenarioId === 'cold-war-1949') {
     const scenarioState = await dbGet<{ winner?: string }>(k('scenario:state'));
     if (scenarioState?.winner) {
