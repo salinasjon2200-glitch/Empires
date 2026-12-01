@@ -80,18 +80,23 @@ export async function resolveBlocActions<
   orderedActions: TAction[];
   results: ResolvedEngineAction<TAction, TResult>[];
 }> {
-  const active = actions.filter(action => action.priority > 0);
-  const ids = new Set(active.map(action => action.id));
-  if (ids.size !== active.length) {
+  const ids = new Set(actions.map(action => action.id));
+  if (ids.size !== actions.length) {
     throw new Error('Action IDs must be unique within a bloc turn.');
   }
-  if (active.some(action =>
+  if (actions.some(action =>
     !Number.isInteger(action.priority) ||
-    action.priority < 10 ||
-    action.priority > 100
+    (action.priority !== 0 && (action.priority < 10 || action.priority > 100))
   )) {
-    throw new Error('Active action priorities must be whole numbers from 10 to 100.');
+    throw new Error('Action priorities must be 0 or whole numbers from 10 to 100.');
   }
+
+  const totalPriority = actions.reduce((sum, action) => sum + action.priority, 0);
+  if (totalPriority > 100) {
+    throw new Error('A bloc cannot spend more than 100 Priority Points in one turn.');
+  }
+
+  const active = actions.filter(action => action.priority > 0);
 
   const groups = new Map<number, TAction[]>();
   for (const action of active) {
