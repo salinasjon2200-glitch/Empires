@@ -60,11 +60,17 @@ export async function POST(req: NextRequest) {
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
   const empire = players.find((p) => p.empire === session.empireName);
-  if (empire?.status === 'eliminated') {
+  if (!empire) {
+    return NextResponse.json({ error: 'Your empire is not registered in this game.' }, { status: 403 });
+  }
+  if (empire.status === 'eliminated') {
     return NextResponse.json({ error: 'Your empire has been eliminated' }, { status: 403 });
   }
 
   const state = await dbGet<GameState>(k('game:state'));
+  if (state?.turnOpen === false) {
+    return NextResponse.json({ error: 'The GM has closed action submissions for this turn.' }, { status: 403 });
+  }
   if (state?.winner) {
     return NextResponse.json(
       { error: `The game has ended. ${state.winner} won. ${state.victoryReason ?? ''}`.trim() },
