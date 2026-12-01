@@ -711,7 +711,13 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
             mainGameWinner: winner ?? state.mainGameWinner,
             mainGameVictoryReason: victoryReason,
           };
-          finalResult += `\nCapability state updated for: ${capabilityChanges.map(change => change.bloc).join(', ')}.`;
+          const changedCapabilities = Object.fromEntries(
+            capabilityChanges.map(change => [change.bloc, {
+              capabilities: updated.capabilities[change.bloc],
+              substats: updated.substats[change.bloc],
+            }]),
+          );
+          finalResult += `\nUpdated capability state: ${JSON.stringify(changedCapabilities)}.`;
         }
       }
       if (state.coldWarState) {
