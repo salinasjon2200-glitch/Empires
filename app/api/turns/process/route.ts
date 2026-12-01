@@ -533,6 +533,15 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           result: item.result,
         })))}\n\nCURRENT ACTION TO EVALUATE:\n${JSON.stringify(action)}\n\nCalculate the six outcome probabilities and conditional consequences for this action in the current, updated circumstances.`,
       );
+      const aiCannotAct = action.empire === 'AI Acceleration' && (!state.activeCrisis || state.activeCrisis.id !== 'ai-acceleration' || typeof state.activeCrisis.state.compute !== 'number' || state.activeCrisis.state.compute < (action.aiComputeCost ?? Number.POSITIVE_INFINITY));
+      if (aiCannotAct) {
+        response.probabilities = { 'critical-failure': 100, failure: 0, 'partial-failure': 0, 'partial-success': 0, success: 0, 'critical-success': 0 };
+        response.consequences = Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, 'AI action cancelled: the AI no longer has an active crisis or sufficient Compute to fund this action.']));
+        response.defcon = { lowerChance: 0, raiseChance: 0 };
+        response.coldWarEffects = Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { influenceChanges: [], territoryControlChanges: [], spaceRaceMilestones: [], leaderOperations: [] }]));
+        response.mainGameEffects = Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { capabilityChanges: [] }]));
+        response.crisisChanges = Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { operationalSecurityDelta: 0, serverIndependenceDelta: 0, computeDelta: 0, thinkingSpeedMultiplier: 1 }]));
+      }
       const probabilities = response.probabilities as OutcomeProbabilities | undefined;
       const consequences = response.consequences as Record<string, unknown> | undefined;
       if (!probabilities || !consequences) {
