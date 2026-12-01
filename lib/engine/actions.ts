@@ -18,7 +18,12 @@ export const ACTION_SLOTS = [
   { id: 'wildcard-1', category: 'wildcard' },
 ] as const;
 
-export type ActionSlotId = (typeof ACTION_SLOTS)[number]['id'];
+export type ActionSlotId =
+  | (typeof ACTION_SLOTS)[number]['id']
+  | 'bonus-eu-diplomatic'
+  | 'bonus-switzerland-economic'
+  | 'bonus-israel-diplomatic'
+  | 'bonus-iraq-military';
 export type ActionCategory = 'military' | 'economic' | 'diplomatic' | 'wildcard';
 
 export interface ActionSlotDefinition {
