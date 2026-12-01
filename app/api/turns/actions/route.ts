@@ -3,7 +3,7 @@ import { dbGet, dbSet } from '@/lib/db';
 import { getSession, extractToken, extractGMToken } from '@/lib/auth';
 import { GameState, Player, TerritoryMap } from '@/lib/types';
 import { getGameId, gk } from '@/lib/game';
-import { formatStructuredActions, getActionSlotsForBloc, validateActionSubmission } from '@/lib/engine/actions';
+import { ACTION_MAX_LENGTH, formatStructuredActions, getActionSlotsForBloc, validateActionSubmission } from '@/lib/engine/actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -133,6 +133,9 @@ export async function POST(req: NextRequest) {
   const action = typeof body.action === 'string' ? body.action : '';
   if (!action.trim()) {
     return NextResponse.json({ error: 'Action cannot be empty' }, { status: 400 });
+  }
+  if (action.trim().length > ACTION_MAX_LENGTH) {
+    return NextResponse.json({ error: `Each action is limited to ${ACTION_MAX_LENGTH} characters.` }, { status: 400 });
   }
 
   const actions = await dbGet<Record<string, string>>(k(`turn:${year}:actions`)) ?? {};
