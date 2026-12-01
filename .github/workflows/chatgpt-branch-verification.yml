@@ -1,0 +1,37 @@
+name: ChatGPT Branch Verification
+
+on:
+  push:
+    branches:
+      - ChatGPT
+  pull_request:
+    branches:
+      - ChatGPT
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out ChatGPT branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Production build
+        run: npm run build
+        env:
+          # Build-time placeholder only. No API requests are made by this job.
+          ANTHROPIC_API_KEY: sk-ant-build-check-placeholder
