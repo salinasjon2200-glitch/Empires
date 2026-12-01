@@ -141,13 +141,18 @@ function advanceGlobalCrisis(
     if (active.id === 'ai-acceleration') {
       const crisisTurn = Math.max(0, year - active.startedYear);
       const baselineSpeed = aiThinkingSpeedForTurn(crisisTurn);
-      if (baselineSpeed !== null && active.state.thinkingSpeed !== baselineSpeed) {
+      const investmentMultiplier =
+        typeof active.state.thinkingSpeedMultiplier === 'number'
+          ? active.state.thinkingSpeedMultiplier
+          : 1;
+      const effectiveSpeed = baselineSpeed === null ? null : baselineSpeed * investmentMultiplier;
+      if (effectiveSpeed !== null && active.state.thinkingSpeed !== effectiveSpeed) {
         return {
           state: {
             ...gameState,
             activeCrisis: {
               ...active,
-              state: { ...active.state, thinkingSpeed: baselineSpeed },
+              state: { ...active.state, thinkingSpeed: effectiveSpeed, thinkingSpeedMultiplier: investmentMultiplier },
             },
           },
         };
