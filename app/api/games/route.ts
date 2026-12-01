@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
       defcon: COLD_WAR_1949_SCENARIO.startingDefcon,
       consecutiveActionsWithoutDefconDrop: 0,
       victoryPoints: { USA: 0, USSR: 0 },
-      spaceRaceMilestones: [],
+      spaceRaceMilestones: {},
     });
   }
   await dbSet(`${id}:turn:archive`, []);
