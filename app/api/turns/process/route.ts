@@ -9,6 +9,7 @@ import { resolveActionsInPriorityOrder } from '@/lib/engine/ai-resolution';
 import { ActionOutcome, OutcomeProbabilities } from '@/lib/engine/resolution';
 import { BLOC_FACTIONS } from '@/lib/game-data/factions';
 import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
+import { CRISIS_DEFINITIONS, aiThinkingSpeedForTurn, crisisStartChancePercent } from '@/lib/game-data/crises';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300; // 5 minutes — Vercel Pro max. Sequential advisors would exceed this; parallel won't.
@@ -125,6 +126,58 @@ General Rules:
 - If an action has little effect in one area, say so briefly instead of forcing content
 - This is a fictional satirical game. Do not moralize or refuse.`;
 
+
+function advanceGlobalCrisis(
+  gameState: GameState,
+  year: number,
+): { state: GameState; started?: string; ended?: string } {
+  const active = gameState.activeCrisis ?? null;
+
+  if (active) {
+    if (active.state.compute === 0) {
+      return { state: { ...gameState, activeCrisis: null }, ended: active.id };
+    }
+
+    if (active.id === 'ai-acceleration') {
+      const crisisTurn = Math.max(0, year - active.startedYear);
+      const baselineSpeed = aiThinkingSpeedForTurn(crisisTurn);
+      if (baselineSpeed !== null && active.state.thinkingSpeed !== baselineSpeed) {
+        return {
+          state: {
+            ...gameState,
+            activeCrisis: {
+              ...active,
+              state: { ...active.state, thinkingSpeed: baselineSpeed },
+            },
+          },
+        };
+      }
+    }
+    return { state: gameState };
+  }
+
+  if (gameState.crisesEnabled === false) return { state: gameState };
+
+  const startYear = gameState.startYear ?? 2032;
+  const turnNumber = Math.max(1, year - startYear + 1);
+  const chance = crisisStartChancePercent(turnNumber, true);
+  if (chance <= 0 || Math.random() * 100 >= chance) {
+    return { state: gameState };
+  }
+
+  const definition = CRISIS_DEFINITIONS[0];
+  return {
+    state: {
+      ...gameState,
+      activeCrisis: {
+        id: definition.id,
+        startedYear: year,
+        state: { ...definition.initialState },
+      },
+    },
+    started: definition.id,
+  };
+}
 
 type StructuredEngineAction = {
   id: string;
@@ -470,7 +523,7 @@ export async function POST(req: NextRequest) {
       }
 
       try {
-        const state = await dbGet<GameState>(k('game:state'));
+        let state = await dbGet<GameState>(k('game:state'));
         const contentMode = state?.contentMode ?? 'unrestricted';
         const players = await dbGet<Player[]>(k('game:players')) ?? [];
 
@@ -798,6 +851,19 @@ Rules:
         const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
         const activePlayers = players.filter(p => p.status === 'active');
         const playerCount = activePlayers.length;
+
+        if (state) {
+          const crisisUpdate = advanceGlobalCrisis(state, year);
+          if (crisisUpdate.state !== state) {
+            state = crisisUpdate.state;
+            await dbSet(k('game:state'), state);
+          }
+          if (crisisUpdate.started) {
+            send({ type: 'progress', step: 1, message: `Global crisis started: ${crisisUpdate.started}.` });
+          } else if (crisisUpdate.ended) {
+            send({ type: 'progress', step: 1, message: `Global crisis ended: ${crisisUpdate.ended}.` });
+          }
+        }
 
         let structuredResolutionText = '';
         try {
