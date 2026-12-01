@@ -68,6 +68,7 @@ export async function POST(req: NextRequest) {
   const initialState: GameState = {
     phase: 0,
     currentYear: effectiveStartYear,
+    startYear: effectiveStartYear,
     scenarioId: normalizedScenario,
     crisesEnabled: effectiveCrisesEnabled,
     activeCrisis: null,
