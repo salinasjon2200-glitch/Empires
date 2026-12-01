@@ -44,6 +44,8 @@ export interface GameInstance {
   id: string;
   name: string;
   startYear: number;
+  scenarioId?: 'main' | 'cold-war-1949';
+  crisesEnabled?: boolean;
   contentMode: 'unrestricted' | 'school';
   setupMode: 'bidding' | 'random';
   warChestPerPlayer: number;
