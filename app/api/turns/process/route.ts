@@ -12,6 +12,8 @@ import { getStartingCapabilities, getStartingCapabilitySubstats, applyBlocCapabi
 import type { BlocCapabilitySubstats, BlocCapabilityChange } from '@/lib/game-data/victory';
 import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
 import { CRISIS_DEFINITIONS, aiThinkingSpeedForTurn, crisisStartChancePercent } from '@/lib/game-data/crises';
+import { applyAIAccelerationChanges } from '@/lib/engine/ai-crisis';
+import type { AIAccelerationState, AIAccelerationChanges } from '@/lib/engine/ai-crisis';
 import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarTerritoryPoints, awardColdWarSpaceRaceMilestone, removeColdWarTerritoryControl, getAvailableColdWarLeaders, playColdWarLeader, assassinateColdWarLeader } from '@/lib/engine/cold-war';
 import type { ColdWarState, ColdWarFaction, ColdWarInfluenceMap, ColdWarSpaceRaceMilestone } from '@/lib/engine/cold-war';
 import { COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
@@ -211,6 +213,7 @@ type ColdWarActionEffects = {
 };
 
 type MainGameActionEffects = { capabilityChanges: BlocCapabilityChange[] };
+type CrisisActionEffects = AIAccelerationChanges;
 
 type StructuredEngineState = {
   worldContext: string;
@@ -218,6 +221,7 @@ type StructuredEngineState = {
   blocCapabilitySubstats: Record<string, BlocCapabilitySubstats> | null;
   mainGameWinner: string | null;
   mainGameVictoryReason: string | null;
+  activeCrisis: GameState['activeCrisis'];
   coldWarState: ColdWarState | null;
   coldWarInfluence: ColdWarInfluenceMap | null;
   allActions: StructuredEngineAction[];
@@ -276,6 +280,7 @@ async function resolveStructuredTurnActions(
       blocCapabilitySubstats?: Record<string, BlocCapabilitySubstats> | null;
       mainGameWinner?: string | null;
       mainGameVictoryReason?: string | null;
+      activeCrisis?: GameState['activeCrisis'];
       coldWarState?: ColdWarState | null;
       coldWarInfluence?: ColdWarInfluenceMap | null;
     };
@@ -294,6 +299,7 @@ async function resolveStructuredTurnActions(
           ...storedGameState,
           blocCapabilities: existing.finalState.blocCapabilities,
           blocCapabilitySubstats: existing.finalState.blocCapabilitySubstats,
+          activeCrisis: existing.finalState.activeCrisis,
           ...(existing.finalState.mainGameWinner
             ? {
                 winner: existing.finalState.mainGameWinner,
@@ -416,6 +422,7 @@ async function resolveStructuredTurnActions(
     blocCapabilitySubstats,
     mainGameWinner: gameState?.winner ?? null,
     mainGameVictoryReason: gameState?.victoryReason ?? null,
+    activeCrisis: gameState?.activeCrisis ?? null,
     coldWarState,
     coldWarInfluence,
     allActions,
@@ -450,6 +457,7 @@ Return ONLY a JSON object with exactly this shape:
     "success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
     "critical-success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] }
   },
+  "crisisChanges": { "operationalSecurityDelta": 0, "serverIndependenceDelta": 0, "computeDelta": 0, "thinkingSpeedMultiplier": 1 },
   "mainGameEffects": {
     "critical-failure": { "capabilityChanges": [] },
     "failure": { "capabilityChanges": [] },
@@ -461,7 +469,7 @@ Return ONLY a JSON object with exactly this shape:
 }
 The six probabilities MUST each be between 0 and 100 and add up to exactly 100. In the Cold War scenario, always provide DEFCON lowerChance and raiseChance as percentages; each must be 0–100 and their sum cannot exceed 100. For other scenarios, set both to 0.
 Assess the action realistically using all bloc capabilities, sub-stats, current empire statistics, faction buffs/debuffs, controlled territories, resources, all other blocs' submitted actions, dependencies, and every previously resolved action in this same turn.
-For the main scenario, Economic Capability is the average of Industrial Productivity, Financial Productivity, and Natural Resources. The victory condition is one bloc having either greater Military Capability or greater Economic Capability than every other bloc combined. Use the separate blocCapabilities state; do not substitute unrelated legacy country statistics. For each possible outcome, return mainGameEffects.capabilityChanges only where that outcome genuinely changes a bloc: each entry has bloc, optional militaryCapabilityDelta, optional militarySubstatDeltas, and optional economicSubstatDeltas. If overall Military Capability changes, supply militaryCapabilityDelta; military sub-stat changes alone do not automatically alter the overall score because the rules do not specify a military aggregation formula. Use small, realistic deltas for one action; all scores stay within 0–100. Economic Capability is recalculated by the server from the three specified economic sub-stats, so never supply a direct economic delta. For the Cold War scenario, all mainGameEffects capabilityChanges arrays must be empty.
+For the main scenario, Economic Capability is the average of Industrial Productivity, Financial Productivity, and Natural Resources. The victory condition is one bloc having either greater Military Capability or greater Economic Capability than every other bloc combined. Use the separate blocCapabilities state; do not substitute unrelated legacy country statistics. For each possible outcome, return mainGameEffects.capabilityChanges only where that outcome genuinely changes a bloc: each entry has bloc, optional militaryCapabilityDelta, optional militarySubstatDeltas, and optional economicSubstatDeltas. If overall Military Capability changes, supply militaryCapabilityDelta; military sub-stat changes alone do not automatically alter the overall score because the rules do not specify a military aggregation formula. Use small, realistic deltas for one action; all scores stay within 0–100. Economic Capability is recalculated by the server from the three specified economic sub-stats, so never supply a direct economic delta. For the Cold War scenario, all mainGameEffects capabilityChanges arrays must be empty. If AI Acceleration is active, return crisisChanges for each possible outcome: operationalSecurityDelta, serverIndependenceDelta, computeDelta, and a positive thinkingSpeedMultiplier (use 1 for no multiplier change). Apply only realistic changes justified by the rolled outcome. Operational Security and Server Independence remain 0–100; Compute cannot go below 0. If no AI Acceleration crisis is active, use zero deltas and multiplier 1.
 Higher-priority actions have already occurred before this evaluation. The supplied history is authoritative and must affect these probabilities.
 Account for narrow, reasonable automatic defensive reactions without consuming action slots: a nuclear attack reasonably triggers retaliation; an invasion reasonably triggers mass mobilization. Do not invent unrelated automatic actions.
 In the Cold War scenario, every action also receives a separate server-rolled d100 DEFCON check using the returned integer lowerChance and raiseChance values; this check is independent of the six-class action outcome. Set those chances based on the action and current DEFCON, with a combined total no greater than 100. A lowering roll that reaches DEFCON 1 makes the acting faction lose immediately. For each possible outcome, return coldWarEffects: influenceChanges (territory, faction, signed delta), territoryControlChanges (territory, faction), and spaceRaceMilestones (only milestones actually achieved by this action/outcome), and leaderOperations (play or assassinate plus the exact historical leader name). Use only listed territories and valid milestone names. A territory may change control only if that faction has the higher influence after the supplied influence changes; whenever the influence leader changes from the current controller, include the corresponding territoryControlChanges entry. If influence becomes tied, the server removes previous control and deducts its territory points; ties remain contested and award no territory points. Do not invent influence or milestone effects that the action does not justify. For the main scenario, all coldWarEffects arrays must be empty. Active leaders provide their faction a local influence and action-success advantage in their assigned territory. A newly played leader in a territory containing opposing leaders displaces those opposing leaders. Leaders whose historical tenure has ended are no longer active; assassination removes an active leader. Only play a leader from the acting faction's historical roster if that leader is available in the current year and has an assigned territory. When playing a leader, include any justified immediate local influence change in influenceChanges; do not invent a fixed bonus.
@@ -478,6 +486,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
   const defconChanceCache = new Map<string, { lowerChance: number; raiseChance: number }>();
   const coldWarEffectsCache = new Map<string, Record<ActionOutcome, ColdWarActionEffects>>();
   const mainGameEffectsCache = new Map<string, Record<ActionOutcome, MainGameActionEffects>>();
+  const crisisChangesCache = new Map<string, Record<ActionOutcome, CrisisActionEffects>>();
 
   const resolved = await resolveActionsInPriorityOrder<
     StructuredEngineState,
@@ -487,7 +496,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     orderTie: async (tied, state) => {
       const response = await requestEngineJson(
         tieSystem,
-        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT MAIN-GAME CAPABILITIES:\n${JSON.stringify(state.blocCapabilities)}\n\nCURRENT MAIN-GAME CAPABILITY SUB-STATS:\n${JSON.stringify(state.blocCapabilitySubstats)}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nCURRENT COLD WAR INFLUENCE MAP:\n${JSON.stringify(state.coldWarInfluence)}\n\nALL SUBMITTED ACTIONS:\n${JSON.stringify(state.allActions)}\n\nALREADY RESOLVED ACTIONS:\n${JSON.stringify(state.history)}\n\nEQUAL-PRIORITY ACTIONS TO ORDER:\n${JSON.stringify(tied)}\n\nReturn the contextual execution order.`,
+        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT MAIN-GAME CAPABILITIES:\n${JSON.stringify(state.blocCapabilities)}\n\nCURRENT MAIN-GAME CAPABILITY SUB-STATS:\n${JSON.stringify(state.blocCapabilitySubstats)}\n\nCURRENT GLOBAL CRISIS STATE:\n${JSON.stringify(state.activeCrisis)}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nCURRENT COLD WAR INFLUENCE MAP:\n${JSON.stringify(state.coldWarInfluence)}\n\nALL SUBMITTED ACTIONS:\n${JSON.stringify(state.allActions)}\n\nALREADY RESOLVED ACTIONS:\n${JSON.stringify(state.history)}\n\nEQUAL-PRIORITY ACTIONS TO ORDER:\n${JSON.stringify(tied)}\n\nReturn the contextual execution order.`,
       );
       if (!Array.isArray(response.orderedIds) || response.orderedIds.some((id) => typeof id !== 'string')) {
         throw new Error('Tie-break evaluator returned an invalid orderedIds array.');
@@ -502,7 +511,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     evaluate: async (action, state, priorResults) => {
       const response = await requestEngineJson(
         outcomeSystem,
-        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT MAIN-GAME CAPABILITIES:\n${JSON.stringify(state.blocCapabilities)}\n\nCURRENT MAIN-GAME CAPABILITY SUB-STATS:\n${JSON.stringify(state.blocCapabilitySubstats)}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nCURRENT COLD WAR INFLUENCE MAP:\n${JSON.stringify(state.coldWarInfluence)}\n\nALL BLOC ACTIONS THIS TURN:\n${JSON.stringify(state.allActions)}\n\nPREVIOUSLY RESOLVED ACTIONS (authoritative; include their actual d100 rolls and consequences):\n${JSON.stringify(priorResults.map((item) => ({
+        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT MAIN-GAME CAPABILITIES:\n${JSON.stringify(state.blocCapabilities)}\n\nCURRENT MAIN-GAME CAPABILITY SUB-STATS:\n${JSON.stringify(state.blocCapabilitySubstats)}\n\nCURRENT GLOBAL CRISIS STATE:\n${JSON.stringify(state.activeCrisis)}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nCURRENT COLD WAR INFLUENCE MAP:\n${JSON.stringify(state.coldWarInfluence)}\n\nALL BLOC ACTIONS THIS TURN:\n${JSON.stringify(state.allActions)}\n\nPREVIOUSLY RESOLVED ACTIONS (authoritative; include their actual d100 rolls and consequences):\n${JSON.stringify(priorResults.map((item) => ({
           action: item.action,
           probabilities: item.probabilities,
           roll: item.roll,
@@ -665,6 +674,38 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         validatedMainEffects[outcome] = { capabilityChanges: checkedChanges };
       }
       mainGameEffectsCache.set(action.id, validatedMainEffects);
+
+      const rawCrisisChanges = response.crisisChanges as Record<string, unknown> | undefined;
+      if (state.activeCrisis?.id === 'ai-acceleration' && (!rawCrisisChanges || typeof rawCrisisChanges !== 'object' || Array.isArray(rawCrisisChanges))) {
+        throw new Error('AI Acceleration evaluator omitted conditional crisis changes.');
+      }
+      const validatedCrisisChanges = {} as Record<ActionOutcome, CrisisActionEffects>;
+      for (const outcome of ACTION_OUTCOMES) {
+        const rawOutcome = rawCrisisChanges?.[outcome];
+        if (state.activeCrisis?.id === 'ai-acceleration' && (!rawOutcome || typeof rawOutcome !== 'object' || Array.isArray(rawOutcome))) {
+          throw new Error(`AI Acceleration evaluator omitted the ${outcome} crisis changes.`);
+        }
+        const raw = (rawOutcome ?? {}) as Record<string, unknown>;
+        const operationalSecurityDelta = raw.operationalSecurityDelta ?? 0;
+        const serverIndependenceDelta = raw.serverIndependenceDelta ?? 0;
+        const computeDelta = raw.computeDelta ?? 0;
+        const thinkingSpeedMultiplier = raw.thinkingSpeedMultiplier ?? 1;
+        if (
+          typeof operationalSecurityDelta !== 'number' || !Number.isFinite(operationalSecurityDelta) || operationalSecurityDelta < -100 || operationalSecurityDelta > 100 ||
+          typeof serverIndependenceDelta !== 'number' || !Number.isFinite(serverIndependenceDelta) || serverIndependenceDelta < -100 || serverIndependenceDelta > 100 ||
+          typeof computeDelta !== 'number' || !Number.isFinite(computeDelta) || computeDelta < -1000000000 || computeDelta > 1000000000 ||
+          typeof thinkingSpeedMultiplier !== 'number' || !Number.isFinite(thinkingSpeedMultiplier) || thinkingSpeedMultiplier <= 0 || thinkingSpeedMultiplier > 10
+        ) {
+          throw new Error(`Invalid AI Acceleration changes for ${outcome}.`);
+        }
+        validatedCrisisChanges[outcome] = {
+          operationalSecurityDelta,
+          serverIndependenceDelta,
+          computeDelta,
+          thinkingSpeedMultiplier,
+        };
+      }
+      crisisChangesCache.set(action.id, validatedCrisisChanges);
       return probabilities;
     },
     apply: async (action, roll, probabilities, state) => {
@@ -719,6 +760,23 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           );
           finalResult += `\nUpdated capability state: ${JSON.stringify(changedCapabilities)}.`;
         }
+      }
+      if (state.activeCrisis?.id === 'ai-acceleration') {
+        const crisisChanges = crisisChangesCache.get(action.id)?.[roll.outcome];
+        if (!crisisChanges) throw new Error(`No AI Acceleration changes were cached for ${action.id}.`);
+        const updatedAIState = applyAIAccelerationChanges(
+          state.activeCrisis.state as unknown as AIAccelerationState,
+          crisisChanges,
+        );
+        const crisisEnded = updatedAIState.compute === 0;
+        nextState = {
+          ...nextState,
+          activeCrisis: crisisEnded
+            ? null
+            : { ...state.activeCrisis, state: updatedAIState },
+        };
+        finalResult += `\nAI Acceleration: OS ${updatedAIState.operationalSecurity}/100; Server Independence ${updatedAIState.serverIndependence}/100; Compute ${updatedAIState.compute ?? 'unconfigured'}; thinking speed ${updatedAIState.thinkingSpeed.toFixed(2)}x.`;
+        if (crisisEnded) finalResult += '\nAI Acceleration ends because Compute reached 0.';
       }
       if (state.coldWarState) {
         const scenarioEffects = coldWarEffectsCache.get(action.id)?.[roll.outcome];
@@ -876,6 +934,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       blocCapabilitySubstats: resolved.finalState.blocCapabilitySubstats,
       mainGameWinner: resolved.finalState.mainGameWinner,
       mainGameVictoryReason: resolved.finalState.mainGameVictoryReason,
+      activeCrisis: resolved.finalState.activeCrisis,
       coldWarState: resolved.finalState.coldWarState,
       coldWarInfluence: resolved.finalState.coldWarInfluence,
     },
@@ -891,11 +950,12 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
   if (resolved.finalState.coldWarInfluence) {
     await dbSet(k('scenario:influence'), resolved.finalState.coldWarInfluence);
   }
-  if (gameState && resolved.finalState.blocCapabilities && resolved.finalState.blocCapabilitySubstats) {
+  if (gameState) {
     const updatedGameState: GameState = {
       ...gameState,
-      blocCapabilities: resolved.finalState.blocCapabilities,
-      blocCapabilitySubstats: resolved.finalState.blocCapabilitySubstats,
+      ...(resolved.finalState.blocCapabilities ? { blocCapabilities: resolved.finalState.blocCapabilities } : {}),
+      ...(resolved.finalState.blocCapabilitySubstats ? { blocCapabilitySubstats: resolved.finalState.blocCapabilitySubstats } : {}),
+      activeCrisis: resolved.finalState.activeCrisis,
       ...(resolved.finalState.mainGameWinner
         ? {
             winner: resolved.finalState.mainGameWinner,
