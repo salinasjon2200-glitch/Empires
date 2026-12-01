@@ -31,6 +31,8 @@ export async function POST(req: NextRequest) {
     contentMode,
     setupMode,
     warChestPerPlayer,
+    scenarioId,
+    crisesEnabled,
   } = body;
 
   if (
@@ -44,12 +46,18 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const normalizedScenario: 'main' | 'cold-war-1949' =
+    scenarioId === 'cold-war-1949' ? 'cold-war-1949' : 'main';
+  const effectiveStartYear = normalizedScenario === 'cold-war-1949' ? 1949 : startYear;
+  const effectiveCrisesEnabled = typeof crisesEnabled === 'boolean' ? crisesEnabled : true;
   const id = uuidv4().slice(0, 8);
 
   const instance: GameInstance = {
     id,
     name,
-    startYear,
+    startYear: effectiveStartYear,
+    scenarioId: normalizedScenario,
+    crisesEnabled: effectiveCrisesEnabled,
     contentMode: contentMode ?? 'unrestricted',
     setupMode: setupMode ?? 'bidding',
     warChestPerPlayer: warChestPerPlayer ?? 0.25,
@@ -59,7 +67,10 @@ export async function POST(req: NextRequest) {
 
   const initialState: GameState = {
     phase: 0,
-    currentYear: startYear,
+    currentYear: effectiveStartYear,
+    scenarioId: normalizedScenario,
+    crisesEnabled: effectiveCrisesEnabled,
+    activeCrisis: null,
     theme: 'dark-military',
     biddingOpen: false,
     turnOpen: true,
