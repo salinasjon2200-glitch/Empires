@@ -599,6 +599,18 @@ export async function POST(req: NextRequest) {
   const { previousPerfectKnowledge, phase = 'pk', retryOnly = false } = await req.json() as { previousPerfectKnowledge?: string; phase?: string; retryOnly?: boolean };
   const gameId = getGameId(req);
   const k = gk(gameId);
+  if (phase === 'pk') {
+    const gameState = await dbGet<GameState>(k('game:state'));
+    if (gameState?.scenarioId === 'cold-war-1949') {
+      const scenarioState = await dbGet<{ winner?: string }>(k('scenario:state'));
+      if (scenarioState?.winner) {
+        return NextResponse.json(
+          { error: `The Cold War scenario has ended. ${scenarioState.winner} won. Use PK regeneration for the completed year if needed.` },
+          { status: 409 },
+        );
+      }
+    }
+  }
   const encoder = new TextEncoder();
 
   const SCHOOL_MODIFIER = `\n\nThis is an educational simulation for a school setting. Evaluate military actions and their consequences realistically but avoid graphic descriptions of civilian casualties, war crimes, genocide, or biological/chemical weapons used on civilian populations. Conflicts have real strategic consequences but are described at a policy and strategic level rather than a humanitarian one. Keep content appropriate for a high school classroom.`;
