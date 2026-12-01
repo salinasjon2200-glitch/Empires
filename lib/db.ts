@@ -4,7 +4,22 @@ import path from 'path';
 const DATA_DIR = path.join(process.cwd(), 'data');
 
 function hasKV(): boolean {
-  return !!(process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN);
+  const hasUrl = !!process.env.KV_REST_API_URL;
+  const hasToken = !!process.env.KV_REST_API_TOKEN;
+
+  if (hasUrl !== hasToken) {
+    throw new Error(
+      'Database configuration error: KV_REST_API_URL and KV_REST_API_TOKEN must both be configured.'
+    );
+  }
+
+  if (!hasUrl && process.env.VERCEL === '1') {
+    throw new Error(
+      'Production database unavailable. Configure Vercel KV before using Empires.'
+    );
+  }
+
+  return hasUrl && hasToken;
 }
 
 async function kvCmd(command: unknown[]): Promise<unknown> {
