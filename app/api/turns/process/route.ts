@@ -422,7 +422,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     orderTie: async (tied, state) => {
       const response = await requestEngineJson(
         tieSystem,
-        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nALL SUBMITTED ACTIONS:\n${JSON.stringify(state.allActions)}\n\nALREADY RESOLVED ACTIONS:\n${JSON.stringify(state.history)}\n\nEQUAL-PRIORITY ACTIONS TO ORDER:\n${JSON.stringify(tied)}\n\nReturn the contextual execution order.`,
+        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nCURRENT COLD WAR INFLUENCE MAP:\n${JSON.stringify(state.coldWarInfluence)}\n\nALL SUBMITTED ACTIONS:\n${JSON.stringify(state.allActions)}\n\nALREADY RESOLVED ACTIONS:\n${JSON.stringify(state.history)}\n\nEQUAL-PRIORITY ACTIONS TO ORDER:\n${JSON.stringify(tied)}\n\nReturn the contextual execution order.`,
       );
       if (!Array.isArray(response.orderedIds) || response.orderedIds.some((id) => typeof id !== 'string')) {
         throw new Error('Tie-break evaluator returned an invalid orderedIds array.');
@@ -437,7 +437,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     evaluate: async (action, state, priorResults) => {
       const response = await requestEngineJson(
         outcomeSystem,
-        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nALL BLOC ACTIONS THIS TURN:\n${JSON.stringify(state.allActions)}\n\nPREVIOUSLY RESOLVED ACTIONS (authoritative; include their actual d100 rolls and consequences):\n${JSON.stringify(priorResults.map((item) => ({
+        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nCURRENT COLD WAR INFLUENCE MAP:\n${JSON.stringify(state.coldWarInfluence)}\n\nALL BLOC ACTIONS THIS TURN:\n${JSON.stringify(state.allActions)}\n\nPREVIOUSLY RESOLVED ACTIONS (authoritative; include their actual d100 rolls and consequences):\n${JSON.stringify(priorResults.map((item) => ({
           action: item.action,
           probabilities: item.probabilities,
           roll: item.roll,
