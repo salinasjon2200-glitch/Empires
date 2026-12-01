@@ -104,6 +104,9 @@ export async function POST(req: NextRequest) {
       consecutiveActionsWithoutDefconDrop: 0,
       victoryPoints: { USA: 0, USSR: 0 },
       spaceRaceMilestones: {},
+      activeLeaders: COLD_WAR_LEADERS.filter(
+        (leader) => leader.startsInGame && leader.startYear <= 1949 && leader.endYear >= 1949,
+      ),
     });
   }
   await dbSet(`${id}:turn:archive`, []);
