@@ -384,7 +384,7 @@ Account for narrow, reasonable automatic defensive reactions without consuming a
 In the Cold War scenario, active leaders provide their faction a local influence and action-success advantage in their assigned territory. A newly played leader in a territory containing opposing leaders displaces those opposing leaders. Leaders whose historical tenure has ended are no longer active; assassination removes a leader.
 If an AI Acceleration crisis is active, account for its thinking-speed multiplier as specified by the game rules. Do not add an AI-intelligence modifier when that crisis is not active.
 Do not assume an action succeeds merely because it was submitted. Ambitious covert operations such as escaping servers, building secret infrastructure, hacking, or secretly raising armies should have very low default chances unless the current facts justify otherwise.
-Consequence text should be concise, concrete, and consistent with the game state. Do not resolve other players' submitted actions on behalf of the acting bloc.`;
+Consequence text should be concise, concrete, and consistent with the game state. In the Cold War scenario, do not narrate a DEFCON roll or DEFCON state change; the server performs and reports that separate roll. Do not resolve other players' submitted actions on behalf of the acting bloc.`;
 
   const tieSystem = `You are the strategic execution-order judge for a grand-strategy simulation.
 Return ONLY JSON: {"orderedIds":["id-1","id-2"]}.
@@ -438,6 +438,9 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       }
       consequenceCache.set(action.id, validatedConsequences);
       const defcon = response.defcon as Record<string, unknown> | undefined;
+      if (state.coldWarState && (!defcon || typeof defcon.lowerChance !== 'number' || typeof defcon.raiseChance !== 'number')) {
+        throw new Error('Cold War action evaluator omitted required DEFCON probabilities.');
+      }
       const lowerChance = defcon?.lowerChance ?? 0;
       const raiseChance = defcon?.raiseChance ?? 0;
       if (
@@ -484,7 +487,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           };
         }
         nextState = { ...state, coldWarState: updatedColdWarState };
-        finalResult = `${result}\\nDEFCON d100: ${defconRoll} — ${defconResolution.change}; DEFCON is now ${updatedColdWarState.defcon}.${defconResolution.losingFaction ? ` ${defconResolution.losingFaction} loses; ${updatedColdWarState.winner} wins.` : ''}`;
+        finalResult = `${result}\nDEFCON d100: ${defconRoll} — ${defconResolution.change}; DEFCON is now ${updatedColdWarState.defcon}.${defconResolution.losingFaction ? ` ${defconResolution.losingFaction} loses; ${updatedColdWarState.winner} wins.` : ''}`;
       }
       const historyItem = { action, probabilities, roll, result: finalResult };
       return {
