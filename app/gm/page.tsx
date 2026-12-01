@@ -85,6 +85,7 @@ export default function GMPage() {
   const [randomAssignments, setRandomAssignments] = useState<Array<{ playerName: string; empire: string; color: string; country: string }>>([]);
   const [randomizing, setRandomizing] = useState(false);
   const [turnOpen, setTurnOpen] = useState(true);
+  const [gameWinner, setGameWinner] = useState<{ name: string; reason: string } | null>(null);
   const [worldNews, setWorldNews] = useState('');
   const [worldNewsYear, setWorldNewsYear] = useState<number | null>(null);
   const [worldNewsSaving, setWorldNewsSaving] = useState(false);
@@ -257,6 +258,7 @@ export default function GMPage() {
       currentYear = s.currentYear ?? 2032;
       setYear(currentYear);
       setTurnOpen(s.turnOpen !== false);
+      setGameWinner(s.winner ? { name: s.winner, reason: s.victoryReason ?? '' } : null);
     }
 
     if (playersR.ok) {
@@ -1259,6 +1261,14 @@ async function runAlerts(targetYear: number) {
             </button>
           </div>
         </div>
+
+        {gameWinner && (
+          <div className="rounded p-4 border border-emerald-500/50 bg-emerald-500/5">
+            <strong className="text-emerald-400">{gameWinner.name} HAS WON THE GAME</strong>
+            <p className="text-sm mt-1">{gameWinner.reason}</p>
+            <p className="text-xs mt-1" style={{ color: 'var(--text2)' }}>New action submissions and further turn advancement are disabled.</p>
+          </div>
+        )}
 
         {/* Tab bar */}
         <div className="flex gap-1 flex-wrap" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 0 }}>
