@@ -42,6 +42,25 @@ export interface GameState {
   } | null;
   /** Separate strategic capability scores; legacy EmpireStats remain untouched. */
   blocCapabilities?: Record<string, { military: number; economic: number }>;
+  /** Detailed sub-stats used to recalculate Economic Capability after actions. */
+  blocCapabilitySubstats?: Record<string, {
+    military: {
+      groundStrength: number;
+      navalCapability: number;
+      airCapability: number;
+      nuclearCapability: number;
+      spaceCapability: number;
+    };
+    economic: {
+      currencyStability: number;
+      wages: number;
+      industrialProductivity: number;
+      financialProductivity: number;
+      naturalResources: number;
+    };
+  }>;
+  winner?: string;
+  victoryReason?: string;
 }
 
 export interface GameInstance {
