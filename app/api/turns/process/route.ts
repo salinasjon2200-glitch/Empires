@@ -919,6 +919,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         substats: resolved.finalState.blocCapabilitySubstats,
         winner: resolved.finalState.mainGameWinner,
         victoryReason: resolved.finalState.mainGameVictoryReason,
+        activeCrisis: resolved.finalState.activeCrisis,
       })}`
     : resolved.finalState.coldWarState
       ? `\n\n### FINAL COLD WAR STATE\n${JSON.stringify({
