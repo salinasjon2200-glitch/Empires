@@ -141,17 +141,25 @@ export function awardColdWarSpaceRaceMilestone(
     return { state, awarded: false, points: 0 };
   }
   const points = COLD_WAR_1949_SCENARIO.spaceRacePoints[milestone];
+  const victoryPoints = {
+    ...state.victoryPoints,
+    [faction]: state.victoryPoints[faction] + points,
+  };
+  const winner = state.winner ??
+    (victoryPoints.USA >= COLD_WAR_1949_SCENARIO.victoryPointsToWin
+      ? 'USA'
+      : victoryPoints.USSR >= COLD_WAR_1949_SCENARIO.victoryPointsToWin
+        ? 'USSR'
+        : undefined);
   return {
     state: {
       ...state,
-      victoryPoints: {
-        ...state.victoryPoints,
-        [faction]: state.victoryPoints[faction] + points,
-      },
+      victoryPoints,
       spaceRaceMilestones: {
         ...state.spaceRaceMilestones,
         [milestone]: faction,
       },
+      ...(winner ? { winner } : {}),
     },
     awarded: true,
     points,
