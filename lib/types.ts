@@ -23,6 +23,7 @@ export interface Player {
 export interface GameState {
   phase: 0 | 1 | 2 | 3 | 4;
   currentYear: number;
+  startYear?: number;
   theme: 'dark-military' | 'clean-modern';
   biddingOpen: boolean;
   biddingClosesAt?: number;
