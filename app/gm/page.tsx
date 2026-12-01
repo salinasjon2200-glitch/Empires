@@ -86,6 +86,7 @@ export default function GMPage() {
   const [randomizing, setRandomizing] = useState(false);
   const [turnOpen, setTurnOpen] = useState(true);
   const [gameWinner, setGameWinner] = useState<{ name: string; reason: string } | null>(null);
+  const [blocCapabilities, setBlocCapabilities] = useState<Record<string, { military: number; economic: number }>>({});
   const [worldNews, setWorldNews] = useState('');
   const [worldNewsYear, setWorldNewsYear] = useState<number | null>(null);
   const [worldNewsSaving, setWorldNewsSaving] = useState(false);
@@ -259,6 +260,7 @@ export default function GMPage() {
       setYear(currentYear);
       setTurnOpen(s.turnOpen !== false);
       setGameWinner(s.winner ? { name: s.winner, reason: s.victoryReason ?? '' } : null);
+      setBlocCapabilities(s.blocCapabilities ?? {});
     }
 
     if (playersR.ok) {
@@ -1309,6 +1311,25 @@ async function runAlerts(targetYear: number) {
         {/* OVERVIEW */}
         {tab === 'overview' && (
           <div className="space-y-4">
+            {Object.keys(blocCapabilities).length > 0 && (
+              <div className="card space-y-3">
+                <div>
+                  <h2 className="font-bold">Bloc Capabilities</h2>
+                  <p className="text-xs" style={{ color: 'var(--text2)' }}>Victory requires one bloc to exceed all other blocs combined in either capability.</p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {Object.entries(blocCapabilities).sort(([a], [b]) => a.localeCompare(b)).map(([bloc, values]) => (
+                    <div key={bloc} className="rounded p-3" style={{ background: 'var(--surface2)' }}>
+                      <strong className="text-sm">{bloc}</strong>
+                      <div className="flex justify-between gap-3 mt-2 text-xs">
+                        <span>Military: <b>{values.military.toFixed(1)}</b></span>
+                        <span>Economic: <b>{values.economic.toFixed(1)}</b></span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               <div className="card">
                 <p className="label mb-2">Turn Status</p>
