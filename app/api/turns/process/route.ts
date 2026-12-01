@@ -759,11 +759,15 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
             if (!leader || !leader.territory || !getAvailableColdWarLeaders(action.empire as ColdWarFaction, year).some(candidate => candidate.name === leader.name)) {
               throw new Error(`Leader ${operation.name} is not available to ${action.empire} in ${year}.`);
             }
+            if (updatedScenarioState.activeLeaders.some((active) => active.name === leader.name)) {
+              leaderUpdates.push(`${leader.name} is already active; duplicate placement ignored`);
+              continue;
+            }
             updatedScenarioState = {
               ...updatedScenarioState,
               activeLeaders: playColdWarLeader(updatedScenarioState.activeLeaders, leader, year),
             };
-            leaderUpdates.push(`${leader.name} placed in ${leader.territory ?? 'an unassigned territory'}`);
+            leaderUpdates.push(`${leader.name} placed in ${leader.territory}`);
           } else {
             const beforeCount = updatedScenarioState.activeLeaders.length;
             updatedScenarioState = {
