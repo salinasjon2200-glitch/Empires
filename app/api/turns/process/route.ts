@@ -326,6 +326,12 @@ async function resolveStructuredTurnActions(
     activeCrisis: gameState?.activeCrisis ?? null,
     players: safePlayers,
     territoryMap: map,
+    neutralNationControl: safePlayers.map((player) => ({
+      bloc: player.empire,
+      controlledNeutralNations: NEUTRAL_NATIONS.filter((nation) =>
+        player.territories.includes(nation.name),
+      ),
+    })),
     latestEmpireStats: currentStats,
     blocCapabilities: gameState?.blocCapabilities ??
       (gameState?.scenarioId === 'cold-war-1949' ? null : getStartingCapabilities()),
