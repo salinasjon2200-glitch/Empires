@@ -2057,14 +2057,7 @@ async function runAlerts(targetYear: number) {
             ✏ Rename
           </button>
 
-          <button
-<button
-  type="button"
-  className="btn-danger text-xs"
-  onClick={() => deleteGame(g.id, g.name)}
->
-  🗑 Delete
-</button>
+https://github.com/salinasjon2200-glitch/Empires
         </div>
       ))}
 
