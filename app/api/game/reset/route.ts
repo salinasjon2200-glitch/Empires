@@ -3,6 +3,8 @@ import { dbGet, dbSet, dbDel, dbKeys } from '@/lib/db';
 import { extractGMToken } from '@/lib/auth';
 import { getGameId, gk } from '@/lib/game';
 import { GameState, Group, Player } from '@/lib/types';
+import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
+import { getStartingCapabilities, getStartingCapabilitySubstats } from '@/lib/game-data/victory';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,6 +46,11 @@ export async function POST(req: NextRequest) {
     'vote:theme',
     'bidding:bids',
     'bidding:points',
+    'scenario:config',
+    'scenario:state',
+    'scenario:influence',
+    'scenario:leaders',
+    'scenario:stats',
   ];
 
   const archiveYears = (archive ?? []) as number[];
@@ -53,6 +60,8 @@ export async function POST(req: NextRequest) {
   for (const year of archiveYears) {
     knownKeys.push(
       `turn:${year}:actions`,
+      `turn:${year}:structured-actions`,
+      `turn:${year}:action-resolution`,
       `turn:${year}:summary`,
       `turn:${year}:advisors`,
       `turn:${year}:processing`,
@@ -77,6 +86,8 @@ export async function POST(req: NextRequest) {
       dbKeys(k('turn:*:advisor:*')),
       dbKeys(k('turn:*:leader-actions:*')),
       dbKeys(k('turn:*:stats')),
+      dbKeys(k('turn:*:structured-actions')),
+      dbKeys(k('turn:*:action-resolution')),
       dbKeys(k('chat:private:*')),
       dbKeys(k('chat:group:*')),
     ]);
@@ -90,9 +101,23 @@ export async function POST(req: NextRequest) {
   ]);
 
   // ── Write fresh game state ───────────────────────────────────────────────
+  const scenarioId = currentState?.scenarioId ?? 'main';
+  const effectiveStartYear = scenarioId === 'cold-war-1949' ? 1949 : startYear;
+  const crisesEnabled = currentState?.crisesEnabled ?? true;
   const freshState: GameState = {
     phase: openBidding ? 1 : 0,
-    currentYear: startYear,
+    currentYear: effectiveStartYear,
+    startYear: effectiveStartYear,
+    scenarioId,
+    crisesEnabled,
+    crisisConfig: currentState?.crisisConfig ?? { initialAICompute: null },
+    activeCrisis: null,
+    ...(scenarioId === 'main'
+      ? {
+          blocCapabilities: getStartingCapabilities(),
+          blocCapabilitySubstats: getStartingCapabilitySubstats(),
+        }
+      : {}),
     theme: keepSettings ? (currentState?.theme ?? 'dark-military') : 'dark-military',
     biddingOpen: openBidding,
     ...(openBidding && biddingClosesAt ? { biddingClosesAt } : {}),
@@ -103,6 +128,21 @@ export async function POST(req: NextRequest) {
   };
 
   await dbSet(k('game:state'), freshState);
+  if (scenarioId === 'cold-war-1949') {
+    await dbSet(k('scenario:config'), COLD_WAR_1949_SCENARIO);
+    await dbSet(k('scenario:leaders'), COLD_WAR_LEADERS);
+    await dbSet(k('scenario:stats'), COLD_WAR_1949_SCENARIO.startingStats);
+    await dbSet(k('scenario:state'), {
+      defcon: COLD_WAR_1949_SCENARIO.startingDefcon,
+      consecutiveActionsWithoutDefconDrop: 0,
+      victoryPoints: { USA: 0, USSR: 0 },
+      territoryControl: {},
+      spaceRaceMilestones: {},
+      activeLeaders: COLD_WAR_LEADERS.filter(
+        (leader) => leader.startsInGame && leader.startYear <= 1949 && leader.endYear >= 1949,
+      ),
+    });
+  }
 
   return NextResponse.json({
     success: true,
