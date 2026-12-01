@@ -11,7 +11,7 @@ import { BLOC_FACTIONS } from '@/lib/game-data/factions';
 import { getStartingCapabilities } from '@/lib/game-data/victory';
 import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
 import { CRISIS_DEFINITIONS, aiThinkingSpeedForTurn, crisisStartChancePercent } from '@/lib/game-data/crises';
-import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarTerritoryPoints, awardColdWarSpaceRaceMilestone, getAvailableColdWarLeaders, playColdWarLeader, assassinateColdWarLeader } from '@/lib/engine/cold-war';
+import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarTerritoryPoints, awardColdWarSpaceRaceMilestone, removeColdWarTerritoryControl, getAvailableColdWarLeaders, playColdWarLeader, assassinateColdWarLeader } from '@/lib/engine/cold-war';
 import type { ColdWarState, ColdWarFaction, ColdWarInfluenceMap, ColdWarSpaceRaceMilestone } from '@/lib/engine/cold-war';
 import { COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
 import type { ColdWarLeader } from '@/lib/game-data/cold-war-1949';
@@ -566,6 +566,16 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           );
         }
         let updatedScenarioState = state.coldWarState;
+        const contestedTerritories: string[] = [];
+        for (const change of scenarioEffects.influenceChanges) {
+          if (
+            getColdWarInfluenceLeader(updatedInfluence, change.territory) === null &&
+            updatedScenarioState.territoryControl[change.territory]
+          ) {
+            updatedScenarioState = removeColdWarTerritoryControl(updatedScenarioState, change.territory);
+            contestedTerritories.push(change.territory);
+          }
+        }
         const appliedTerritoryChanges: string[] = [];
         for (const change of scenarioEffects.territoryControlChanges) {
           if (getColdWarInfluenceLeader(updatedInfluence, change.territory) !== change.faction) {
@@ -610,6 +620,9 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         }
         if (appliedTerritoryChanges.length > 0) {
           finalResult += `\nTerritory points: ${appliedTerritoryChanges.join('; ')}.`;
+        }
+        if (contestedTerritories.length > 0) {
+          finalResult += `\nContested territories: ${contestedTerritories.join(', ')}; previous control points removed.`;
         }
         if (awardedMilestones.length > 0) {
           finalResult += `\nSpace Race: ${awardedMilestones.join('; ')}.`;
