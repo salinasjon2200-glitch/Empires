@@ -14,8 +14,35 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   if (!extractGMToken(req)) return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
 
-  const { name, startYear, contentMode, setupMode, warChestPerPlayer } = await req.json();
-  if (!name || !startYear) return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
+  let body;
+
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json(
+      { error: 'Invalid JSON request body' },
+      { status: 400 }
+    );
+  }
+
+  const {
+    name,
+    startYear,
+    contentMode,
+    setupMode,
+    warChestPerPlayer,
+  } = body;
+
+  if (
+    typeof name !== 'string' ||
+    !name.trim() ||
+    !Number.isInteger(startYear)
+  ) {
+    return NextResponse.json(
+      { error: 'A valid game name and starting year are required.' },
+      { status: 400 }
+    );
+  }
 
   const id = uuidv4().slice(0, 8);
 
