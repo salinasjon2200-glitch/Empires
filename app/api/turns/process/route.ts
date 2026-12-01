@@ -779,10 +779,14 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       if (state.activeCrisis?.id === 'ai-acceleration') {
         const crisisChanges = crisisChangesCache.get(action.id)?.[roll.outcome];
         if (!crisisChanges) throw new Error(`No AI Acceleration changes were cached for ${action.id}.`);
-        const updatedAIState = applyAIAccelerationChanges(
+        let updatedAIState = applyAIAccelerationChanges(
           state.activeCrisis.state as unknown as AIAccelerationState,
           crisisChanges,
         );
+        if (action.empire === 'AI Acceleration' && action.aiComputeCost) {
+          updatedAIState = { ...updatedAIState, compute: Math.max(0, (updatedAIState.compute ?? 0) - action.aiComputeCost) };
+          finalResult += '\nAI action Compute cost: ' + action.aiComputeCost + '.';
+        }
         const crisisEnded = updatedAIState.compute === 0;
         nextState = {
           ...nextState,
