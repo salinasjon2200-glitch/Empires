@@ -1057,7 +1057,14 @@ export async function POST(req: NextRequest) {
   const k = gk(gameId);
   if (phase === 'pk') {
     const gameState = await dbGet<GameState>(k('game:state'));
-    if (gameState?.winner) {
+    const processingYear = gameState?.currentYear ?? 2032;
+    // If resolution was saved but the request failed before the year advance,
+    // allow this same year to finish its PK. A later year has no matching record.
+    const savedResolution = await dbGet<{ formatted?: string }>(
+      k(`turn:${processingYear}:action-resolution`),
+    );
+    const resolutionPendingPK = Boolean(savedResolution?.formatted);
+    if (gameState?.winner && !resolutionPendingPK) {
       return NextResponse.json(
         { error: `The game has ended. ${gameState.winner} won. Use PK regeneration for the completed year if needed.` },
         { status: 409 },
@@ -1065,7 +1072,7 @@ export async function POST(req: NextRequest) {
     }
     if (gameState?.scenarioId === 'cold-war-1949') {
       const scenarioState = await dbGet<{ winner?: string }>(k('scenario:state'));
-      if (scenarioState?.winner) {
+      if (scenarioState?.winner && !resolutionPendingPK) {
         return NextResponse.json(
           { error: `The Cold War scenario has ended. ${scenarioState.winner} won. Use PK regeneration for the completed year if needed.` },
           { status: 409 },
