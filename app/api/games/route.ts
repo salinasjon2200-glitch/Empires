@@ -3,7 +3,7 @@ import { dbGet, dbSet, dbDel, dbKeys } from '@/lib/db';import { extractGMToken }
 import { GameInstance, GameState, WarChest } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
-import { getStartingCapabilities } from '@/lib/game-data/victory';
+import { getStartingCapabilities, getStartingCapabilitySubstats } from '@/lib/game-data/victory';
 
 export const dynamic = 'force-dynamic';
 
@@ -86,6 +86,7 @@ export async function POST(req: NextRequest) {
     crisisConfig: { initialAICompute: effectiveInitialAICompute },
     activeCrisis: null,
     blocCapabilities: normalizedScenario === 'main' ? getStartingCapabilities() : undefined,
+    blocCapabilitySubstats: normalizedScenario === 'main' ? getStartingCapabilitySubstats() : undefined,
     theme: 'dark-military',
     biddingOpen: false,
     turnOpen: true,
