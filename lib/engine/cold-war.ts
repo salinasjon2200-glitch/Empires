@@ -18,6 +18,9 @@ export interface ColdWarState {
   territoryControl: Record<string, ColdWarFaction>;
   spaceRaceMilestones: Partial<Record<ColdWarSpaceRaceMilestone, ColdWarFaction>>;
   activeLeaders: ColdWarLeader[];
+  /** Set when a faction loses by triggering DEFCON 1 or reaches 100 points. */
+  winner?: ColdWarFaction;
+  lossReason?: string;
 }
 
 export interface DefconResolution {
