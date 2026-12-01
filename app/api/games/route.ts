@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet, dbDel, dbKeys } from '@/lib/db';import { extractGMToken } from '@/lib/auth';
 import { GameInstance, GameState, WarChest } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
+import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,6 +91,13 @@ export async function POST(req: NextRequest) {
   await dbSet(`${id}:game:state`, initialState);
   await dbSet(`${id}:game:players`, []);
   await dbSet(`${id}:war:chest`, initialWarChest);
+
+  if (normalizedScenario === 'cold-war-1949') {
+    // Keep the scenario rules and historical leader roster in the game namespace.
+    // The live influence map is initialized separately once the two players join.
+    await dbSet(`${id}:scenario:config`, COLD_WAR_1949_SCENARIO);
+    await dbSet(`${id}:scenario:leaders`, COLD_WAR_LEADERS);
+  }
   await dbSet(`${id}:turn:archive`, []);
   await dbSet(`${id}:chat:public`, []);
 
