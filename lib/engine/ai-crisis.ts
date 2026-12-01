@@ -5,6 +5,7 @@ import {
 
 export interface AIAccelerationState {
   thinkingSpeed: number;
+  thinkingSpeedMultiplier?: number;
   operationalSecurity: number;
   serverIndependence: number;
   /** Null means the GM/scenario has not configured the starting Compute pool. */
@@ -33,6 +34,8 @@ export function applyAIAccelerationChanges(
     if (!Number.isFinite(changes.thinkingSpeedMultiplier) || changes.thinkingSpeedMultiplier <= 0) {
       throw new Error('AI thinking-speed multiplier must be a positive finite number.');
     }
+    next.thinkingSpeedMultiplier =
+      (current.thinkingSpeedMultiplier ?? 1) * changes.thinkingSpeedMultiplier;
     next.thinkingSpeed *= changes.thinkingSpeedMultiplier;
   }
 
@@ -70,7 +73,10 @@ export function advanceAIThinkingSpeed(
 ): AIAccelerationState {
   const baseline = aiThinkingSpeedForTurn(crisisTurn);
   if (baseline === null) return state;
-  return { ...state, thinkingSpeed: baseline };
+  return {
+    ...state,
+    thinkingSpeed: baseline * (state.thinkingSpeedMultiplier ?? 1),
+  };
 }
 
 export interface AIActionBudget {
