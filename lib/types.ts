@@ -31,6 +31,13 @@ export interface GameState {
   lastTurnCompletedAt?: number;
   contentMode?: 'unrestricted' | 'school';
   joinPassword?: string;
+  scenarioId?: 'main' | 'cold-war-1949';
+  crisesEnabled?: boolean;
+  activeCrisis?: {
+    id: string;
+    startedYear: number;
+    state: Record<string, number | string | boolean | null>;
+  } | null;
 }
 
 export interface GameInstance {
