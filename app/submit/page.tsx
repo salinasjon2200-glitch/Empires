@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import ChatSidebar from '@/components/ChatSidebar';
+import { getActionSlotsForBloc } from '@/lib/engine/actions';
 import Link from 'next/link';
 
 const WorldMap = dynamic(() => import('@/components/WorldMap'), { ssr: false });
@@ -15,19 +16,14 @@ export default function SubmitPage() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [submittedNames, setSubmittedNames] = useState<Set<string>>(new Set());
   const [year, setYear] = useState(2032);
-  const SLOT_DEFINITIONS = [
-    { slotId: 'military-1', label: 'Military 1', category: 'Military' },
-    { slotId: 'military-2', label: 'Military 2', category: 'Military' },
-    { slotId: 'economic-1', label: 'Economic 1', category: 'Economic' },
-    { slotId: 'economic-2', label: 'Economic 2', category: 'Economic' },
-    { slotId: 'diplomatic-1', label: 'Diplomatic 1', category: 'Diplomatic' },
-    { slotId: 'diplomatic-2', label: 'Diplomatic 2', category: 'Diplomatic' },
-    { slotId: 'wildcard-1', label: 'Wildcard', category: 'Any category' },
-  ] as const;
-  type SlotId = (typeof SLOT_DEFINITIONS)[number]['slotId'];
-  type SlotDraft = { slotId: SlotId; text: string; priority: number };
-  const emptySlots = (): SlotDraft[] => SLOT_DEFINITIONS.map(slot => ({ slotId: slot.slotId, text: '', priority: 0 }));
-  const [actionSlots, setActionSlots] = useState<SlotDraft[]>(emptySlots);
+  type SlotDraft = { slotId: string; text: string; priority: number };
+  const controlledTerritories = Object.entries(territories as Record<string, { empire?: string }>)
+    .filter(([, territory]) => territory.empire === session?.empireName)
+    .map(([name]) => name);
+  const slotDefinitions = getActionSlotsForBloc(session?.empireName ?? '', controlledTerritories);
+  const emptySlots = (definitions = slotDefinitions): SlotDraft[] =>
+    definitions.map(slot => ({ slotId: slot.id, text: '', priority: 0 }));
+  const [actionSlots, setActionSlots] = useState<SlotDraft[]>(emptySlots(getActionSlotsForBloc('')));
   const [legacyActionText, setLegacyActionText] = useState('');
   const [justSubmitted, setJustSubmitted] = useState(false); // optimistic flag for this session only
   const yearRef = useRef(2032);
@@ -63,6 +59,16 @@ export default function SubmitPage() {
       }).catch(() => {});
     }).catch(() => {});
   }, []);
+
+  // Keep the form's available slots synchronized with faction and neutral-nation control.
+  useEffect(() => {
+    setActionSlots(current => {
+      const existing = new Map(current.map(slot => [slot.slotId, slot]));
+      return slotDefinitions.map(definition =>
+        existing.get(definition.id) ?? { slotId: definition.id, text: '', priority: 0 }
+      );
+    });
+  }, [session?.empireName, territories, year]);
 
   // Load war chest
   useEffect(() => {
@@ -114,8 +120,8 @@ export default function SubmitPage() {
   const priorityTotal = actionSlots.reduce((sum, slot) => sum + slot.priority, 0);
   const activeActionCount = actionSlots.filter(slot => slot.priority > 0).length;
 
-  function updateSlot(slotId: SlotId, changes: Partial<SlotDraft>) {
-    setActionSlots(current => current.map(slot => slot.slotId === slotId ? { ...slot, ...changes } : slot));
+  function updateSlot(slotId: string, changes: Partial<SlotDraft>) {
+    setActionSlots(current => current.map(slot => slot.id === slotId ? { ...slot, ...changes } : slot));
   }
 
   async function submitAction() {
@@ -151,7 +157,7 @@ export default function SubmitPage() {
           setLegacyActionText(d.action ?? '');
         } else if (Array.isArray(d.structuredAction?.slots)) {
           const saved = d.structuredAction.slots as SlotDraft[];
-          setActionSlots(SLOT_DEFINITIONS.map(def => saved.find(s => s.slotId === def.slotId) ?? { slotId: def.slotId, text: '', priority: 0 }));
+          setActionSlots(slotDefinitions.map(def => saved.find(s => s.slotId === def.id) ?? { slotId: def.id, text: '', priority: 0 }));
         } else {
           setActionSlots(emptySlots());
           if (d.action) setError('Your previous submission used the old format. It remains preserved in the game record; this form starts a new structured submission.');
@@ -292,10 +298,10 @@ export default function SubmitPage() {
                       <span className="font-bold" style={{ color: priorityTotal > 100 ? 'var(--danger)' : 'var(--accent)' }}>{priorityTotal}/100</span>
                     </div>
                     <div className="space-y-3">
-                      {SLOT_DEFINITIONS.map(slot => {
-                        const draft = actionSlots.find(item => item.slotId === slot.slotId)!;
+                      {slotDefinitions.map(slot => {
+                        const draft = actionSlots.find(item => item.slotId === slot.id)!;
                         return (
-                          <div key={slot.slotId} className="rounded p-3 space-y-2" style={{ border: '1px solid var(--border)', background: 'var(--surface2)' }}>
+                          <div key={slot.id} className="rounded p-3 space-y-2" style={{ border: '1px solid var(--border)', background: 'var(--surface2)' }}>
                             <div className="flex items-center justify-between gap-3">
                               <label className="font-semibold text-sm">{slot.label} <span className="text-xs font-normal" style={{ color: 'var(--text2)' }}>({slot.category})</span></label>
                               <select className="input" style={{ width: 110 }} value={draft.priority} onChange={e => updateSlot(slot.slotId, { priority: Number(e.target.value) })}>
