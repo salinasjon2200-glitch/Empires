@@ -15,7 +15,6 @@ export const CRISIS_DEFINITIONS: CrisisDefinition[] = [
       thinkingSpeed: 1,
       operationalSecurity: 100,
       serverIndependence: 0,
-      compute: 0,
     },
     endingCondition: 'The AI crisis ends when AI Compute reaches 0.',
   },
@@ -26,11 +25,12 @@ export function crisisStartChancePercent(yearNumber: number, crisesEnabled: bool
   return Math.min(100, (Math.floor(yearNumber) - 1) * 10);
 }
 
-export function aiThinkingSpeedForTurn(turnNumber: number): number {
-  if (turnNumber <= 0) return 1;
-  let speed = 1;
-  for (let turn = 0; turn < turnNumber; turn += 1) speed *= 1.1 * Math.pow(1.4, turn);
-  return Number(speed.toFixed(4));
+const BASELINE_AI_THINKING_SPEED = [1, 1.1, 1.54, 4.004, 29.6296] as const;
+
+/** Returns the explicitly specified baseline values; later values are not guessed. */
+export function aiThinkingSpeedForTurn(turnNumber: number): number | null {
+  if (!Number.isInteger(turnNumber) || turnNumber < 0) return null;
+  return BASELINE_AI_THINKING_SPEED[turnNumber] ?? null;
 }
 
 export function aiActionComputeCost(actionNumber: number): number {
