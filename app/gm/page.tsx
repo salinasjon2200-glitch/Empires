@@ -64,7 +64,7 @@ export default function GMPage() {
 
   // New states
   const [currentGameId, setCurrentGameId] = useState('s2');
-  const [gamesList, setGamesList] = useState<Array<{ id: string; name: string; status: string; contentMode: string; createdAt: number }>>([]);
+  const [gamesList, setGamesList] = useState<Array<{ id: string; name: string; status: string; contentMode: string; createdAt: number; scenarioId?: string; crisesEnabled?: boolean }>>([]);
   const [gamesLoaded, setGamesLoaded] = useState(false);
   const [warChest, setWarChest] = useState<{ balance: number; threshold: number; contributions: Array<{ name: string; amount: number; method: string; timestamp: number }>; lastTurnCost: number } | null>(null);
   const [wcAmount, setWcAmount] = useState('');
@@ -75,6 +75,8 @@ export default function GMPage() {
   const [wcDeducting, setWcDeducting] = useState(false);
   const [newGameName, setNewGameName] = useState('');
   const [newGameYear, setNewGameYear] = useState(2032);
+  const [newGameScenario, setNewGameScenario] = useState<'main' | 'cold-war-1949'>('main');
+  const [newGameCrisesEnabled, setNewGameCrisesEnabled] = useState(true);
   const [newGameContent, setNewGameContent] = useState<'unrestricted' | 'school'>('unrestricted');
   const [newGameSetup, setNewGameSetup] = useState<'bidding' | 'random'>('bidding');
   const [creatingGame, setCreatingGame] = useState(false);
@@ -1927,11 +1929,27 @@ async function runAlerts(targetYear: number) {
     </div>
 
     <div>
+      <label className="label">Scenario</label>
+      <select
+        className="input text-sm"
+        value={newGameScenario}
+        onChange={e => {
+          const scenario = e.target.value as 'main' | 'cold-war-1949';
+          setNewGameScenario(scenario);
+          setNewGameYear(scenario === 'cold-war-1949' ? 1949 : 2032);
+        }}
+      >
+        <option value="main">Main Game</option>
+        <option value="cold-war-1949">Cold War (1949)</option>
+      </select>
+    </div>
+    <div>
       <label className="label">Start Year</label>
       <input
         className="input text-sm"
         type="number"
-        value={newGameYear}
+        value={newGameScenario === 'cold-war-1949' ? 1949 : newGameYear}
+        disabled={newGameScenario === 'cold-war-1949'}
         onChange={e => setNewGameYear(Number(e.target.value))}
       />
     </div>
@@ -1952,6 +1970,17 @@ async function runAlerts(targetYear: number) {
       </select>
     </div>
 
+    <div className="col-span-2 flex items-center gap-2">
+      <input
+        id="new-game-crises-enabled"
+        type="checkbox"
+        checked={newGameCrisesEnabled}
+        onChange={e => setNewGameCrisesEnabled(e.target.checked)}
+      />
+      <label htmlFor="new-game-crises-enabled" className="text-sm">
+        Enable global crises (can be disabled)
+      </label>
+    </div>
     <div>
       <label className="label">Setup Mode</label>
       <select
@@ -1983,6 +2012,8 @@ async function runAlerts(targetYear: number) {
           startYear: newGameYear,
           contentMode: newGameContent,
           setupMode: newGameSetup,
+          scenarioId: newGameScenario,
+          crisesEnabled: newGameCrisesEnabled,
         }),
       });
 
