@@ -29,7 +29,7 @@ export const COLD_WAR_1949_SCENARIO = {
   },
   territories: [
     'Finland', 'Sweden', 'Norway', 'Baltic States', 'Denmark', 'West Germany',
-    'East Germany', 'West Berlin', 'East Berlin', 'France', 'Spain/Portugal',
+    'East Germany', 'West Berlin', 'East Berlin', 'Great Britain', 'Eastern Europe', 'France', 'Spain/Portugal',
     'Italian Peninsula', 'Yugoslavia', 'Greece', 'West Balkans', 'Turkey',
     'Egypt', 'Saudi Arabia', 'Israel', 'Persia', 'India', 'Pakistan', 'China',
     'North Korea', 'South Korea', 'S.E. Asia', 'Indonesian Islands',

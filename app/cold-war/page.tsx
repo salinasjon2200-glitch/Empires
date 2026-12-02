@@ -33,10 +33,13 @@ const WORLD_MAP_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m
 const COUNTRY_TERRITORY_BY_M49: Record<string, string> = {
   '246': 'Finland', '752': 'Sweden', '578': 'Norway',
   '233': 'Baltic States', '428': 'Baltic States', '440': 'Baltic States',
-  '208': 'Denmark', '276': 'West Germany', '250': 'France',
+  '208': 'Denmark', '276': 'West Germany', '826': 'Great Britain',
+  '616': 'Eastern Europe', '203': 'Eastern Europe', '703': 'Eastern Europe',
+  '348': 'Eastern Europe', '642': 'Eastern Europe', '100': 'Eastern Europe',
+  '8': 'Eastern Europe', '840': 'USA', '643': 'USSR', '250': 'France',
   '724': 'Spain/Portugal', '620': 'Spain/Portugal', '380': 'Italian Peninsula',
   '688': 'Yugoslavia', '499': 'Yugoslavia',
-  '8': 'West Balkans', '70': 'West Balkans', '191': 'West Balkans',
+  '70': 'West Balkans', '191': 'West Balkans',
   '705': 'West Balkans', '807': 'West Balkans',
   '300': 'Greece', '792': 'Turkey', '818': 'Egypt', '682': 'Saudi Arabia',
   '376': 'Israel', '364': 'Persia', '356': 'India', '586': 'Pakistan',
@@ -74,6 +77,10 @@ const COUNTRY_TERRITORY_BY_M49: Record<string, string> = {
 
 const COLD_WAR_MARKERS: Array<{ name: string; code: string; coordinates: [number, number] }> = [
   { name: 'Finland', code: 'FIN', coordinates: [26, 64] }, { name: 'Sweden', code: 'SWE', coordinates: [16, 62] },
+  { name: 'Great Britain', code: 'GBR', coordinates: [-2, 54] },
+  { name: 'Eastern Europe', code: 'EE', coordinates: [20, 49] },
+  { name: 'USA', code: 'USA', coordinates: [-98, 39] },
+  { name: 'USSR', code: 'USSR', coordinates: [90, 60] },
   { name: 'Norway', code: 'NOR', coordinates: [10, 64] }, { name: 'Baltic States', code: 'BAL', coordinates: [25, 57] },
   { name: 'Denmark', code: 'DEN', coordinates: [10, 56] }, { name: 'West Germany', code: 'WG', coordinates: [7, 51] },
   { name: 'East Germany', code: 'EG', coordinates: [15, 52] }, { name: 'West Berlin', code: 'WB', coordinates: [12, 53] },
@@ -110,7 +117,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
   return (
     <section className="card space-y-3">
       <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div><h2 className="text-xl font-bold">Cold War Strategic Territory Map</h2><p className="text-xs opacity-70 mt-1">Country shapes are grouped and shaded by their assigned strategic territory; all {COLD_WAR_MARKERS.length} scenario territories have selectable labels.</p></div>
+        <div><h2 className="text-xl font-bold">Cold War Strategic Territory Map</h2><p className="text-xs opacity-70 mt-1">Country shapes are grouped and shaded by strategic territory. Great Britain and Eastern Europe are separate territories; the USA and USSR homelands are fixed blue and red superpower territories.</p></div>
         <div className="flex items-center gap-3 text-xs">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-blue-500" /> USA control / lead</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-red-500" /> USSR control / lead</span>
@@ -129,7 +136,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
                   ? territoryScores.USA > territoryScores.USSR ? 'USA'
                     : territoryScores.USSR > territoryScores.USA ? 'USSR' : undefined
                   : undefined;
-                const territoryFaction = territoryOwner ?? territoryLead;
+                const territoryFaction = territoryName === 'USA' ? 'USA' : territoryName === 'USSR' ? 'USSR' : territoryOwner ?? territoryLead;
                 const isSelected = territoryName === selectedTerritory;
                 return (
                   <Geography
@@ -154,7 +161,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
               const influenceLeader = scores
                 ? scores.USA > scores.USSR ? 'USA' : scores.USSR > scores.USA ? 'USSR' : undefined
                 : undefined;
-              const displayedFaction = owner ?? influenceLeader;
+              const displayedFaction = territory.name === 'USA' ? 'USA' : territory.name === 'USSR' ? 'USSR' : owner ?? influenceLeader;
               const isSelected = selectedTerritory === territory.name;
               return (
                 <Marker key={territory.name} coordinates={territory.coordinates}>
@@ -180,7 +187,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
         <div><strong>{selectedTerritory}</strong><p className="text-xs opacity-70 mt-1">Current control: {control[selectedTerritory] ?? 'Uncontrolled / contested'}{selectedScores ? ' · USA influence ' + selectedScores.USA + ' · USSR influence ' + selectedScores.USSR : ''}</p></div>
         <button className="btn-ghost text-sm" onClick={() => setSelectedTerritory(null)}>Clear selection</button>
       </div>}
-      <p className="text-xs opacity-60">Select a shaded region or territory label to inspect its control and influence. Composite territories share a color across their constituent modern country shapes. Germany/Berlin and the two Vietnam territories remain separately selectable scenario areas because their game boundaries split modern country borders.</p>
+      <p className="text-xs opacity-60">Select a shaded region or territory label to inspect its control and influence. Eastern Europe groups Poland, Czechoslovakia, Hungary, Romania, Bulgaria, and Albania. The USA homeland is always blue and the USSR homeland always red; these two superpower home territories are fixed and are not influence-scored. Composite territories share a color across their constituent modern country shapes. Germany/Berlin and the two Vietnam territories remain separately selectable scenario areas because their game boundaries split modern country borders.</p>
     </section>
   );
 }
