@@ -75,7 +75,7 @@ export interface BlocCapabilityChange {
 }
 
 function clampCapability(value: number): number {
-  return Math.max(0, Math.min(100, value));
+  return Math.max(0, value);
 }
 
 /** Snapshot the detailed starting sub-stats so action effects can update them independently. */

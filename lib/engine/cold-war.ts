@@ -1,3 +1,5 @@
+import { applyBlocCapabilityChanges, economicCapability } from '@/lib/game-data/victory';
+import type { BlocCapability, BlocCapabilityChange, BlocCapabilitySubstats } from '@/lib/game-data/victory';
 import {
   COLD_WAR_1949_SCENARIO,
   COLD_WAR_LEADERS,
@@ -5,6 +7,70 @@ import {
 } from '@/lib/game-data/cold-war-1949';
 
 export type ColdWarFaction = 'USA' | 'USSR';
+
+export interface ColdWarFactionStats {
+  military: number;
+  economic: number;
+  militarySubstats: BlocCapabilitySubstats['military'];
+  economicSubstats: BlocCapabilitySubstats['economic'];
+}
+export type ColdWarStats = Record<ColdWarFaction, ColdWarFactionStats>;
+export type ColdWarStatChange = Omit<BlocCapabilityChange, 'bloc'> & { faction: ColdWarFaction };
+
+export function normalizeColdWarStats(saved?: Record<string, unknown> | null): ColdWarStats {
+  const starting = COLD_WAR_1949_SCENARIO.startingStats as unknown as ColdWarStats;
+  const factions: ColdWarFaction[] = ['USA', 'USSR'];
+  const result = {} as ColdWarStats;
+  const group = (value: unknown): Record<string, unknown> =>
+    value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const safe = (value: unknown, fallback: number) =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : fallback;
+
+  for (const faction of factions) {
+    const stored = group(saved?.[faction]);
+    const base = starting[faction];
+    const military = group(stored.militarySubstats);
+    const economic = group(stored.economicSubstats);
+    const militarySubstats = {
+      groundStrength: safe(military.groundStrength, base.militarySubstats.groundStrength),
+      navalCapability: safe(military.navalCapability, base.militarySubstats.navalCapability),
+      airCapability: safe(military.airCapability, base.militarySubstats.airCapability),
+      nuclearCapability: safe(military.nuclearCapability, base.militarySubstats.nuclearCapability),
+      spaceCapability: safe(military.spaceCapability, base.militarySubstats.spaceCapability),
+    };
+    const economicSubstats = {
+      currencyStability: safe(economic.currencyStability, base.economicSubstats.currencyStability),
+      wages: safe(economic.wages, base.economicSubstats.wages),
+      industrialProductivity: safe(economic.industrialProductivity, base.economicSubstats.industrialProductivity),
+      financialProductivity: safe(economic.financialProductivity, base.economicSubstats.financialProductivity),
+      naturalResources: safe(economic.naturalResources, base.economicSubstats.naturalResources),
+    };
+    result[faction] = {
+      military: safe(stored.military, base.military),
+      economic: economicCapability(economicSubstats),
+      militarySubstats,
+      economicSubstats,
+    };
+  }
+  return result;
+}
+
+export function applyColdWarStatChanges(current: ColdWarStats, changes: ColdWarStatChange[]): ColdWarStats {
+  const capabilities: Record<string, BlocCapability> = {
+    USA: { military: current.USA.military, economic: current.USA.economic },
+    USSR: { military: current.USSR.military, economic: current.USSR.economic },
+  };
+  const substats: Record<string, BlocCapabilitySubstats> = {
+    USA: { military: { ...current.USA.militarySubstats }, economic: { ...current.USA.economicSubstats } },
+    USSR: { military: { ...current.USSR.militarySubstats }, economic: { ...current.USSR.economicSubstats } },
+  };
+  const normalized: BlocCapabilityChange[] = changes.map(({ faction, ...change }) => ({ bloc: faction, ...change }));
+  const updated = applyBlocCapabilityChanges(capabilities, substats, normalized);
+  return {
+    USA: { military: updated.capabilities.USA.military, economic: updated.capabilities.USA.economic, militarySubstats: updated.substats.USA.military, economicSubstats: updated.substats.USA.economic },
+    USSR: { military: updated.capabilities.USSR.military, economic: updated.capabilities.USSR.economic, militarySubstats: updated.substats.USSR.military, economicSubstats: updated.substats.USSR.economic },
+  };
+}
 export type ColdWarSpaceRaceMilestone =
   | 'satellite'
   | 'humanOrbit'

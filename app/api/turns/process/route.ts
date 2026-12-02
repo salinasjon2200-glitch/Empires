@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet } from '@/lib/db';
 import { extractGMToken } from '@/lib/auth';
-import { AllEmpireStats, GameState, Player, TerritoryMap, WarChest } from '@/lib/types';
+import { GameState, Player, TerritoryMap, WarChest } from '@/lib/types';
 import { getGameId, gk } from '@/lib/game';
 import Anthropic from '@anthropic-ai/sdk';
 import { getActionSlotsForBloc, validateActionSubmission } from '@/lib/engine/actions';
@@ -14,8 +14,8 @@ import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
 import { CRISIS_DEFINITIONS, aiThinkingSpeedForTurn, crisisStartChancePercent } from '@/lib/game-data/crises';
 import { allocateAIActionBudget, applyAIAccelerationChanges } from '@/lib/engine/ai-crisis';
 import type { AIAccelerationState, AIAccelerationChanges } from '@/lib/engine/ai-crisis';
-import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarSpaceRaceMilestone, getAvailableColdWarLeaders, playColdWarLeader, assassinateColdWarLeader, normalizeColdWarInfluenceMap, reconcileColdWarInfluenceState } from '@/lib/engine/cold-war';
-import type { ColdWarState, ColdWarFaction, ColdWarInfluenceMap, ColdWarSpaceRaceMilestone } from '@/lib/engine/cold-war';
+import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarSpaceRaceMilestone, getAvailableColdWarLeaders, playColdWarLeader, assassinateColdWarLeader, normalizeColdWarInfluenceMap, normalizeColdWarStats, applyColdWarStatChanges, reconcileColdWarInfluenceState } from '@/lib/engine/cold-war';
+import type { ColdWarState, ColdWarFaction, ColdWarInfluenceMap, ColdWarSpaceRaceMilestone, ColdWarStats, ColdWarStatChange } from '@/lib/engine/cold-war';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
 import type { ColdWarLeader } from '@/lib/game-data/cold-war-1949';
 
@@ -211,6 +211,7 @@ type ColdWarActionEffects = {
   territoryControlChanges: Array<{ territory: string; faction: ColdWarFaction }>;
   spaceRaceMilestones: ColdWarSpaceRaceMilestone[];
   leaderOperations: Array<{ type: 'play' | 'assassinate'; name: string }>;
+  statChanges: ColdWarStatChange[];
 };
 
 type MainGameActionEffects = { capabilityChanges: BlocCapabilityChange[] };
@@ -225,6 +226,7 @@ type StructuredEngineState = {
   activeCrisis: GameState['activeCrisis'];
   coldWarState: ColdWarState | null;
   coldWarInfluence: ColdWarInfluenceMap | null;
+  coldWarStats: ColdWarStats | null;
   allActions: StructuredEngineAction[];
   history: Array<{
     action: StructuredEngineAction;
@@ -284,6 +286,7 @@ async function resolveStructuredTurnActions(
       activeCrisis?: GameState['activeCrisis'];
       coldWarState?: ColdWarState | null;
       coldWarInfluence?: ColdWarInfluenceMap | null;
+      coldWarStats?: ColdWarStats | null;
     };
   }>(k(`turn:${year}:action-resolution`));
   if (existing?.formatted) {
@@ -353,17 +356,6 @@ async function resolveStructuredTurnActions(
 
   if (allActions.length === 0) return null;
 
-  const previousYears = await dbGet<number[]>(k('turn:archive')) ?? [];
-  const statsYears = [...new Set([...previousYears, year - 1])].sort((a, b) => b - a);
-  let currentStats: AllEmpireStats = {};
-  for (const statsYear of statsYears) {
-    const candidate = await dbGet<AllEmpireStats>(k(`turn:${statsYear}:stats`));
-    if (candidate && Object.keys(candidate).length > 0) {
-      currentStats = candidate;
-      break;
-    }
-  }
-
   const safePlayers = activePlayers.map((player) => ({
     name: player.name,
     empire: player.empire,
@@ -393,6 +385,11 @@ async function resolveStructuredTurnActions(
   if (coldWarInfluence && JSON.stringify(coldWarInfluence) !== JSON.stringify(storedColdWarInfluence ?? null)) {
     await dbSet(k('scenario:influence'), coldWarInfluence);
   }
+  const storedColdWarStats = gameState?.scenarioId === 'cold-war-1949'
+    ? await dbGet<Record<string, unknown>>(k('scenario:stats'))
+    : null;
+  const coldWarStats = gameState?.scenarioId === 'cold-war-1949' ? normalizeColdWarStats(storedColdWarStats) : null;
+  if (coldWarStats && JSON.stringify(coldWarStats) !== JSON.stringify(storedColdWarStats ?? null)) await dbSet(k('scenario:stats'), coldWarStats);
   const storedColdWarState = gameState?.scenarioId === 'cold-war-1949'
     ? await dbGet<ColdWarState>(k('scenario:state'))
     : null;
@@ -406,7 +403,7 @@ async function resolveStructuredTurnActions(
   const scenarioContext = gameState?.scenarioId === 'cold-war-1949'
     ? {
         config: await dbGet<Record<string, unknown>>(k('scenario:config')),
-        startingStats: await dbGet<Record<string, unknown>>(k('scenario:stats')),
+        stats: coldWarStats,
         scenarioState: coldWarState,
         influence: coldWarInfluence,
         leaders: await dbGet<unknown[]>(k('scenario:leaders')),
@@ -428,7 +425,7 @@ async function resolveStructuredTurnActions(
         player.territories.includes(nation.name),
       ),
     })),
-    latestEmpireStats: currentStats,
+    coldWarStats,
     blocCapabilities,
     blocCapabilitySubstats,
     blocFactionDefinitions: BLOC_FACTIONS,
@@ -445,6 +442,7 @@ async function resolveStructuredTurnActions(
     activeCrisis: gameState?.activeCrisis ?? null,
     coldWarState,
     coldWarInfluence,
+    coldWarStats,
     allActions,
     history: [],
   };
@@ -470,7 +468,7 @@ Return ONLY a JSON object with exactly this shape:
   },
   "defcon": { "lowerChance": 0, "raiseChance": 0 },
   "coldWarEffects": {
-    "critical-failure": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
+    "critical-failure": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [], "statChanges": [] },
     "failure": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
     "partial-failure": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
     "partial-success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
@@ -494,12 +492,12 @@ Return ONLY a JSON object with exactly this shape:
     "critical-success": { "capabilityChanges": [] }
   }
 }
-The six probabilities MUST be whole-number percentages between 0 and 100 and add up to exactly 100, because the server uses a d100 roll. In the Cold War scenario, always provide DEFCON lowerChance and raiseChance as percentages; each must be 0–100 and their sum cannot exceed 100. For other scenarios, set both to 0.
-Assess the action realistically using all bloc capabilities, sub-stats, current empire statistics, faction buffs/debuffs, controlled territories, resources, all other blocs' submitted actions, dependencies, and every previously resolved action in this same turn.
-For the main scenario, Economic Capability is the average of Industrial Productivity, Financial Productivity, and Natural Resources. The victory condition is one bloc having either greater Military Capability or greater Economic Capability than every other bloc combined. Use the separate blocCapabilities state; do not substitute unrelated legacy country statistics. For each possible outcome, return mainGameEffects.capabilityChanges only where that outcome genuinely changes a bloc: each entry has bloc, optional militaryCapabilityDelta, optional militarySubstatDeltas, and optional economicSubstatDeltas. If overall Military Capability changes, supply militaryCapabilityDelta; military sub-stat changes alone do not automatically alter the overall score because the rules do not specify a military aggregation formula. Use small, realistic deltas for one action; all scores stay within 0–100. Economic Capability is recalculated by the server from the three specified economic sub-stats, so never supply a direct economic delta. AI Acceleration is a separate crisis actor, not a bloc in the main-game victory calculation: never add an AI Acceleration capability entry or invent a sixth bloc; represent AI growth and decline through its crisis state. For the Cold War scenario, all mainGameEffects capabilityChanges arrays must be empty. If AI Acceleration is active, return crisisChanges for each possible outcome: operationalSecurityDelta, serverIndependenceDelta, computeDelta, and a positive thinkingSpeedMultiplier (use 1 for no multiplier change). Apply only realistic changes justified by the rolled outcome. Operational Security and Server Independence remain 0–100; Compute cannot go below 0. If no AI Acceleration crisis is active, use zero deltas and multiplier 1.
+The six probabilities MUST be whole-number percentages between 0 and 100 and add up to exactly 100, because the server uses a d100 roll. Stat values are non-negative and have no hard upper limit: every starting stat is at most 100, but successful development can raise it above 100. In the Cold War scenario, always provide DEFCON lowerChance and raiseChance as percentages; each must be 0–100 and their sum cannot exceed 100. For other scenarios, set both to 0.
+Assess each action's six outcome probabilities heavily using the acting nation's current Military Capability, Economic Vitality, and all ten sub-stats, plus the affected nation's corresponding stats. These stats are major probability inputs, not decorative context. Ground Strength matters most for land forces and invasions; Naval Capability for fleets, sea control, and maritime logistics; Air Capability for aircraft, air superiority, and air defense; Nuclear Capability for nuclear forces, deterrence, and strategic delivery; Space Capability for satellites, launches, and orbital systems. Currency Stability and Wages affect financial resilience, inflation, labor, and unrest; Industrial Productivity affects factories, construction, and production; Financial Productivity affects banking, investment, and capital access; Natural Resources affects energy, raw materials, and supply security. A relevant high stat should materially improve appropriate actions; a relevant low stat should materially reduce them. Do not apply irrelevant stats as blanket bonuses. Also consider faction buffs/debuffs, controlled territories, resources, all other blocs' submitted actions, dependencies, and every previously resolved action in this same turn.
+For the main scenario, Economic Capability is the average of Industrial Productivity, Financial Productivity, and Natural Resources. The victory condition is one bloc having either greater Military Capability or greater Economic Capability than every other bloc combined. Use the separate blocCapabilities state; do not substitute unrelated legacy country statistics. For each possible outcome, return mainGameEffects.capabilityChanges only where that outcome genuinely changes a bloc: each entry has bloc, optional militaryCapabilityDelta, optional militarySubstatDeltas, and optional economicSubstatDeltas. If overall Military Capability changes, supply militaryCapabilityDelta; military sub-stat changes alone do not automatically alter the overall score because the rules do not specify a military aggregation formula. Use small, realistic deltas for one action. Stats cannot fall below 0, have no upper cap, and can exceed 100 after successful development. Every meaningful outcome should change the relevant sub-stats when the action has a lasting national effect; do not change unrelated stats. Military Capability changes directly when the nation's overall military capacity materially changes. Economic Vitality is recalculated from Industrial Productivity, Financial Productivity, and Natural Resources; never supply a direct economic delta. Economic Capability is recalculated by the server from the three specified economic sub-stats, so never supply a direct economic delta. AI Acceleration is a separate crisis actor, not a bloc in the main-game victory calculation: never add an AI Acceleration capability entry or invent a sixth bloc; represent AI growth and decline through its crisis state. For the Cold War scenario, all mainGameEffects capabilityChanges arrays must be empty. Instead, return coldWarEffects.statChanges for each outcome when the action changes USA or USSR national capabilities. Each statChanges entry uses faction ('USA' or 'USSR'), optional militaryCapabilityDelta, optional militarySubstatDeltas, and optional economicSubstatDeltas. Use the same ten sub-stat names and update the relevant stats for lasting military or economic effects. Economic Vitality is recomputed by the server from Industrial Productivity, Financial Productivity, and Natural Resources. Cold War stats have the same non-negative, uncapped scale as main-game stats. If AI Acceleration is active, return crisisChanges for each possible outcome: operationalSecurityDelta, serverIndependenceDelta, computeDelta, and a positive thinkingSpeedMultiplier (use 1 for no multiplier change). Apply only realistic changes justified by the rolled outcome. Operational Security and Server Independence remain 0–100; Compute cannot go below 0. If no AI Acceleration crisis is active, use zero deltas and multiplier 1.
 Higher-priority actions have already occurred before this evaluation. The supplied history is authoritative and must affect these probabilities.
 Account for narrow, reasonable automatic defensive reactions without consuming action slots: a nuclear attack reasonably triggers retaliation; an invasion reasonably triggers mass mobilization. Do not invent unrelated automatic actions.
-In the Cold War scenario, every action also receives a separate server-rolled d100 DEFCON check using the returned integer lowerChance and raiseChance values; this check is independent of the six-class action outcome. Set those chances based on the action and current DEFCON, with a combined total no greater than 100. A lowering roll that reaches DEFCON 1 makes the acting faction lose immediately. Influence is split into USA, USSR, and native percentages that total exactly 100 in each territory. A positive faction influence change displaces native influence; a negative faction change returns that share to native influence. To transfer influence directly from the rival superpower, include both a negative delta for the rival and a positive delta for the acting faction. Native influence never earns victory points. For each possible outcome, return coldWarEffects: influenceChanges (territory, faction, signed delta), territoryControlChanges (territory, faction), and spaceRaceMilestones (only milestones actually achieved by this action/outcome), and leaderOperations (play or assassinate plus the exact historical leader name). Use only listed territories and valid milestone names. A territory may change control only if that faction has the higher influence after the supplied influence changes; whenever the influence leader changes from the current controller, include the corresponding territoryControlChanges entry. If influence becomes tied, the server removes previous control and deducts its territory points; ties remain contested and award no territory points. Do not invent influence or milestone effects that the action does not justify. For the main scenario, all coldWarEffects arrays must be empty. AI Acceleration is not a Cold War faction: its actions must have zero DEFCON chances and empty Cold War effects; the server does not attribute AI actions to the USA or USSR. Active leaders provide their faction a local influence and action-success advantage in their assigned territory. A newly played leader in a territory containing opposing leaders displaces those opposing leaders. Leaders whose historical tenure has ended are no longer active; assassination removes an active leader. Only play a leader from the acting faction's historical roster if that leader is available in the current year and has an assigned territory. When playing a leader, include any justified immediate local influence change in influenceChanges; do not invent a fixed bonus.
+In the Cold War scenario, every action also receives a separate server-rolled d100 DEFCON check using the returned integer lowerChance and raiseChance values; this check is independent of the six-class action outcome. Set those chances based on the action and current DEFCON, with a combined total no greater than 100. A lowering roll that reaches DEFCON 1 makes the acting faction lose immediately. Influence is split into USA, USSR, and native percentages that total exactly 100 in each territory. A positive faction influence change displaces native influence; a negative faction change returns that share to native influence. To transfer influence directly from the rival superpower, include both a negative delta for the rival and a positive delta for the acting faction. Native influence never earns victory points. For each possible outcome, return coldWarEffects: influenceChanges (territory, faction, signed delta), territoryControlChanges (territory, faction), and spaceRaceMilestones (only milestones actually achieved by this action/outcome), and leaderOperations (play or assassinate plus the exact historical leader name). Use only listed territories and valid milestone names. A territory may change control only if that faction has the higher influence after the supplied influence changes; whenever the influence leader changes from the current controller, include the corresponding territoryControlChanges entry. If influence becomes tied, the server removes previous control and deducts its territory points; ties remain contested and award no territory points. Do not invent influence or milestone effects that the action does not justify. For the main scenario, all coldWarEffects arrays, including statChanges, must be empty. AI Acceleration is not a Cold War faction: its actions must have zero DEFCON chances and empty Cold War effects; the server does not attribute AI actions to the USA or USSR. Active leaders provide their faction a local influence and action-success advantage in their assigned territory. A newly played leader in a territory containing opposing leaders displaces those opposing leaders. Leaders whose historical tenure has ended are no longer active; assassination removes an active leader. Only play a leader from the acting faction's historical roster if that leader is available in the current year and has an assigned territory. When playing a leader, include any justified immediate local influence change in influenceChanges; do not invent a fixed bonus.
 If an AI Acceleration crisis is active, account for its thinking-speed multiplier as specified by the game rules. Do not add an AI-intelligence modifier when that crisis is not active.
 Do not assume an action succeeds merely because it was submitted. Ambitious covert operations such as escaping servers, building secret infrastructure, hacking, or secretly raising armies should have very low default chances unless the current facts justify otherwise.
 Consequence text should be concise, concrete, and consistent with the game state. In the Cold War scenario, do not narrate a DEFCON roll or DEFCON state change; the server performs and reports that separate roll. Do not resolve other players' submitted actions on behalf of the acting bloc.`;
@@ -550,7 +548,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         response.probabilities = { 'critical-failure': 100, failure: 0, 'partial-failure': 0, 'partial-success': 0, success: 0, 'critical-success': 0 };
         response.consequences = Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, 'AI action cancelled: the AI no longer has an active crisis or sufficient Compute to fund this action.']));
         response.defcon = { lowerChance: 0, raiseChance: 0 };
-        response.coldWarEffects = Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { influenceChanges: [], territoryControlChanges: [], spaceRaceMilestones: [], leaderOperations: [] }]));
+        response.coldWarEffects = Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { influenceChanges: [], territoryControlChanges: [], spaceRaceMilestones: [], leaderOperations: [], statChanges: [] }]));
         response.mainGameEffects = Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { capabilityChanges: [] }]));
         response.crisisChanges = Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { operationalSecurityDelta: 0, serverIndependenceDelta: 0, computeDelta: 0, thinkingSpeedMultiplier: 1 }]));
       }
@@ -603,7 +601,8 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         const territoryControlChanges = raw.territoryControlChanges ?? [];
         const spaceRaceMilestones = raw.spaceRaceMilestones ?? [];
         const leaderOperations = raw.leaderOperations ?? [];
-        if (!Array.isArray(influenceChanges) || !Array.isArray(territoryControlChanges) || !Array.isArray(spaceRaceMilestones) || !Array.isArray(leaderOperations)) {
+        const statChanges = raw.statChanges ?? [];
+        if (!Array.isArray(influenceChanges) || !Array.isArray(territoryControlChanges) || !Array.isArray(spaceRaceMilestones) || !Array.isArray(leaderOperations) || !Array.isArray(statChanges)) {
           throw new Error(`Invalid Cold War effects arrays for ${outcome}.`);
         }
         const checkedInfluence = influenceChanges.map((change) => {
@@ -635,6 +634,28 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           }
           return milestone as ColdWarSpaceRaceMilestone;
         });
+        const checkedStatChanges = statChanges.map((change) => {
+          if (!change || typeof change !== 'object' || Array.isArray(change)) throw new Error('Invalid Cold War stat change.');
+          const item = change as Record<string, unknown>;
+          if (item.faction !== 'USA' && item.faction !== 'USSR') throw new Error('Invalid Cold War stat faction.');
+          const validateStatDeltas = (value: unknown, allowed: string[], label: string) => {
+            if (value === undefined) return undefined;
+            if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`Invalid ${label} for ${item.faction}.`);
+            const output: Record<string, number> = {};
+            for (const [key, delta] of Object.entries(value as Record<string, unknown>)) {
+              if (!allowed.includes(key) || typeof delta !== 'number' || !Number.isFinite(delta) || delta < -100 || delta > 100) throw new Error(`Invalid ${label} delta for ${item.faction}: ${key}`);
+              output[key] = delta;
+            }
+            return output;
+          };
+          if (item.militaryCapabilityDelta !== undefined && (typeof item.militaryCapabilityDelta !== 'number' || !Number.isFinite(item.militaryCapabilityDelta) || item.militaryCapabilityDelta < -100 || item.militaryCapabilityDelta > 100)) throw new Error(`Invalid Cold War Military Capability delta for ${item.faction}.`);
+          return {
+            faction: item.faction as ColdWarFaction,
+            militaryCapabilityDelta: item.militaryCapabilityDelta as number | undefined,
+            militarySubstatDeltas: validateStatDeltas(item.militarySubstatDeltas, ['groundStrength','navalCapability','airCapability','nuclearCapability','spaceCapability'], 'military sub-stat') as ColdWarStatChange['militarySubstatDeltas'],
+            economicSubstatDeltas: validateStatDeltas(item.economicSubstatDeltas, ['currencyStability','wages','industrialProductivity','financialProductivity','naturalResources'], 'economic sub-stat') as ColdWarStatChange['economicSubstatDeltas'],
+          };
+        });
         const checkedLeaderOperations = leaderOperations.map((operation) => {
           if (!operation || typeof operation !== 'object') throw new Error('Invalid Cold War leader operation.');
           const item = operation as Record<string, unknown>;
@@ -649,6 +670,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           territoryControlChanges: checkedControl,
           spaceRaceMilestones: checkedMilestones,
           leaderOperations: checkedLeaderOperations,
+          statChanges: checkedStatChanges,
         };
       }
       coldWarEffectsCache.set(action.id, validatedEffects);
@@ -837,6 +859,11 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           );
         }
         let updatedScenarioState = state.coldWarState;
+        let updatedColdWarStats = state.coldWarStats;
+        if (updatedColdWarStats && scenarioEffects.statChanges.length > 0) {
+          updatedColdWarStats = applyColdWarStatChanges(updatedColdWarStats, scenarioEffects.statChanges);
+          finalResult += '\\nUpdated Cold War capabilities: ' + JSON.stringify(updatedColdWarStats) + '.';
+        }
         const touchedTerritories = new Set<string>();
         scenarioEffects.influenceChanges.forEach((change) => touchedTerritories.add(change.territory));
         scenarioEffects.territoryControlChanges.forEach((change) => {
@@ -921,7 +948,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
             lossReason: `${defconResolution.losingFaction} triggered DEFCON 1 with its action.`,
           };
         }
-        nextState = { ...state, coldWarState: updatedColdWarState, coldWarInfluence: updatedInfluence };
+        nextState = { ...nextState, coldWarState: updatedColdWarState, coldWarInfluence: updatedInfluence, coldWarStats: updatedColdWarStats };
         finalResult += `\nDEFCON d100: ${defconRoll} — ${defconResolution.change}; DEFCON is now ${updatedColdWarState.defcon}.${defconResolution.losingFaction ? ` ${defconResolution.losingFaction} loses; ${updatedColdWarState.winner} wins.` : ''}`;
       }
       const historyItem = { action, probabilities, roll, result: finalResult };
@@ -982,6 +1009,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       activeCrisis: resolved.finalState.activeCrisis,
       coldWarState: resolved.finalState.coldWarState,
       coldWarInfluence: resolved.finalState.coldWarInfluence,
+      coldWarStats: resolved.finalState.coldWarStats,
     },
     resolvedAt: Date.now(),
   };
@@ -995,6 +1023,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
   if (resolved.finalState.coldWarInfluence) {
     await dbSet(k('scenario:influence'), resolved.finalState.coldWarInfluence);
   }
+  if (resolved.finalState.coldWarStats) await dbSet(k('scenario:stats'), resolved.finalState.coldWarStats);
   if (gameState) {
     const updatedGameState: GameState = {
       ...gameState,
