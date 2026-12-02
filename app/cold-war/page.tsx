@@ -67,9 +67,9 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div><h2 className="text-xl font-bold">Cold War World Map</h2><p className="text-xs opacity-70 mt-1">All 49 scenario territories. Pins are positioned approximately within each named region.</p></div>
         <div className="flex items-center gap-3 text-xs">
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-blue-500" /> USA</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-red-500" /> USSR</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-slate-500" /> Uncontrolled</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-blue-500" /> USA control / lead</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-red-500" /> USSR control / lead</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-slate-500" /> Tied</span>
         </div>
       </div>
       <div className="overflow-x-auto rounded-lg border border-gray-700/70" style={{ background: '#0b1728' }}>
@@ -84,20 +84,24 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
             {COLD_WAR_MARKERS.map((territory) => {
               const owner = control[territory.name];
               const scores = data.influence[territory.name];
+              const influenceLeader = scores
+                ? scores.USA > scores.USSR ? 'USA' : scores.USSR > scores.USA ? 'USSR' : undefined
+                : undefined;
+              const displayedFaction = owner ?? influenceLeader;
               const isSelected = selectedTerritory === territory.name;
               return (
                 <Marker key={territory.name} coordinates={territory.coordinates}>
                   <g role="button" tabIndex={0}
-                    aria-label={territory.name + (owner ? ', controlled by ' + owner : ', uncontrolled')}
+                    aria-label={territory.name + (owner ? ', controlled by ' + owner : influenceLeader ? ', ' + influenceLeader + ' influence lead' : ', tied influence')}
                     onClick={() => setSelectedTerritory(isSelected ? null : territory.name)}
                     onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedTerritory(isSelected ? null : territory.name); } }}
                     style={{ cursor: 'pointer', outline: 'none' }}>
-                    <circle r={isSelected ? 8 : 6} fill={factionColor(owner)} stroke={isSelected ? '#ffffff' : '#dbeafe'} strokeWidth={isSelected ? 2.5 : 1.2} />
+                    <circle r={isSelected ? 8 : 6} fill={factionColor(displayedFaction)} stroke={isSelected ? '#ffffff' : '#dbeafe'} strokeWidth={isSelected ? 2.5 : 1.2} />
                     <text textAnchor="middle" y={-10}
                       style={{ fontFamily: 'Arial, sans-serif', fontSize: 8, fontWeight: 700, fill: '#f8fafc', paintOrder: 'stroke', stroke: '#0b1728', strokeWidth: 2.5, strokeLinejoin: 'round', pointerEvents: 'none' }}>
                       {territory.code}
                     </text>
-                    <title>{territory.name}: {owner ? owner + ' control' : 'no recorded control'}{scores ? ' · USA ' + scores.USA + ' / USSR ' + scores.USSR + ' influence' : ''}</title>
+                    <title>{territory.name}: {owner ? owner + ' control' : influenceLeader ? influenceLeader + ' influence lead (not yet scored as control)' : 'tied / no influence data'}{scores ? ' · USA ' + scores.USA + ' / USSR ' + scores.USSR + ' influence' : ''}</title>
                   </g>
                 </Marker>
               );
