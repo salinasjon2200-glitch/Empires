@@ -1189,6 +1189,7 @@ async function runAlerts(targetYear: number) {
                 <p className="text-sm mt-1" style={{ color: 'var(--text2)' }}>{players.filter(p => p.status === 'eliminated').length} eliminated</p>
               </div>
 
+              {gamesList.find(game => game.id === currentGameId)?.scenarioId !== 'cold-war-1949' && (
               <div className="lg:col-span-3 card">
                 <p className="label mb-3">World Map — click a country to edit</p>
                 <WorldMap
@@ -1235,6 +1236,7 @@ async function runAlerts(targetYear: number) {
                   </div>
                 )}
               </div>
+              )}
             </div>
 
 {/* GM Alerts */}

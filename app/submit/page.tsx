@@ -229,11 +229,18 @@ export default function SubmitPage() {
               <span className="text-lg flex-shrink-0" style={{ color: 'var(--accent)' }}>→</span>
             </Link>
 
-            {/* Map */}
-            <div className="card">
-              <p className="label mb-3">Current Territory Map</p>
-              <WorldMap territories={territories} mode="territories" height={280} />
-            </div>
+            {/* Scenario map */}
+            {scenarioId === 'cold-war-1949' ? (
+              <section className="card space-y-3">
+                <h2 className="text-lg font-bold">Cold War Strategic Map</h2>
+                <iframe title="Cold War strategic map" src="/cold-war" className="w-full rounded-lg border" style={{ height: 'min(1000px, 80vh)', background: '#0b1220' }} />
+              </section>
+            ) : (
+              <div className="card">
+                <p className="label mb-3">Current Territory Map</p>
+                <WorldMap territories={territories} mode="territories" height={280} />
+              </div>
+            )}
 
             {/* Action form */}
             {!session ? (

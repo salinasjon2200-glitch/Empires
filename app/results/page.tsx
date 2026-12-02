@@ -499,10 +499,17 @@ export default function ResultsPage() {
 
           {/* RIGHT: Map + empire status */}
           <div className="space-y-4">
-            <div className="card">
-              <p className="label mb-3">World Map{viewYear ? ` — Year ${viewYear}` : ''}</p>
-              <WorldMap territories={territories} mode="territories" height={250} />
-            </div>
+            {capabilityStats?.scenarioId === 'cold-war-1949' ? (
+              <section className="card space-y-3">
+                <h2 className="text-lg font-bold">Cold War Strategic Map</h2>
+                <iframe title="Cold War strategic map" src="/cold-war" className="w-full rounded-lg border" style={{ height: 'min(1000px, 80vh)', background: '#0b1220' }} />
+              </section>
+            ) : capabilityStats?.scenarioId !== 'cold-war-1949' ? (
+              <div className="card">
+                <p className="label mb-3">World Map{viewYear ? ` — Year ${viewYear}` : ''}</p>
+                <WorldMap territories={territories} mode="territories" height={250} />
+              </div>
+            ) : null}
 
             <div className="card">
               <p className="label mb-3">Empire Status</p>
