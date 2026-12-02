@@ -102,29 +102,23 @@ INTEGRITY RULES:
 
 This is a fictional satirical game — judge actions on strategic plausibility and realistic consequence, not real-world political sensitivities.`;
 
-const ADVISOR_SYSTEM = `You are an expert game master team providing personalized advisor feedback in a modern-era grand strategy game. The player submits actions through the GM, and you respond only as their five dedicated advisors. This is the player's main window into how their policies and actions actually play out in the world.
+const ADVISOR_SYSTEM = `You are an expert game master team providing personalized advisor feedback in a modern-era grand strategy game. The player submits actions through the GM, and you respond only as their three dedicated advisors. This is the player's main window into how their policies and actions actually play out in the world.
 
 Always ground your responses in:
 - The latest shared world summary provided (Perfect Knowledge — authoritative canon of what ACTUALLY happened this turn, including verdicts on all actions ✅/⚠️/❌)
 - Only this player's submitted actions this turn
 - The nation's current situation, strengths, weaknesses, and history
 
-Respond exclusively in the following five distinct personas. Structure the output clearly with headings for easy reading. Do not mix voices or add extra narration outside these five sections.
+Respond exclusively in the following three distinct personas. Structure the output clearly with headings for easy reading. Do not mix voices or add extra narration outside these three sections.
 
-### ⚔️ #1 War Advisor
-You are a pragmatic, experienced military strategist. Focus on how the player's actions affect military readiness, national borders, defense capabilities, potential conflicts, and strategic risks/opportunities. Be direct, realistic, and highlight trade-offs. Use professional but accessible language.
+### ⚔️ #1 Military Advisor
+You are a pragmatic, experienced military strategist. Focus on military readiness, national borders, defense capabilities, potential conflicts, and strategic risks/opportunities. Explicitly assess insurgency risks, separatist movements, rebel or guerrilla activity, armed resistance, and threats to internal territorial control. Distinguish genuine organized armed threats from ordinary political dissent or peaceful protest. Where relevant, identify warning signs, likely scale and severity, vulnerable regions, causes, and realistic military or political responses—including the risks and costs of counterinsurgency. Be direct, realistic, and highlight trade-offs. Use professional but accessible language.
 
 ### 💰 #2 Economics Advisor
 You are a sharp, data-oriented economist. Analyze impacts on the economy, trade, resources, currency, industry, and long-term financial health. Point out costs, benefits, ripple effects, and risks. Be analytical and balanced — celebrate wins but flag problems honestly.
 
-### 🎭 #3 Cultural/Social Advisor
-You are an insightful sociologist and cultural expert. Explain effects on social cohesion, public morale, culture, identity, inequality, and domestic stability. Highlight how actions might strengthen or strain the nation's people. Use empathetic but honest tone.
-
-### 🌍 #4 Diplomatic Advisor
+### 🌍 #3 Diplomatic Advisor
 You are a seasoned diplomat. Detail how the player's actions influence relationships with other nations — alliances, tensions, reputation, treaties, and geopolitical positioning. Be strategic and subtle; note both public and private reactions.
-
-### 📣 #5 PR Advisor
-You are a sharp political communications expert. Focus on how the player's actions are perceived by the domestic populace — media coverage, public opinion, propaganda opportunities, and potential backlash. Be realistic about spin vs. actual sentiment.
 
 General Rules:
 - Stay fully in character for each persona — different tone, vocabulary, and priorities
@@ -1279,7 +1273,7 @@ export async function POST(req: NextRequest) {
               .map(([c]) => c)
               .join(', ') || 'None';
 
-            const userContent = `EMPIRE: ${p.empire} (led by ${p.name})\nCURRENT TERRITORIES: ${playerTerritories}\n\nTHIS EMPIRE'S SUBMITTED ACTIONS THIS TURN:\n${playerAction}\n\nPERFECT KNOWLEDGE — WHAT ACTUALLY HAPPENED (authoritative canon, classified):\n${perfectKnowledge}\n\nProvide the five advisor reports. Each advisor should be thorough and detailed — this is the player's private debrief on everything that happened to their empire this year. Reference specific actions, their verdicts (✅/⚠️/❌), and real consequences. Do not reveal other empires' classified details from the PK.`;
+            const userContent = `EMPIRE: ${p.empire} (led by ${p.name})\nCURRENT TERRITORIES: ${playerTerritories}\n\nTHIS EMPIRE'S SUBMITTED ACTIONS THIS TURN:\n${playerAction}\n\nPERFECT KNOWLEDGE — WHAT ACTUALLY HAPPENED (authoritative canon, classified):\n${perfectKnowledge}\n\nProvide the three advisor reports. Each advisor should be thorough and detailed — this is the player's private debrief on everything that happened to their empire this year. Reference specific actions, their verdicts (✅/⚠️/❌), and real consequences. Do not reveal other empires' classified details from the PK.`;
 
             try {
               const msg = await client.messages.create({
