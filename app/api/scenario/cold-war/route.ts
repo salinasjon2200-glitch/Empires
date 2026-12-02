@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
     await dbSet(k('scenario:influence'), effectiveInfluence);
   }
   const effectiveState = scenarioState
-    ? reconcileColdWarInfluenceState(scenarioState as import('@/lib/engine/cold-war').ColdWarState, effectiveInfluence)
+    ? reconcileColdWarInfluenceState(scenarioState as unknown as import('@/lib/engine/cold-war').ColdWarState, effectiveInfluence)
     : scenarioState;
   if (effectiveState && effectiveState !== scenarioState) await dbSet(k('scenario:state'), effectiveState);
 
