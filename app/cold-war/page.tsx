@@ -122,8 +122,8 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div><h2 className="text-xl font-bold">Cold War Strategic Territory Map</h2><p className="text-xs opacity-70 mt-1">Country shapes are grouped and shaded by their assigned strategic territory; all {COLD_WAR_MARKERS.length} scenario territories have selectable labels.</p></div>
         <div className="flex items-center gap-3 text-xs">
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-blue-500" /> USA control / lead</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-red-500" /> USSR control / lead</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-blue-500" /> USA influence lead</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-red-500" /> USSR influence lead</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-slate-500" /> Tied</span>
         </div>
       </div>
@@ -139,7 +139,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
                   ? territoryScores.USA > territoryScores.USSR ? 'USA'
                     : territoryScores.USSR > territoryScores.USA ? 'USSR' : undefined
                   : undefined;
-                const territoryFaction = territoryOwner ?? territoryLead;
+                const territoryFaction = territoryName === 'USA' ? 'USA' : territoryName === 'USSR' ? 'USSR' : territoryOwner ?? territoryLead;
                 const isSelected = territoryName === selectedTerritory;
                 return (
                   <Geography
@@ -164,7 +164,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
               const influenceLeader = scores
                 ? scores.USA > scores.USSR ? 'USA' : scores.USSR > scores.USA ? 'USSR' : undefined
                 : undefined;
-              const displayedFaction = owner ?? influenceLeader;
+              const displayedFaction = territory.name === 'USA' ? 'USA' : territory.name === 'USSR' ? 'USSR' : owner ?? influenceLeader;
               const isSelected = selectedTerritory === territory.name;
               return (
                 <Marker key={territory.name} coordinates={territory.coordinates}>
@@ -178,7 +178,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
                       style={{ fontFamily: 'Arial, sans-serif', fontSize: 8, fontWeight: 700, fill: '#f8fafc', paintOrder: 'stroke', stroke: '#0b1728', strokeWidth: 2.5, strokeLinejoin: 'round', pointerEvents: 'none' }}>
                       {territory.code}
                     </text>
-                    <title>{territory.name}: {owner ? owner + ' control' : influenceLeader ? influenceLeader + ' influence lead (not yet scored as control)' : 'tied / no influence data'}{scores ? ' · USA ' + scores.USA + '% / USSR ' + scores.USSR + '% / native ' + scores.native + '% influence' : ''}</title>
+                    <title>{territory.name}: {owner ? owner + ' influence lead' : influenceLeader ? influenceLeader + ' influence lead' : 'tied / no influence data'}{scores ? ' · USA ' + scores.USA + '% / USSR ' + scores.USSR + '% / native ' + scores.native + '% influence' : ''}</title>
                   </g>
                 </Marker>
               );
@@ -187,7 +187,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
         </div>
       </div>
       {selectedTerritory && <div className="rounded-lg border border-gray-600 p-3 flex items-center justify-between gap-4 flex-wrap" style={{ background: 'var(--surface2)' }}>
-        <div><strong>{selectedTerritory}</strong><p className="text-xs opacity-70 mt-1">Current control: {control[selectedTerritory] ?? 'Uncontrolled / contested'}{selectedScores ? ' · USA influence ' + selectedScores.USA + '% · USSR influence ' + selectedScores.USSR + '% · native influence ' + selectedScores.native + '% : ''}</p></div>
+        <div><strong>{selectedTerritory}</strong><p className="text-xs opacity-70 mt-1">Influence lead: {control[selectedTerritory] ?? 'Tied / no superpower lead'}{selectedScores ? ' · USA influence ' + selectedScores.USA + '% · USSR influence ' + selectedScores.USSR + '% · native influence ' + selectedScores.native + '%' : ''}</p></div>
         <button className="btn-ghost text-sm" onClick={() => setSelectedTerritory(null)}>Clear selection</button>
       </div>}
       <p className="text-xs opacity-60">Select a shaded region or territory label to inspect its control and influence. Composite territories share a color across their constituent modern country shapes. Germany/Berlin and the two Vietnam territories remain separately selectable scenario areas because their game boundaries split modern country borders.</p>
