@@ -1308,6 +1308,12 @@ async function runAlerts(targetYear: number) {
           </div>
         )}
 
+        {gamesList.find(game => game.id === currentGameId)?.scenarioId === 'cold-war-1949' && (
+          <div className="flex justify-end">
+            <Link href="/cold-war" className="btn-ghost text-sm">Open Cold War Map & Status →</Link>
+          </div>
+        )}
+
         {/* OVERVIEW */}
         {tab === 'overview' && (
           <div className="space-y-4">
