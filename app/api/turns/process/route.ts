@@ -384,6 +384,12 @@ async function resolveStructuredTurnActions(
   const blocCapabilitySubstats = mainGame
     ? gameState?.blocCapabilitySubstats ?? getStartingCapabilitySubstats()
     : null;
+  const coldWarInfluence = gameState?.scenarioId === 'cold-war-1949'
+    ? await dbGet<ColdWarInfluenceMap>(k('scenario:influence')) ?? createStartingColdWarInfluence()
+    : null;
+  if (coldWarInfluence && gameState?.scenarioId === 'cold-war-1949') {
+    await dbSet(k('scenario:influence'), coldWarInfluence);
+  }
   const storedColdWarState = gameState?.scenarioId === 'cold-war-1949'
     ? await dbGet<ColdWarState>(k('scenario:state'))
     : null;
@@ -392,12 +398,6 @@ async function resolveStructuredTurnActions(
     : storedColdWarState;
   if (coldWarState && gameState?.scenarioId === 'cold-war-1949') {
     await dbSet(k('scenario:state'), coldWarState);
-  }
-  const coldWarInfluence = gameState?.scenarioId === 'cold-war-1949'
-    ? await dbGet<ColdWarInfluenceMap>(k('scenario:influence')) ?? createStartingColdWarInfluence()
-    : null;
-  if (coldWarInfluence && gameState?.scenarioId === 'cold-war-1949') {
-    await dbSet(k('scenario:influence'), coldWarInfluence);
   }
 
   const scenarioContext = gameState?.scenarioId === 'cold-war-1949'
