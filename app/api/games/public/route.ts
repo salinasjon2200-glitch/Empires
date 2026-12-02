@@ -10,7 +10,7 @@ export async function GET() {
 
   const games = await Promise.all(index.filter(game => game.status === 'active').map(async game => {
     const players = await dbGet<Player[]>(`${game.id}:game:players`) ?? [];
-    return { id: game.id, name: game.name, startYear: game.startYear, contentMode: game.contentMode, setupMode: 'random' as const, scenarioId: game.scenarioId ?? 'main', activePlayers: players.filter(player => player.status === 'active').length, availableFactions: (game.scenarioId === 'cold-war-1949' ? ['USA', 'USSR'] : []).filter(faction => !players.some(player => player.status === 'active' && player.empire === faction)) };
+    return { id: game.id, name: game.name, startYear: game.startYear, contentMode: game.contentMode, setupMode: 'random' as const, scenarioId: game.scenarioId ?? 'main', playersJoined: players.length, availableFactions: (game.scenarioId === 'cold-war-1949' ? ['USA', 'USSR'] : []).filter(faction => !players.some(player => player.empire === faction)) };
   }));
 
   // S2 is the original game and its data uses the legacy, unprefixed
@@ -24,7 +24,7 @@ export async function GET() {
       contentMode: 'unrestricted',
       setupMode: 'random',
       scenarioId: 'main',
-      activePlayers: (await dbGet<Player[]>('game:players') ?? []).filter(player => player.status === 'active').length,
+      playersJoined: (await dbGet<Player[]>('game:players') ?? []).length,
       availableFactions: [],
     });
   }

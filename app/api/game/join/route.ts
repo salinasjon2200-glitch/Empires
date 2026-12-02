@@ -24,26 +24,26 @@ export async function POST(req: NextRequest) {
   if (joinCode !== state.joinPassword) return NextResponse.json({ error: 'Invalid join code.' }, { status: 401 });
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
-  const active = players.filter(player => player.status === 'active');
+  const assignedPlayers = players;
   const coldWar = state.scenarioId === 'cold-war-1949';
   const limit = coldWar ? 2 : 5;
-  if (active.length >= limit) {
+  if (players.length >= limit) {
     await dbSet(k('game:state'), { ...state, joinPassword: undefined });
     return NextResponse.json({ error: `This game is full. The maximum is ${limit} players.` }, { status: 409 });
   }
-  if (active.some(player => player.name.toLowerCase() === name.trim().toLowerCase())) {
+  if (players.some(player => player.name.toLowerCase() === name.trim().toLowerCase())) {
     return NextResponse.json({ error: 'Player name already taken.' }, { status: 409 });
   }
 
   let empire: string;
   if (coldWar) {
-    const remaining = (['USA', 'USSR'] as const).filter(faction => !active.some(player => player.empire === faction));
-    if (active.length === 0) {
+    const remaining = (['USA', 'USSR'] as const).filter(faction => !assignedPlayers.some(player => player.empire === faction));
+    if (players.length === 0) {
       if (requestedFaction !== 'USA' && requestedFaction !== 'USSR') return NextResponse.json({ error: 'Choose USA or USSR to join the Cold War scenario.' }, { status: 400 });
       empire = requestedFaction;
     } else empire = remaining[0];
   } else {
-    const available = Object.keys(BLOC_FACTIONS).filter(faction => !active.some(player => player.empire === faction));
+    const available = Object.keys(BLOC_FACTIONS).filter(faction => !assignedPlayers.some(player => player.empire === faction));
     if (!available.length) return NextResponse.json({ error: 'All five blocs have already been assigned.' }, { status: 409 });
     empire = available[randomInt(available.length)];
   }
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
     map[empire] = { empire, leader: player.name, color, status: 'active', since: 1949 };
     await dbSet(k('map:territories'), map);
   }
-  const joinedCount = players.filter(p => p.status === 'active').length;
+  const joinedCount = players.length;
   const gameFull = joinedCount >= limit;
   if (gameFull) await dbSet(k('game:state'), { ...state, joinPassword: undefined });
   const sessionToken = await createSession(player.name, empire, color, { gameId });

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import GameSelector from '@/components/GameSelector';
 
-type PublicGame = { id: string; name: string; scenarioId?: 'main' | 'cold-war-1949'; activePlayers: number };
+type PublicGame = { id: string; name: string; scenarioId?: 'main' | 'cold-war-1949'; playersJoined: number; availableFactions?: string[] };
 export default function JoinPage() {
   const [name,setName]=useState(''), [password,setPassword]=useState(''), [email,setEmail]=useState(''), [joinCode,setJoinCode]=useState('');
   const [faction,setFaction]=useState<'USA'|'USSR'>('USA');
@@ -17,7 +17,7 @@ export default function JoinPage() {
     if(!gameId||!game){setError('Choose a game before joining.');return;}
     setLoading(true);setError('');
     try{
-      const r=await fetch(`/api/game/join?game=${encodeURIComponent(gameId)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'register',name,password,email,joinCode,...(game.scenarioId==='cold-war-1949'&&game.activePlayers===0?{empire:faction}:{})})});
+      const r=await fetch(`/api/game/join?game=${encodeURIComponent(gameId)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'register',name,password,email,joinCode,...(game.scenarioId==='cold-war-1949'&&game.playersJoined===0?{empire:faction}:{})})});
       const d=await r.json();
       if(!r.ok){setError(d.error??'Registration failed.');setLoading(false);return;}
       localStorage.setItem('empires-player',JSON.stringify({playerName:d.name,empireName:d.empire,color:d.color,sessionToken:d.sessionToken,status:'active'}));
@@ -33,7 +33,7 @@ export default function JoinPage() {
     <GameSelector destination="/join"/>
     {loadingGame?<p className="text-sm" style={{color:'var(--text2)'}}>Loading game details…</p>:game?<div className="card space-y-2"><p className="label">{game.name}</p><p className="text-sm" style={{color:'var(--text2)'}}>{coldWar?'Cold War: two players total.':'Main game: five players total, one per bloc.'} {game.activePlayers} / {limit} players joined.</p>
       {coldWar&&!secondPlayer&&<label className="block space-y-1"><span className="label">Choose your faction</span><select className="input" value={faction} onChange={e=>setFaction(e.target.value as 'USA'|'USSR')}><option value="USA">United States (USA)</option><option value="USSR">Soviet Union (USSR)</option></select></label>}
-      {secondPlayer&&<p className="text-sm" style={{color:'var(--accent)'}}>You will automatically receive the faction not yet assigned.</p>}
+      {secondPlayer&&<p className="text-sm" style={{color:'var(--accent)'}}>You will automatically receive {game.availableFactions?.[0] ?? 'the remaining faction'}.</p>}
       {full&&<p className="text-sm font-semibold" style={{color:'var(--danger)'}}>This game is full and cannot accept more players.</p>}</div>:<p className="text-sm" style={{color:'var(--text2)'}}>Choose an active game above to see its join details.</p>}
     <div className="card space-y-3"><input className="input" placeholder="Your name *" value={name} onChange={e=>setName(e.target.value)}/><input className="input" type="password" placeholder="Set your empire password *" value={password} onChange={e=>setPassword(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false}/><input className="input" type="email" placeholder="Your email (optional)" value={email} onChange={e=>setEmail(e.target.value)}/><input className="input" placeholder="Join code *" value={joinCode} onChange={e=>setJoinCode(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} onKeyDown={e=>e.key==='Enter'&&register()}/>{error&&<p className="danger text-sm">{error}</p>}<button className="btn-primary w-full" onClick={register} disabled={loading||loadingGame||!game||full}>{loading?'Joining…':full?'Game Full':'Join Game'}</button><p className="text-xs text-center" style={{color:'var(--text2)'}}>Already have an account? <Link href="/login" style={{color:'var(--accent)'}}>Login →</Link></p></div>
   </div></div>;
