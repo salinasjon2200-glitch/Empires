@@ -238,14 +238,14 @@ export default function ColdWarPage() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left border-b border-gray-600"><th className="py-2 pr-3">Territory</th><th className="py-2 px-3 text-blue-400">USA</th><th className="py-2 px-3 text-red-400">USSR</th><th className="py-2 px-3">Current control</th><th className="py-2 pl-3">Points</th></tr></thead>
+              <thead><tr className="text-left border-b border-gray-600"><th className="py-2 pr-3">Territory</th><th className="py-2 px-3 text-blue-400">USA</th><th className="py-2 px-3 text-red-400">USSR</th><th className="py-2 px-3">Control / influence lead</th><th className="py-2 pl-3">Points</th></tr></thead>
               <tbody>
                 {territories.map(([name, scores]) => (
                   <tr key={name} className="border-b border-gray-700/50">
                     <td className="py-2 pr-3 font-medium">{name}</td>
                     <td className="py-2 px-3 tabular-nums">{scores.USA}</td>
                     <td className="py-2 px-3 tabular-nums">{scores.USSR}</td>
-                    <td className="py-2 px-3">{state?.territoryControl?.[name] ?? 'Contested / unassigned'}</td>
+                    <td className="py-2 px-3">{state?.territoryControl?.[name] ?? (scores.USA > scores.USSR ? 'USA influence lead' : scores.USSR > scores.USA ? 'USSR influence lead' : 'Tied / unassigned')}</td>
                     <td className="py-2 pl-3 tabular-nums">{data.scenario.territoryPoints[name] ?? data.scenario.territoryPoints.default}</td>
                   </tr>
                 ))}
