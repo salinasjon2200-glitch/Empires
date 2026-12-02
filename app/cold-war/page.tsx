@@ -110,13 +110,16 @@ const COLD_WAR_MARKERS: Array<{ name: string; code: string; coordinates: [number
   { name: 'North Vietnam', code: 'NVN', coordinates: [106, 20] }, { name: 'Philippines', code: 'PHI', coordinates: [122, 12] },
 ];
 
+function getColdWarFactionColor(faction?: 'USA' | 'USSR'): string {
+  if (faction === 'USA') return '#3b82f6';
+  if (faction === 'USSR') return '#ef4444';
+  return '#64748b';
+}
+
 function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
   const [selectedTerritory, setSelectedTerritory] = useState<string | null>(null);
   const control = data.state?.territoryControl ?? {};
   const selectedScores = selectedTerritory ? data.influence[selectedTerritory] : null;
-  const factionColor = (faction?: 'USA' | 'USSR') =>
-    faction === 'USA' ? '#3b82f6' : faction === 'USSR' ? '#ef4444' : '#64748b';
-
   return (
     <section className="card space-y-3">
       <div className="flex items-start justify-between gap-3 flex-wrap">
@@ -145,7 +148,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
                   <Geography
                     key={geo.rsmKey}
                     geography={geo}
-                    fill={territoryName ? factionColor(territoryFaction) : '#26384c'}
+                    fill={territoryName ? getColdWarFactionColor(territoryFaction) : '#26384c'}
                     stroke={isSelected ? '#ffffff' : '#52657a'}
                     strokeWidth={isSelected ? 1.6 : 0.55}
                     onClick={() => { if (territoryName) setSelectedTerritory(territoryName); }}
