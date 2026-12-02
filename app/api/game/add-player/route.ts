@@ -3,7 +3,9 @@ import { dbGet, dbSet } from '@/lib/db';
 import { extractGMToken } from '@/lib/auth';
 import { hashPassword } from '@/lib/auth';
 import { getGameId, gk } from '@/lib/game';
-import { Player, GameState } from '@/lib/types';
+import { Player, GameState, TerritoryMap } from '@/lib/types';
+import { BLOC_FACTIONS } from '@/lib/game-data/factions';
+import { randomInt } from 'node:crypto';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,9 +17,9 @@ export async function POST(req: NextRequest) {
   const gameId = getGameId(req);
   const k = gk(gameId);
 
-  const { name, empire, password, color } = await req.json();
+  const { name, empire: requestedEmpire, password, color } = await req.json();
 
-  if (!name || !empire || !password) {
+  if (!name || !requestedEmpire || !password) {
     return NextResponse.json({ error: 'name, empire, and password are required' }, { status: 400 });
   }
 
@@ -26,11 +28,27 @@ export async function POST(req: NextRequest) {
   if (players.find(p => p.name.toLowerCase() === name.toLowerCase())) {
     return NextResponse.json({ error: `Player name "${name}" already exists in this game` }, { status: 409 });
   }
-  if (players.find(p => p.empire.toLowerCase() === empire.toLowerCase())) {
-    return NextResponse.json({ error: `Empire "${empire}" already exists in this game` }, { status: 409 });
+  const state = await dbGet<GameState>(k('game:state'));
+  const coldWar = state?.scenarioId === 'cold-war-1949';
+  const limit = coldWar ? 2 : 5;
+  if (players.length >= limit) return NextResponse.json({ error: `This game already has its maximum of ${limit} players.` }, { status: 409 });
+
+  let empire: string;
+  if (coldWar) {
+    const remaining = (['USA', 'USSR'] as const).filter(faction => !players.some(player => player.empire === faction));
+    if (players.length === 0) {
+      if (requestedEmpire !== 'USA' && requestedEmpire !== 'USSR') return NextResponse.json({ error: 'The first Cold War player must choose USA or USSR.' }, { status: 400 });
+      empire = requestedEmpire;
+    } else empire = remaining[0];
+  } else {
+    const available = Object.keys(BLOC_FACTIONS).filter(faction => !players.some(player => player.empire === faction));
+    if (!available.length) return NextResponse.json({ error: 'All five blocs are already assigned.' }, { status: 409 });
+    empire = available[randomInt(available.length)];
+  }
+  if (players.some(player => player.empire.toLowerCase() === empire.toLowerCase())) {
+    return NextResponse.json({ error: `Faction "${empire}" is already assigned.` }, { status: 409 });
   }
 
-  const state = await dbGet<GameState>(k('game:state'));
   const passwordHash = await hashPassword(password);
 
   const newPlayer: Player = {
@@ -45,6 +63,11 @@ export async function POST(req: NextRequest) {
 
   players.push(newPlayer);
   await dbSet(k('game:players'), players);
+  if (coldWar) {
+    const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+    map[empire] = { empire, leader: name, color: newPlayer.color, status: 'active', since: 1949 };
+    await dbSet(k('map:territories'), map);
+  }
 
   return NextResponse.json({ success: true, player: { name, empire, color: newPlayer.color } });
 }
