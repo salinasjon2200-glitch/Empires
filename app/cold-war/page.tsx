@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { ComposableMap, Geographies, Geography, Marker } from 'react-simple-maps';
 
 type ColdWarPayload = {
   scenario: {
@@ -22,6 +23,97 @@ type ColdWarPayload = {
   } | null;
   influence: Record<string, { USA: number; USSR: number }>;
 };
+
+
+const WORLD_MAP_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json';
+
+const COLD_WAR_MARKERS: Array<{ name: string; code: string; coordinates: [number, number] }> = [
+  { name: 'Finland', code: 'FIN', coordinates: [26, 64] }, { name: 'Sweden', code: 'SWE', coordinates: [16, 62] },
+  { name: 'Norway', code: 'NOR', coordinates: [10, 64] }, { name: 'Baltic States', code: 'BAL', coordinates: [25, 57] },
+  { name: 'Denmark', code: 'DEN', coordinates: [10, 56] }, { name: 'West Germany', code: 'WG', coordinates: [7, 51] },
+  { name: 'East Germany', code: 'EG', coordinates: [15, 52] }, { name: 'West Berlin', code: 'WB', coordinates: [12, 53] },
+  { name: 'East Berlin', code: 'EB', coordinates: [15, 50] }, { name: 'France', code: 'FRA', coordinates: [2, 47] },
+  { name: 'Spain/Portugal', code: 'IBR', coordinates: [-5, 40] }, { name: 'Italian Peninsula', code: 'ITA', coordinates: [12, 42] },
+  { name: 'Yugoslavia', code: 'YUG', coordinates: [20, 44] }, { name: 'Greece', code: 'GRE', coordinates: [22, 39] },
+  { name: 'West Balkans', code: 'WBK', coordinates: [18, 42] }, { name: 'Turkey', code: 'TUR', coordinates: [35, 39] },
+  { name: 'Egypt', code: 'EGY', coordinates: [30, 27] }, { name: 'Saudi Arabia', code: 'SAU', coordinates: [45, 24] },
+  { name: 'Israel', code: 'ISR', coordinates: [35, 31] }, { name: 'Persia', code: 'PER', coordinates: [53, 32] },
+  { name: 'India', code: 'IND', coordinates: [78, 22] }, { name: 'Pakistan', code: 'PAK', coordinates: [69, 29] },
+  { name: 'China', code: 'CHN', coordinates: [104, 35] }, { name: 'North Korea', code: 'NK', coordinates: [127, 40] },
+  { name: 'South Korea', code: 'SK', coordinates: [127, 36] }, { name: 'S.E. Asia', code: 'SEA', coordinates: [105, 10] },
+  { name: 'Indonesian Islands', code: 'IDN', coordinates: [117, -2] }, { name: 'Australia/New Zealand', code: 'ANZ', coordinates: [140, -25] },
+  { name: 'Taiwan', code: 'TWN', coordinates: [121, 24] }, { name: 'Japan', code: 'JPN', coordinates: [138, 37] },
+  { name: 'Mexico', code: 'MEX', coordinates: [-102, 23] }, { name: 'Canada', code: 'CAN', coordinates: [-100, 58] },
+  { name: 'Central America', code: 'CAM', coordinates: [-88, 14] }, { name: 'Panama', code: 'PAN', coordinates: [-80, 9] },
+  { name: 'Cuba', code: 'CUB', coordinates: [-79, 22] }, { name: 'Dominican Republic/Haiti', code: 'CAR', coordinates: [-72, 19] },
+  { name: 'Venezuela', code: 'VEN', coordinates: [-66, 8] }, { name: 'Peru/Colombia/Bolivia', code: 'PCB', coordinates: [-75, -8] },
+  { name: 'Brazil/Central S. America', code: 'BRA', coordinates: [-52, -12] }, { name: 'Chile', code: 'CHL', coordinates: [-71, -30] },
+  { name: 'Argentina', code: 'ARG', coordinates: [-64, -38] }, { name: 'North Africa', code: 'NAF', coordinates: [15, 30] },
+  { name: 'Central Africa', code: 'CAF', coordinates: [20, 0] }, { name: 'West Africa', code: 'WAF', coordinates: [-5, 10] },
+  { name: 'East Africa', code: 'EAF', coordinates: [35, -5] }, { name: 'South Africa', code: 'SAF', coordinates: [24, -30] },
+  { name: 'Afghanistan', code: 'AFG', coordinates: [66, 34] }, { name: 'South Vietnam', code: 'SVN', coordinates: [108, 12] },
+  { name: 'North Vietnam', code: 'NVN', coordinates: [106, 20] }, { name: 'Philippines', code: 'PHI', coordinates: [122, 12] },
+];
+
+function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
+  const [selectedTerritory, setSelectedTerritory] = useState<string | null>(null);
+  const control = data.state?.territoryControl ?? {};
+  const selectedScores = selectedTerritory ? data.influence[selectedTerritory] : null;
+  const factionColor = (faction?: 'USA' | 'USSR') =>
+    faction === 'USA' ? '#3b82f6' : faction === 'USSR' ? '#ef4444' : '#64748b';
+
+  return (
+    <section className="card space-y-3">
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div><h2 className="text-xl font-bold">Cold War World Map</h2><p className="text-xs opacity-70 mt-1">All 49 scenario territories. Pins are positioned approximately within each named region.</p></div>
+        <div className="flex items-center gap-3 text-xs">
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-blue-500" /> USA</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-red-500" /> USSR</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-slate-500" /> Uncontrolled</span>
+        </div>
+      </div>
+      <div className="overflow-x-auto rounded-lg border border-gray-700/70" style={{ background: '#0b1728' }}>
+        <div style={{ minWidth: 720 }}>
+          <ComposableMap width={980} height={540} projection="geoNaturalEarth1" projectionConfig={{ scale: 165, center: [8, 12] }} style={{ width: '100%', height: 'auto', display: 'block' }}>
+            <Geographies geography={WORLD_MAP_URL}>
+              {({ geographies }) => geographies.map((geo) => (
+                <Geography key={geo.rsmKey} geography={geo} fill="#26384c" stroke="#52657a" strokeWidth={0.45}
+                  style={{ default: { outline: 'none' }, hover: { outline: 'none', fill: '#344b63' }, pressed: { outline: 'none' } }} />
+              ))}
+            </Geographies>
+            {COLD_WAR_MARKERS.map((territory) => {
+              const owner = control[territory.name];
+              const scores = data.influence[territory.name];
+              const isSelected = selectedTerritory === territory.name;
+              return (
+                <Marker key={territory.name} coordinates={territory.coordinates}>
+                  <g role="button" tabIndex={0}
+                    aria-label={territory.name + (owner ? ', controlled by ' + owner : ', uncontrolled')}
+                    onClick={() => setSelectedTerritory(isSelected ? null : territory.name)}
+                    onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedTerritory(isSelected ? null : territory.name); } }}
+                    style={{ cursor: 'pointer', outline: 'none' }}>
+                    <circle r={isSelected ? 8 : 6} fill={factionColor(owner)} stroke={isSelected ? '#ffffff' : '#dbeafe'} strokeWidth={isSelected ? 2.5 : 1.2} />
+                    <text textAnchor="middle" y={-10}
+                      style={{ fontFamily: 'Arial, sans-serif', fontSize: 8, fontWeight: 700, fill: '#f8fafc', paintOrder: 'stroke', stroke: '#0b1728', strokeWidth: 2.5, strokeLinejoin: 'round', pointerEvents: 'none' }}>
+                      {territory.code}
+                    </text>
+                    <title>{territory.name}: {owner ? owner + ' control' : 'no recorded control'}{scores ? ' · USA ' + scores.USA + ' / USSR ' + scores.USSR + ' influence' : ''}</title>
+                  </g>
+                </Marker>
+              );
+            })}
+          </ComposableMap>
+        </div>
+      </div>
+      {selectedTerritory && <div className="rounded-lg border border-gray-600 p-3 flex items-center justify-between gap-4 flex-wrap" style={{ background: 'var(--surface2)' }}>
+        <div><strong>{selectedTerritory}</strong><p className="text-xs opacity-70 mt-1">Current control: {control[selectedTerritory] ?? 'Uncontrolled / contested'}{selectedScores ? ' · USA influence ' + selectedScores.USA + ' · USSR influence ' + selectedScores.USSR : ''}</p></div>
+        <button className="btn-ghost text-sm" onClick={() => setSelectedTerritory(null)}>Clear selection</button>
+      </div>}
+      <p className="text-xs opacity-60">Select any marker to inspect its control and influence. Regional pins represent the scenario's combined territories, not modern national borders.</p>
+    </section>
+  );
+}
+
 
 export default function ColdWarPage() {
   const [data, setData] = useState<ColdWarPayload | null>(null);
@@ -118,6 +210,8 @@ export default function ColdWarPage() {
             <div className="h-2 rounded bg-gray-700 mt-3 overflow-hidden"><div className="h-full bg-red-500" style={{ width: Math.min(100, ussr / data.scenario.victoryPointsToWin * 100) + '%' }} /></div>
           </div>
         </section>
+
+        <ColdWarTerritoryMap data={data} />
 
         <section className="card space-y-3">
           <h2 className="text-xl font-bold">Active Leaders</h2>
