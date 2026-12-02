@@ -86,7 +86,11 @@ export function resolveColdWarDefconAction(
   let safeCount = state.consecutiveActionsWithoutDefconDrop + 1;
 
   if (safeCount >= COLD_WAR_1949_SCENARIO.raiseDefconAfterConsecutiveSafeActions) {
-    defcon = Math.min(COLD_WAR_1949_SCENARIO.maximumDefcon, defcon + 1);
+    // The streak rule guarantees one increase after three safe actions. If
+    // this action already raised DEFCON on its own roll, do not raise it twice.
+    if (!wasRaised) {
+      defcon = Math.min(COLD_WAR_1949_SCENARIO.maximumDefcon, defcon + 1);
+    }
     safeCount = 0;
   }
 
