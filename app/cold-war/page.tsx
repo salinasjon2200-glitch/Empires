@@ -11,6 +11,7 @@ type ColdWarPayload = {
     victoryPointsToWin: number;
     territoryPoints: Record<string, number>;
   };
+  stats: Record<string, { military: number; economic: number; militarySubstats: Record<string, number>; economicSubstats: Record<string, number> }>
   year: number;
   state: {
     defcon: number;
@@ -295,6 +296,24 @@ export default function ColdWarPage() {
         </section>
 
         <ColdWarTerritoryMap data={data} />
+
+        <section className="card space-y-4">
+          <h2 className="text-xl font-bold">National Capabilities</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {Object.entries(data.stats).map(([faction, stats]) => (
+              <div key={faction} className="rounded p-3 space-y-3" style={{ background: 'var(--surface2)' }}>
+                <h3 className="font-bold">{faction}</h3>
+                <div><p className="text-sm font-semibold">Military Capability: {stats.military.toFixed(1)}</p>
+                  {Object.entries(stats.militarySubstats).map(([key, value]) => <div key={key} className="flex justify-between text-xs py-1"><span>{key.replace(/([A-Z])/g, ' $1')}</span><strong>{value.toFixed(1)}</strong></div>)}
+                </div>
+                <div><p className="text-sm font-semibold">Economic Vitality: {stats.economic.toFixed(1)}</p>
+                  {Object.entries(stats.economicSubstats).map(([key, value]) => <div key={key} className="flex justify-between text-xs py-1"><span>{key.replace(/([A-Z])/g, ' $1')}</span><strong>{value.toFixed(1)}</strong></div>)}
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs opacity-70">Starting stats top out at 100; actions can raise them above 100. Economic Vitality is calculated from Industrial Productivity, Financial Productivity, and Natural Resources.</p>
+        </section>
 
         <section className="card space-y-3">
           <h2 className="text-xl font-bold">Active Leaders</h2>

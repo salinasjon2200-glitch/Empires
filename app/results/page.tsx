@@ -8,137 +8,33 @@ const WorldMap = dynamic(() => import('@/components/WorldMap'), { ssr: false });
 
 interface Session { playerName: string; empireName: string; color: string; sessionToken: string; status: string; }
 
-// ── Stats types (mirrors lib/types.ts EmpireStats, minus gmNotes) ──────────
-interface EmpireStatsPublic {
-  empire: string;
-  generatedYear: number;
-  isInitial: boolean;
-  gdp: number;
-  gdpPerCapita: number;
-  areaSqMiles: number;
-  population: number;
-  birthRate: number;
-  stockMarket: string;
-  inflationRate: number;
-  socialCohesion: string;
-  publicApproval: number;
-  governmentType: string;
-  debt: number;
-  revenue: number;
-  spending: number;
-  interestRate: number;
-  technologyYears: number;
-  tradeDeficit: number;
-  tradeSurplus: number;
-  military: Record<string, number>;
-  militaryTech: Record<string, number>;
-  intelligence: string;
-  trainingLevel: string;
-  militarySupply: string;
-  spaceProgram?: string;
+type CapabilityRecord = {
+  military: number;
+  economic: number;
+  militarySubstats: Record<string, number>;
+  economicSubstats: Record<string, number>;
+};
+type CapabilityPayload = {
+  scenarioId?: string;
+  blocCapabilities?: Record<string, { military: number; economic: number }>;
+  blocCapabilitySubstats?: Record<string, { military: Record<string, number>; economic: Record<string, number> }>;
+  coldWarStats?: Record<string, CapabilityRecord>;
+};
+function StatRow({ label, value }: { label: string; value: string | number }) {
+  return <div className="flex items-baseline justify-between gap-2 py-1" style={{ borderBottom: '1px solid var(--border)' }}><span className="text-xs" style={{ color: 'var(--text2)' }}>{label}</span><span className="text-xs font-semibold text-right font-mono" style={{ color: 'var(--text)' }}>{value}</span></div>;
 }
-
-function fmt(n: number, decimals = 1) {
-  if (Math.abs(n) >= 1000) return `$${(n / 1000).toFixed(1)}T`;
-  return `$${n.toFixed(decimals)}B`;
-}
-
-function fmtNum(n: number) {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
-}
-
-function techLabel(years: number) {
-  if (years === 0) return '2025 baseline';
-  const sign = years > 0 ? '+' : '';
-  return `${sign}${years} yrs`;
-}
-
-function StatRow({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-2 py-1" style={{ borderBottom: '1px solid var(--border)' }}>
-      <span className="text-xs" style={{ color: 'var(--text2)' }}>{label}</span>
-      <span className="text-xs font-semibold text-right" style={{ color: 'var(--text)' }}>
-        {value}{sub && <span className="font-normal ml-1" style={{ color: 'var(--text2)', fontSize: '0.65rem' }}>{sub}</span>}
-      </span>
-    </div>
-  );
-}
-
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-0">
-      <p className="text-xs font-bold display-font uppercase mb-1 mt-4" style={{ color: 'var(--accent)', letterSpacing: '0.1em' }}>{title}</p>
-      {children}
-    </div>
-  );
+  return <div className="space-y-0"><p className="text-xs font-bold display-font uppercase mb-1 mt-4" style={{ color: 'var(--accent)', letterSpacing: '0.1em' }}>{title}</p>{children}</div>;
 }
-
-function StatsSheet({ stats, empireName, year }: { stats: EmpireStatsPublic; empireName: string; year: number | null }) {
-  const milKeys: [keyof typeof stats.military, string][] = [
-    ['infantry', 'Infantry (k)'],
-    ['armor', 'Armor'],
-    ['artillery', 'Artillery'],
-    ['fighters', 'Fighters'],
-    ['bombers', 'Bombers'],
-    ['antiAir', 'Anti-Air'],
-    ['navy', 'Navy'],
-    ['nukes', 'Nukes'],
-    ['missiles', 'Missiles'],
-    ['antiMissiles', 'Anti-Missiles'],
-  ];
-
-  return (
-    <div>
-      <p className="text-xs mb-3 display-font" style={{ color: 'var(--accent)', letterSpacing: '0.08em' }}>
-        EMPIRE STATISTICS — {empireName} — YEAR {year}
-        {stats.isInitial && <span className="ml-2 text-xs font-normal" style={{ color: 'var(--text2)' }}>(initial baseline)</span>}
-      </p>
-
-      <Section title="Economy">
-        <StatRow label="GDP" value={fmt(stats.gdp)} />
-        <StatRow label="GDP per Capita" value={`$${stats.gdpPerCapita.toFixed(1)}K`} />
-        <StatRow label="Area" value={`${stats.areaSqMiles.toFixed(1)}K sq mi`} />
-        <StatRow label="Population" value={`${stats.population.toFixed(1)}M`} />
-        <StatRow label="Birth Rate" value={`${stats.birthRate.toFixed(1)}/1000`} />
-        <StatRow label="Stock Market" value={stats.stockMarket} />
-        <StatRow label="Inflation Rate" value={`${stats.inflationRate.toFixed(1)}%`} />
-        <StatRow label="Interest Rate" value={`${stats.interestRate.toFixed(1)}%`} />
-        <StatRow label="Government Revenue" value={fmt(stats.revenue, 0)} sub="/yr" />
-        <StatRow label="Government Spending" value={fmt(stats.spending, 0)} sub="/yr" />
-        <StatRow label="National Debt" value={fmt(stats.debt, 0)} />
-        <StatRow label="Trade Deficit" value={stats.tradeDeficit < 0 ? `${fmt(Math.abs(stats.tradeDeficit), 0)} surplus` : fmt(stats.tradeDeficit, 0)} />
-        <StatRow label="Trade Surplus" value={stats.tradeSurplus >= 0 ? fmt(stats.tradeSurplus, 0) : `${fmt(Math.abs(stats.tradeSurplus), 0)} deficit`} />
-        <StatRow label="Technology" value={techLabel(stats.technologyYears)} sub="vs avg" />
-      </Section>
-
-      <Section title="Society">
-        <StatRow label="Social Cohesion" value={stats.socialCohesion} />
-        <StatRow label="Public Approval" value={`${stats.publicApproval}%`} />
-        <StatRow label="Government Type" value={stats.governmentType} />
-        <StatRow label="Space Program" value={stats.spaceProgram || 'None'} />
-      </Section>
-
-      <Section title="Military — Forces">
-        {milKeys.map(([key, label]) => (
-          <StatRow key={key} label={label} value={fmtNum(stats.military[key] ?? 0)} />
-        ))}
-      </Section>
-
-      <Section title="Military — Technology">
-        {milKeys.map(([key, label]) => (
-          <StatRow key={key} label={label} value={techLabel(stats.militaryTech[key] ?? 0)} />
-        ))}
-      </Section>
-
-      <Section title="Qualitative">
-        <StatRow label="Intelligence" value={stats.intelligence} />
-        <StatRow label="Training Level" value={stats.trainingLevel} />
-        <StatRow label="Military Supply" value={stats.militarySupply} />
-      </Section>
+function CapabilitySheet({ stats, empireName, year }: { stats: CapabilityRecord; empireName: string; year: number }) {
+  return <div>
+    <p className="text-xs mb-3 display-font" style={{ color: 'var(--accent)', letterSpacing: '0.08em' }}>NATIONAL CAPABILITIES — {empireName} — YEAR {year}</p>
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="card"><p className="font-bold text-lg">Military Capability <span className="font-mono">{stats.military.toFixed(1)}</span></p><Section title="Military sub-stats">{Object.entries(stats.militarySubstats).map(([key, value]) => <StatRow key={key} label={key.replace(/([A-Z])/g, ' $1')} value={value.toFixed(1)} />)}</Section></div>
+      <div className="card"><p className="font-bold text-lg">Economic Vitality <span className="font-mono">{stats.economic.toFixed(1)}</span></p><Section title="Economic sub-stats">{Object.entries(stats.economicSubstats).map(([key, value]) => <StatRow key={key} label={key.replace(/([A-Z])/g, ' $1')} value={value.toFixed(1)} />)}</Section><p className="text-xs mt-3" style={{ color: 'var(--text2)' }}>Economic Vitality is the average of Industrial Productivity, Financial Productivity, and Natural Resources. All five economic sub-stats affect action outcomes.</p></div>
     </div>
-  );
+    <p className="text-xs mt-3" style={{ color: 'var(--text2)' }}>Starting stats top out at 100. They can exceed 100 through development and cannot fall below zero.</p>
+  </div>;
 }
 
 const POLL_INTERVAL = 20_000; // 20 seconds
@@ -158,7 +54,7 @@ export default function ResultsPage() {
   const [activeTab, setActiveTab] = useState<'summary' | 'advisors' | 'stats' | 'archive'>('summary');
 
   // Stats
-  const [empireStats, setEmpireStats] = useState<EmpireStatsPublic | null>(null);
+  const [capabilityStats, setCapabilityStats] = useState<CapabilityPayload | null>(null);
   const [loadingStats, setLoadingStats] = useState(false);
   const [statsError, setStatsError] = useState('');
   const [newResultBanner, setNewResultBanner] = useState<number | null>(null);
@@ -235,50 +131,30 @@ export default function ResultsPage() {
       .catch(() => {});
   }, []);
 
-  // ── Stats loader ─────────────────────────────────────────────────────────
-  // Tries `forYear` first; if not found, falls back to `year` (current game year)
-  // so that starting stats generated before any turn is archived are still visible.
-  const loadStats = useCallback(async (forYear: number) => {
+  // Load the current action-updated capability data for this game.
+  const loadCapabilityStats = useCallback(async () => {
     const sess = sessionRef.current;
     if (!sess) return;
     setLoadingStats(true);
     setStatsError('');
-    setEmpireStats(null);
+    setCapabilityStats(null);
     try {
-      const tryYear = async (y: number) => {
-        const r = await fetch(`/api/turns/${y}/stats`, {
-          headers: { Authorization: `Bearer ${sess.sessionToken}` },
-        });
-        if (r.ok) {
-          const d = await r.json();
-          return (d.stats as EmpireStatsPublic) ?? null;
-        }
-        if (r.status === 401) {
-          localStorage.removeItem('empires-player');
-          setSession(null);
-          setStatsError('Session expired. Please log in again.');
-        }
-        return null;
-      };
-
-      // Try the requested year first
-      let stats = await tryYear(forYear);
-
-      // Fall back to current game year if the requested year has no stats yet
-      if (!stats && forYear !== year) {
-        stats = await tryYear(year);
-      }
-
-      if (stats) {
-        setEmpireStats(stats);
+      const stateResponse = await fetch('/api/game/state', { headers: { Authorization: `Bearer ${sess.sessionToken}` }, cache: 'no-store' });
+      if (!stateResponse.ok) throw new Error('Could not load game capabilities.');
+      const state = await stateResponse.json();
+      if (state.scenarioId === 'cold-war-1949') {
+        const scenarioResponse = await fetch('/api/scenario/cold-war', { headers: { Authorization: `Bearer ${sess.sessionToken}` }, cache: 'no-store' });
+        const scenarioData = await scenarioResponse.json();
+        if (!scenarioResponse.ok) throw new Error(scenarioData.error ?? 'Could not load Cold War capabilities.');
+        setCapabilityStats({ scenarioId: state.scenarioId, coldWarStats: scenarioData.stats ?? {} });
       } else {
-        setStatsError(`No statistics available yet.`);
+        setCapabilityStats({ scenarioId: state.scenarioId ?? 'main', blocCapabilities: state.blocCapabilities ?? {}, blocCapabilitySubstats: state.blocCapabilitySubstats ?? {} });
       }
-    } catch {
-      setStatsError('Failed to load statistics.');
+    } catch (error) {
+      setStatsError(error instanceof Error ? error.message : 'Failed to load capabilities.');
     }
     setLoadingStats(false);
-  }, [year]);
+  }, []);
 
   // ── Switch to a viewed year (updates state + loads content) ─────────────
   const switchToYear = useCallback((yr: number, tab?: typeof activeTab) => {
@@ -287,8 +163,7 @@ export default function ResultsPage() {
     loadSummary(yr);
     const targetTab = tab ?? activeTabRef.current;
     if (targetTab === 'advisors') loadAdvisors(yr);
-    if (targetTab === 'stats') loadStats(yr);
-  }, [loadSummary, loadAdvisors, loadStats]);
+  }, [loadSummary, loadAdvisors]);
 
   // ── Initial load ─────────────────────────────────────────────────────────
   useEffect(() => {
@@ -402,10 +277,10 @@ export default function ResultsPage() {
   useEffect(() => {
     if (activeTab === 'stats' && sessionRef.current) {
       // If no archived year yet, try current game year directly
-      loadStats(viewYear ?? year);
+      loadCapabilityStats();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, viewYear, session, year]);
+  }, [activeTab, session, loadCapabilityStats]);
 
   // ── Clean up advisor poll on unmount ─────────────────────────────────────
   useEffect(() => () => stopAdvisorPoll(), [stopAdvisorPoll]);
@@ -493,7 +368,7 @@ export default function ResultsPage() {
 
             {/* Tabs */}
             <div className="flex gap-1" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 0 }}>
-              {([['summary', 'World Summary'], ['advisors', 'Classified Intel'], ['stats', 'Empire Stats'], ['archive', 'Archive']] as const).map(([t, label]) => (
+              {([['summary', 'World Summary'], ['advisors', 'Classified Intel'], ['stats', 'Capabilities'], ['archive', 'Archive']] as const).map(([t, label]) => (
                 <button
                   key={t}
                   onClick={() => setActiveTab(t)}
@@ -591,41 +466,31 @@ export default function ResultsPage() {
               </div>
             )}
 
-            {/* Empire Stats tab */}
+            {/* National capabilities tab */}
             {activeTab === 'stats' && (
               <div className="card space-y-4">
                 {!session ? (
-                  <div className="text-center py-8">
-                    <p style={{ color: 'var(--text2)' }}>Login to view your empire statistics.</p>
-                    <Link href="/login" className="btn-primary inline-block mt-4">Empire Login</Link>
-                  </div>
+                  <div className="text-center py-8"><p style={{ color: 'var(--text2)' }}>Login to view your national capabilities.</p><Link href="/login" className="btn-primary inline-block mt-4">Empire Login</Link></div>
                 ) : loadingStats ? (
-                  <div className="text-center py-8 space-y-2">
-                    <div className="inline-block w-6 h-6 border-2 rounded-full animate-spin" style={{ borderColor: 'var(--accent)', borderTopColor: 'transparent' }} />
-                    <p className="text-sm" style={{ color: 'var(--text2)' }}>Loading statistics…</p>
-                  </div>
+                  <div className="text-center py-8"><p className="text-sm" style={{ color: 'var(--text2)' }}>Loading capabilities…</p></div>
                 ) : statsError ? (
-                  <div className="space-y-3">
-                    <p className="text-sm" style={{ color: 'var(--text2)' }}>{statsError}</p>
-                    {viewYear !== null && (
-                      <button className="btn-primary" onClick={() => loadStats(viewYear!)}>Retry</button>
-                    )}
-                  </div>
-                ) : empireStats ? (
-                  <StatsSheet stats={empireStats} empireName={session.empireName} year={viewYear} />
-                ) : viewYear === null ? (
-                  <p style={{ color: 'var(--text2)' }}>No turn results available yet.</p>
-                ) : (
-                  <div className="text-center py-8">
-                    <button className="btn-primary" onClick={() => loadStats(viewYear!)} disabled={loadingStats}>
-                      Load Empire Statistics
-                    </button>
-                  </div>
+                  <div className="space-y-3"><p className="text-sm" style={{ color: 'var(--text2)' }}>{statsError}</p><button className="btn-primary" onClick={loadCapabilityStats}>Retry</button></div>
+                ) : capabilityStats ? (() => {
+                  const ownStats = capabilityStats.scenarioId === 'cold-war-1949'
+                    ? capabilityStats.coldWarStats?.[session.empireName]
+                    : (() => {
+                        const headline = capabilityStats.blocCapabilities?.[session.empireName];
+                        const detail = capabilityStats.blocCapabilitySubstats?.[session.empireName];
+                        return headline && detail ? { ...headline, militarySubstats: detail.military, economicSubstats: detail.economic } : undefined;
+                      })();
+                  return ownStats ? <CapabilitySheet stats={ownStats} empireName={session.empireName} year={year} /> : <p className="text-sm" style={{ color: 'var(--text2)' }}>No capability record was found for {session.empireName} in this scenario.</p>;
+                })() : (
+                  <div className="text-center py-8"><button className="btn-primary" onClick={loadCapabilityStats}>Load National Capabilities</button></div>
                 )}
               </div>
             )}
 
-            {/* Archive tab */}
+{/* Archive tab */}
             {activeTab === 'archive' && (
               <div className="card space-y-2">
                 <p className="label mb-3">Turn Archive</p>

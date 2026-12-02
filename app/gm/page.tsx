@@ -10,6 +10,7 @@ const WorldMap = dynamic(() => import('@/components/WorldMap'), { ssr: false });
 interface Player { name: string; empire: string; color: string; status: string; passwordHash: string; territories: string[]; eliminatedYear?: number; }
 
 type Tab = 'overview' | 'actions' | 'processing' | 'pk' | 'advisors' | 'players' | 'chats' | 'mapupdate' | 'warchest' | 'stats' | 'reset';
+type CapabilityRecord = { military: number; economic: number; militarySubstats: Record<string, number>; economicSubstats: Record<string, number> };
 
 export default function GMPage() {
   const [gmPassword, setGmPassword] = useState('');
@@ -23,7 +24,7 @@ export default function GMPage() {
   const [actions, setActions] = useState<Record<string, string>>({});
   const [prevPK, setPrevPK] = useState('');
   const [processing, setProcessing] = useState(false);
-  const [processPhase, setProcessPhase] = useState<'pk' | 'news' | 'advisors' | 'pk-regen' | 'map-gen' | 'stats' | null>(null);
+  const [processPhase, setProcessPhase] = useState<'pk' | 'news' | 'advisors' | 'pk-regen' | 'map-gen' | null>(null);
   const [phase1Done, setPhase1Done] = useState(false);
   const [phase2Done, setPhase2Done] = useState(false);
   const [phase3Done, setPhase3Done] = useState(false);
@@ -103,6 +104,8 @@ export default function GMPage() {
   const [turnOpen, setTurnOpen] = useState(true);
   const [gameWinner, setGameWinner] = useState<{ name: string; reason: string } | null>(null);
   const [blocCapabilities, setBlocCapabilities] = useState<Record<string, { military: number; economic: number }>>({});
+  const [blocCapabilitySubstats, setBlocCapabilitySubstats] = useState<Record<string, { military: Record<string, number>; economic: Record<string, number> }>>({});
+  const [coldWarStats, setColdWarStats] = useState<Record<string, CapabilityRecord> | null>(null);
   const [worldNews, setWorldNews] = useState('');
   const [worldNewsYear, setWorldNewsYear] = useState<number | null>(null);
   const [worldNewsSaving, setWorldNewsSaving] = useState(false);
@@ -179,24 +182,6 @@ export default function GMPage() {
   const [resetKeepSettings, setResetKeepSettings] = useState(true);
   const [resetLoading, setResetLoading] = useState(false);
   const [resetLog, setResetLog] = useState('');
-
-  // Stats generation
-  const [statsLog, setStatsLog] = useState<string[]>([]);
-  const [statsForceInitial, setStatsForceInitial] = useState(false);
-  const [statsEmpireStatus, setStatsEmpireStatus] = useState<Record<string, 'streaming'|'done'|'error'>>({});
-  const [statsEmpireChars, setStatsEmpireChars] = useState<Record<string, number>>({});
-  const [statsEmpireText, setStatsEmpireText] = useState<Record<string, string>>({});
-  const [statsLiveEmpire, setStatsLiveEmpire] = useState<string>('');
-  // Per-nation regen selection (empty = all)
-  const [statsSelectedEmpires, setStatsSelectedEmpires] = useState<string[]>([]);
-  const [statsGenYear, setStatsGenYear] = useState('');
-
-  // GM stats viewer
-  const [gmStatsYear, setGmStatsYear] = useState<string>('');
-  const [gmStatsEmpire, setGmStatsEmpire] = useState('');
-  const [gmStatsData, setGmStatsData] = useState<Record<string, unknown> | null>(null);
-  const [gmStatsLoading, setGmStatsLoading] = useState(false);
-  const [gmStatsError, setGmStatsError] = useState('');
 
   // Manually add player
   const [addPlayerName, setAddPlayerName] = useState('');
@@ -277,6 +262,12 @@ export default function GMPage() {
       setTurnOpen(s.turnOpen !== false);
       setGameWinner(s.winner ? { name: s.winner, reason: s.victoryReason ?? '' } : null);
       setBlocCapabilities(s.blocCapabilities ?? {});
+      setBlocCapabilitySubstats(s.blocCapabilitySubstats ?? {});
+      if (s.scenarioId === 'cold-war-1949') {
+        const scenarioR = await fetch('/api/scenario/cold-war', { headers: h, cache: 'no-store' });
+        if (scenarioR.ok) { const scenarioData = await scenarioR.json(); setColdWarStats(scenarioData.stats ?? null); }
+        else setColdWarStats(null);
+      } else setColdWarStats(null);
     }
 
     if (playersR.ok) {
@@ -693,108 +684,6 @@ export default function GMPage() {
     setYearSaving(false);
   }
 
-  async function runStats(skipExisting = false, targetYear?: number, targetEmpires?: string[]) {
-    setProcessing(true);
-    setProcessPhase('stats');
-    const statsYear = targetYear ?? year;
-    setStatsLog([`━━ Empire Statistics — Year ${statsYear} ━━`]);
-    setStatsEmpireStatus({});
-    setStatsEmpireChars({});
-    setStatsEmpireText({});
-    setStatsLiveEmpire('');
-    setProcessError('');
-
-    const abortController = new AbortController();
-    phaseAbortRef.current = abortController;
-
-    let r: Response;
-    try {
-      r = await fetch(`/api/turns/${statsYear}/stats`, {
-        method: 'POST',
-        headers: headers(),
-        body: JSON.stringify({
-          skipExisting,
-          forceInitial: statsForceInitial,
-          ...(targetEmpires && targetEmpires.length > 0 ? { empires: targetEmpires } : {}),
-        }),
-        signal: abortController.signal,
-      });
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') return;
-      setProcessError('Network error — could not reach stats server.');
-      setProcessing(false);
-      setProcessPhase(null);
-      return;
-    }
-
-    if (!r.ok || !r.body) {
-      const errData = await r.json().catch(() => ({}));
-      setProcessError(errData.error ?? 'Failed to start stats generation.');
-      setProcessing(false);
-      setProcessPhase(null);
-      return;
-    }
-
-    const reader = r.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          try {
-            const event = JSON.parse(line);
-            if (event.type === 'start') {
-              setStatsLog(l => [...l, `Generating stats for ${event.total} empires…`]);
-            } else if (event.type === 'empire_start') {
-              setStatsLog(l => [...l, `  ⟳ ${event.empire}${event.isInitial ? ' (baseline)' : ''}`]);
-              setStatsEmpireStatus(m => ({ ...m, [event.empire]: 'streaming' }));
-              setStatsLiveEmpire(e => e || event.empire);
-            } else if (event.type === 'token') {
-              setStatsEmpireChars(m => ({ ...m, [event.empire]: (m[event.empire] ?? 0) + (event.text?.length ?? 0) }));
-              setStatsEmpireText(m => ({ ...m, [event.empire]: (m[event.empire] ?? '') + (event.text ?? '') }));
-            } else if (event.type === 'empire_done') {
-              setStatsLog(l => [...l, `  ✓ ${event.empire}`]);
-              setStatsEmpireStatus(m => ({ ...m, [event.empire]: 'done' }));
-            } else if (event.type === 'skipped') {
-              setStatsLog(l => [...l, `  ↷ ${event.empire} (already has stats — skipped)`]);
-              setStatsEmpireStatus(m => ({ ...m, [event.empire]: 'done' }));
-            } else if (event.type === 'empire_error') {
-              setStatsLog(l => [...l, `  ✗ ${event.empire} — ${event.error}`]);
-              setStatsEmpireStatus(m => ({ ...m, [event.empire]: 'error' }));
-            } else if (event.type === 'done') {
-              setStatsLog(l => [...l, `✓ Phase 4 complete. ${event.succeeded} succeeded, ${event.failed} failed.`]);
-            } else if (event.type === 'error') {
-              setProcessError(event.error);
-            }
-          } catch { /* malformed line */ }
-        }
-      }
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') return;
-      setProcessError(`Stats stream error: ${e}`);
-    }
-
-    // Any empire still in 'streaming' state never got its empire_done — stream ended early.
-    setStatsEmpireStatus(prev => {
-      const next = { ...prev };
-      for (const empire of Object.keys(next)) {
-        if (next[empire] === 'streaming') next[empire] = 'error';
-      }
-      return next;
-    });
-
-    phaseAbortRef.current = null;
-    setProcessing(false);
-    setProcessPhase(null);
-  }
-
   async function doBiddingAction(action: 'open' | 'close' | 'confirm') {
     if (action === 'confirm' && !confirm('Finalize all bids and assign territories? This cannot be undone.')) return;
     setBiddingAction(action);
@@ -819,34 +708,6 @@ export default function GMPage() {
     setBiddingAction(null);
     await loadAll();
   }
-
-  async function loadGmStats() {
-    const targetYear = parseInt(gmStatsYear) || year;
-    setGmStatsLoading(true);
-    setGmStatsError('');
-    setGmStatsData(null);
-    const r = await fetch(`/api/turns/${targetYear}/stats`, { headers: headers() });
-    const usedYear = targetYear;
-    if (!r.ok) {
-      const d = await r.json().catch(() => ({}));
-      setGmStatsError(d.error ?? `No stats found for Year ${targetYear}.`);
-    } else {
-      const d = await r.json();
-      const statsObj = d.stats ?? {};
-      const empires = Object.keys(statsObj);
-      if (empires.length === 0) {
-        setGmStatsError(`No empire stats have been generated for Year ${usedYear} yet.`);
-      } else {
-        if (usedYear !== targetYear) setGmStatsYear(String(usedYear));
-        setGmStatsData(statsObj);
-        if (!gmStatsEmpire || !statsObj[gmStatsEmpire]) {
-          setGmStatsEmpire(empires[0]);
-        }
-      }
-    }
-    setGmStatsLoading(false);
-  }
-
 
   async function renameGame(gameId: string, currentName: string) {
     const newName = window.prompt(
@@ -1225,7 +1086,7 @@ async function runAlerts(targetYear: number) {
     ['chats', 'Intercept All Transmissions'],
     ['mapupdate', 'Map Update'],
     ['warchest', 'War Chest'],
-    ['stats', 'Empire Stats'],
+    ['stats', 'Capabilities'],
     ['reset', '⚠ Reset Game'],
   ];
 
@@ -1325,7 +1186,7 @@ async function runAlerts(targetYear: number) {
           </div>
         )}
 
-        {gamesList.find(game => game.id === currentGameId)?.scenarioId === 'cold-war-1949' && (
+        {tab === 'overview' && gamesList.find(game => game.id === currentGameId)?.scenarioId === 'cold-war-1949' && (
           <section className="card space-y-3">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
@@ -1550,23 +1411,7 @@ async function runAlerts(targetYear: number) {
                         {biddingAction === 'open' ? 'Opening…' : '🏛 Open Bidding'}
                       </button>
                     </div>
-                    <div className="pt-1" style={{ borderTop: '1px solid var(--border)' }}>
-                      <button
-                        className="btn-ghost text-sm w-full py-2"
-                        onClick={() => runStats(false, year)}
-                        disabled={processing}
-                      >
-                        {processing && processPhase === 'stats'
-                          ? '📊 Generating stats… do not close'
-                          : `📊 Generate Empire Stats (Year ${year})`}
-                      </button>
-                      {statsLog.length > 0 && processPhase === 'stats' && (
-                        <div className="text-xs font-mono space-y-0.5 max-h-32 overflow-y-auto p-2 rounded mt-2" style={{ background: 'var(--surface2)', color: 'var(--text2)' }}>
-                          {statsLog.map((l, i) => <div key={i}>{l}</div>)}
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                                      </div>
                 )}
 
                 {biddingLog && (
@@ -2512,63 +2357,9 @@ https://github.com/salinasjon2200-glitch/Empires
                 </button>
               </div>
 
-              {/* Phase 4 — Empire Statistics */}
-              <div className="card space-y-2" style={{ borderColor: phase3Done ? 'var(--accent)' : 'var(--border)', opacity: phase3Done || (processing && processPhase === 'stats') ? 1 : 0.6 }}>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-sm display-font" style={{ color: 'var(--accent)', letterSpacing: '0.05em' }}>
-                      PHASE 4 — Empire Statistics
-                    </p>
-                    <p className="text-xs mt-0.5" style={{ color: 'var(--text2)' }}>
-                      Generates full stat sheets for all active empires using the PK document. First-time generation uses web search for real-world baseline data. ~3–5 min.
-                    </p>
-                  </div>
-                  {!phase3Done && !processing && (
-                    <button className="btn-ghost text-xs flex-shrink-0" style={{ fontSize: '0.65rem', padding: '0.25rem 0.6rem' }}
-                      title="Unlock Phase 4 without running Phase 3 first"
-                      onClick={() => { setPhase3Done(true); setStatsLog([]); }}>
-                      Force unlock
-                    </button>
-                  )}
-                </div>
-                <button
-                  className="btn-primary w-full py-2"
-                  onClick={() => runStats(false, year - 1)}
-                  disabled={processing || !phase3Done}
-                >
-                  {processing && processPhase === 'stats'
-                    ? 'Phase 4 running… do not close this page'
-                    : !phase3Done ? 'Complete Phase 3 first (or Force unlock →)'
-                    : `↺ Run Phase 4 — ${activePlayers.length} Empire Stat Sheets`}
-                </button>
-                {statsLog.length > 0 && (
-                  <div className="text-xs font-mono space-y-0.5 max-h-40 overflow-y-auto" style={{ color: 'var(--text2)' }}>
-                    {statsLog.map((l, i) => <div key={i}>{l}</div>)}
-                  </div>
-                )}
-                {Object.keys(statsEmpireStatus).length > 0 && (
-                  <div className="space-y-2 mt-2">
-                    <div className="flex flex-wrap gap-1">
-                      {Object.entries(statsEmpireStatus).map(([emp, status]) => (
-                        <button key={emp} onClick={() => setStatsLiveEmpire(emp)}
-                          className="text-xs px-2 py-0.5 rounded font-mono"
-                          style={{
-                            background: statsLiveEmpire === emp ? 'var(--accent)' : 'var(--surface2)',
-                            color: statsLiveEmpire === emp ? '#000' : status === 'done' ? 'var(--success)' : status === 'error' ? 'var(--danger)' : 'var(--accent)',
-                            opacity: status === 'done' ? 0.6 : 1,
-                          }}>
-                          {status === 'done' ? '✓' : status === 'error' ? '✗' : '⟳'} {emp} {statsEmpireChars[emp] ? `(${statsEmpireChars[emp]}ch)` : ''}
-                        </button>
-                      ))}
-                    </div>
-                    {statsLiveEmpire && statsEmpireText[statsLiveEmpire] && (
-                      <pre className="text-xs font-mono p-2 rounded overflow-auto max-h-48 whitespace-pre-wrap break-all"
-                        style={{ background: 'var(--surface2)', color: 'var(--text2)' }}>
-                        {statsEmpireText[statsLiveEmpire]}
-                      </pre>
-                    )}
-                  </div>
-                )}
+              <div className="card space-y-2">
+                <p className="font-semibold text-sm display-font" style={{ color: 'var(--accent)', letterSpacing: '0.05em' }}>NATIONAL CAPABILITIES</p>
+                <p className="text-xs" style={{ color: 'var(--text2)' }}>Military Capability, Economic Vitality, and their ten sub-stats are initialized when the game is created and updated automatically as actions resolve. No separate stats-generation phase is needed.</p>
               </div>
 
               {/* ── Regeneration Tools ── */}
@@ -2647,20 +2438,6 @@ https://github.com/salinasjon2200-glitch/Empires
                       ? 'Generating advisors… do not close'
                       : `📋 Regenerate All Advisor Reports (Year ${year - 1})`}
                   </button>
-                  <button
-                    className="btn-ghost w-full py-2 text-sm"
-                    onClick={() => runStats(false, year)}
-                    disabled={processing}
-                  >
-                    {processing && processPhase === 'stats'
-                      ? 'Generating stats… do not close'
-                      : `📊 Generate Empire Stats (Year ${year})`}
-                  </button>
-                  {statsLog.length > 0 && processPhase === 'stats' && (
-                    <div className="text-xs font-mono space-y-0.5 max-h-40 overflow-y-auto p-2 rounded" style={{ background: 'var(--surface2)', color: 'var(--text2)' }}>
-                      {statsLog.map((l, i) => <div key={i}>{l}</div>)}
-                    </div>
-                  )}
                 </div>
               </div>
 
@@ -3881,296 +3658,46 @@ https://github.com/salinasjon2200-glitch/Empires
           </div>
         )}
 
-        {/* EMPIRE STATS */}
+        {/* NATIONAL CAPABILITIES */}
         {tab === 'stats' && (
           <div className="space-y-4">
-            {/* Generation Controls */}
-            <div className="card space-y-3">
-              <p className="label">Generate / Regenerate Stats</p>
-
-              {/* Year + options row */}
-              <div className="flex gap-4 flex-wrap items-center">
-                <div>
-                  <label className="label">Year</label>
-                  <input
-                    type="number"
-                    className="input text-sm"
-                    style={{ width: '8rem' }}
-                    placeholder={String(year - 1)}
-                    value={statsGenYear}
-                    onChange={e => setStatsGenYear(e.target.value)}
-                  />
-                </div>
-                <label className="flex items-center gap-2 cursor-pointer mt-4">
-                  <input
-                    type="checkbox"
-                    checked={statsForceInitial}
-                    onChange={e => setStatsForceInitial(e.target.checked)}
-                    style={{ width: 14, height: 14 }}
-                  />
-                  <span className="text-sm">Force initial baseline</span>
-                </label>
-              </div>
-
-              {/* Empire selector */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-xs" style={{ color: 'var(--text2)' }}>
-                    Select nations to regenerate — <span style={{ color: 'var(--accent)' }}>{statsSelectedEmpires.length === 0 ? 'all' : statsSelectedEmpires.length} selected</span>
-                  </p>
-                  <button
-                    className="text-xs px-2 py-0.5 rounded"
-                    style={{ background: 'var(--surface2)', color: 'var(--text2)' }}
-                    onClick={() => {
-                      const active = players.filter(p => p.status === 'active');
-                      setStatsSelectedEmpires(sel => sel.length === active.length ? [] : active.map(p => p.empire));
-                    }}
-                  >
-                    {statsSelectedEmpires.length === players.filter(p => p.status === 'active').length ? 'Deselect All' : 'Select All'}
-                  </button>
-                </div>
-                <div className="flex gap-2 flex-wrap">
-                  {players.filter(p => p.status === 'active').sort((a, b) => a.empire.localeCompare(b.empire)).map(p => {
-                    const selected = statsSelectedEmpires.includes(p.empire);
-                    return (
-                      <button
-                        key={p.empire}
-                        onClick={() => setStatsSelectedEmpires(sel =>
-                          sel.includes(p.empire) ? sel.filter(e => e !== p.empire) : [...sel, p.empire]
-                        )}
-                        className="text-xs px-3 py-1 rounded-full border transition-colors"
-                        style={{
-                          background: selected ? (p.color ?? 'var(--accent)') : 'var(--surface2)',
-                          borderColor: selected ? (p.color ?? 'var(--accent)') : 'var(--border)',
-                          color: selected ? '#fff' : 'var(--text2)',
-                        }}
-                      >
-                        {p.empire}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Action buttons */}
-              <div className="flex gap-2 flex-wrap pt-1">
-                <button
-                  className="btn-primary text-sm"
-                  disabled={processing}
-                  onClick={() => runStats(false, statsGenYear ? parseInt(statsGenYear) : year - 1, statsSelectedEmpires)}
-                >
-                  {processing && processPhase === 'stats'
-                    ? '⟳ Generating…'
-                    : statsSelectedEmpires.length > 0
-                      ? `Generate ${statsSelectedEmpires.length} Nation${statsSelectedEmpires.length !== 1 ? 's' : ''}`
-                      : 'Generate All'}
-                </button>
-                <button
-                  className="btn-ghost text-sm"
-                  disabled={processing}
-                  onClick={() => runStats(true, statsGenYear ? parseInt(statsGenYear) : year - 1, statsSelectedEmpires)}
-                >
-                  Skip Existing
-                </button>
-                {processing && processPhase === 'stats' && (
-                  <button
-                    className="btn-ghost text-sm"
-                    style={{ color: 'var(--danger)' }}
-                    onClick={() => { phaseAbortRef.current?.abort(); setProcessing(false); setProcessPhase(null); }}
-                  >
-                    Cancel
-                  </button>
-                )}
-              </div>
-
-              {/* Live log */}
-              {statsLog.length > 0 && (
-                <div className="rounded p-2 text-xs font-mono space-y-0.5" style={{ background: 'var(--surface2)', maxHeight: '10rem', overflowY: 'auto' }}>
-                  {statsLog.map((line, i) => <div key={i} style={{ color: line.startsWith('✗') ? 'var(--danger)' : line.startsWith('✓') ? '#22c55e' : 'var(--text2)' }}>{line}</div>)}
-                </div>
-              )}
-              {processError && processPhase === 'stats' && (
-                <p className="text-xs font-mono" style={{ color: 'var(--danger)' }}>{processError}</p>
-              )}
+            <div className="card space-y-2">
+              <p className="label">National Capabilities — Year {year}</p>
+              <p className="text-xs" style={{ color: 'var(--text2)' }}>Starting values are at most 100. Capabilities can grow beyond 100 and cannot fall below zero. Action resolution uses these stats to determine outcome probabilities and updates them when actions have lasting effects.</p>
             </div>
-
-            {/* Viewer Controls */}
-            <div className="card space-y-3">
-              <p className="label">View Empire Statistics</p>
-              <div className="flex gap-3 flex-wrap items-end">
-                <div>
-                  <label className="label">Year</label>
-                  <input
-                    type="number"
-                    className="input text-sm"
-                    style={{ width: '8rem' }}
-                    placeholder={String(year)}
-                    value={gmStatsYear}
-                    onChange={e => setGmStatsYear(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && loadGmStats()}
-                  />
-                </div>
-                <button className="btn-primary text-sm" onClick={loadGmStats} disabled={gmStatsLoading}>
-                  {gmStatsLoading ? 'Loading…' : 'Load Stats'}
-                </button>
-              </div>
-              {gmStatsError && <p className="text-xs font-mono" style={{ color: 'var(--danger)' }}>{gmStatsError}</p>}
-            </div>
-
-            {/* Empire picker + stats display */}
-            {gmStatsData && Object.keys(gmStatsData).length > 0 && (() => {
-              const empires = Object.keys(gmStatsData).sort();
-              const selectedEmpire = gmStatsEmpire || empires[0];
-              const s = gmStatsData[selectedEmpire] as Record<string, unknown> | undefined;
-              const mil = (s?.military ?? {}) as Record<string, number>;
-              const milTech = (s?.militaryTech ?? {}) as Record<string, number>;
-
-              const techLabel = (n: number) => n === 0 ? '2025-avg' : n > 0 ? `+${n}yr` : `${n}yr`;
-              const fmt = (n: unknown) => {
-                const num = Number(n ?? 0);
-                if (num >= 1000) return `$${(num / 1000).toFixed(1)}T`;
-                return `$${num.toFixed(0)}B`;
-              };
-
-              return (
-                <div className="space-y-4">
-                  {/* Empire selector */}
-                  <div className="flex gap-2 flex-wrap">
-                    {empires.map(emp => {
-                      const p = players.find(pl => pl.empire === emp);
-                      return (
-                        <button
-                          key={emp}
-                          onClick={() => setGmStatsEmpire(emp)}
-                          className="text-xs px-3 py-1.5 rounded-full border transition-colors"
-                          style={{
-                            background: selectedEmpire === emp ? (p?.color ?? 'var(--accent)') : 'var(--surface2)',
-                            borderColor: selectedEmpire === emp ? (p?.color ?? 'var(--accent)') : 'var(--border)',
-                            color: selectedEmpire === emp ? '#fff' : 'var(--text)',
-                            opacity: selectedEmpire === emp ? 1 : 0.8,
-                          }}
-                        >
-                          {emp}
-                        </button>
-                      );
-                    })}
+            {coldWarStats ? Object.entries(coldWarStats).map(([nation, stats]) => (
+              <div key={nation} className="card space-y-4">
+                <h3 className="text-lg font-bold">{nation}</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div><p className="label">Military Capability — {stats.military.toFixed(1)}</p>
+                    {Object.entries(stats.militarySubstats).map(([key, value]) => <div key={key} className="flex justify-between text-sm py-1 border-b" style={{ borderColor: 'var(--border)' }}><span>{key.replace(/([A-Z])/g, ' $1')}</span><strong className="font-mono">{value.toFixed(1)}</strong></div>)}
                   </div>
-
-                  {s && (
-                    <div className="card space-y-4">
-                      <div className="flex items-center justify-between flex-wrap gap-2">
-                        <p className="display-font text-lg font-black" style={{ color: players.find(pl => pl.empire === selectedEmpire)?.color ?? 'var(--accent)' }}>
-                          {selectedEmpire}
-                        </p>
-                        <p className="text-xs font-mono" style={{ color: 'var(--text2)' }}>
-                          Year {String((s.generatedYear ?? gmStatsYear) || year)} stats
-                          {s.isInitial ? ' · initial baseline' : ''}
-                        </p>
-                      </div>
-
-                      {/* Economy */}
-                      <div>
-                        <p className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text2)' }}>Economy</p>
-                        <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-1 text-sm">
-                          {[
-                            ['GDP', fmt(s.gdp)],
-                            ['GDP/capita', `$${Number(s.gdpPerCapita ?? 0).toFixed(1)}K`],
-                            ['Area', `${Number(s.areaSqMiles ?? 0).toFixed(1)}K sq mi`],
-                            ['Population', `${Number(s.population ?? 0).toFixed(1)}M`],
-                            ['Birth Rate', `${Number(s.birthRate ?? 0).toFixed(1)}/1000`],
-                            ['Inflation', `${Number(s.inflationRate ?? 0).toFixed(1)}%`],
-                            ['Interest Rate', `${Number(s.interestRate ?? 0).toFixed(1)}%`],
-                            ['Revenue', fmt(s.revenue)],
-                            ['Spending', fmt(s.spending)],
-                            ['Debt', fmt(s.debt)],
-                            ['Trade Surplus', fmt(s.tradeSurplus)],
-                            ['Stock Market', String(s.stockMarket ?? '')],
-                            ['Technology', techLabel(Number(s.technologyYears ?? 0))],
-                          ].map(([label, val]) => (
-                            <div key={label} className="flex justify-between gap-2 py-0.5" style={{ borderBottom: '1px solid var(--border)' }}>
-                              <span style={{ color: 'var(--text2)' }}>{label}</span>
-                              <span className="font-mono font-semibold" style={{ color: 'var(--text)' }}>{val}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Society */}
-                      <div>
-                        <p className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text2)' }}>Society</p>
-                        <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-1 text-sm">
-                          {[
-                            ['Government', String(s.governmentType ?? '')],
-                            ['Social Cohesion', String(s.socialCohesion ?? '')],
-                            ['Public Approval', `${s.publicApproval ?? 0}%`],
-                            ['Space Program', String(s.spaceProgram ?? 'None')],
-                          ].map(([label, val]) => (
-                            <div key={label} className="flex justify-between gap-2 py-0.5" style={{ borderBottom: '1px solid var(--border)' }}>
-                              <span style={{ color: 'var(--text2)' }}>{label}</span>
-                              <span className="font-semibold" style={{ color: 'var(--text)' }}>{val}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Military */}
-                      <div>
-                        <p className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text2)' }}>Military</p>
-                        <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-1 text-sm">
-                          {[
-                            ['Intelligence', String(s.intelligence ?? '')],
-                            ['Training', String(s.trainingLevel ?? '')],
-                            ['Supply', String(s.militarySupply ?? '')],
-                            ['Infantry (k)', String(mil.infantry ?? 0)],
-                            ['Armor', String(mil.armor ?? 0)],
-                            ['Artillery', String(mil.artillery ?? 0)],
-                            ['Fighters', String(mil.fighters ?? 0)],
-                            ['Bombers', String(mil.bombers ?? 0)],
-                            ['Anti-Air', String(mil.antiAir ?? 0)],
-                            ['Navy', String(mil.navy ?? 0)],
-                            ['Nukes', String(mil.nukes ?? 0)],
-                            ['Missiles', String(mil.missiles ?? 0)],
-                            ['Anti-Missiles', String(mil.antiMissiles ?? 0)],
-                          ].map(([label, val]) => (
-                            <div key={label} className="flex justify-between gap-2 py-0.5" style={{ borderBottom: '1px solid var(--border)' }}>
-                              <span style={{ color: 'var(--text2)' }}>{label}</span>
-                              <span className="font-mono font-semibold" style={{ color: 'var(--text)' }}>{val}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Military Tech */}
-                      <div>
-                        <p className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text2)' }}>Military Technology</p>
-                        <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-1 text-sm">
-                          {(['infantry','armor','artillery','fighters','bombers','antiAir','navy','nukes','missiles','antiMissiles'] as const).map(k2 => (
-                            <div key={k2} className="flex justify-between gap-2 py-0.5" style={{ borderBottom: '1px solid var(--border)' }}>
-                              <span style={{ color: 'var(--text2)' }}>{k2}</span>
-                              <span className="font-mono font-semibold" style={{ color: milTech[k2] > 0 ? '#22c55e' : milTech[k2] < 0 ? 'var(--danger)' : 'var(--text)' }}>
-                                {techLabel(milTech[k2] ?? 0)}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* GM Notes */}
-                      {!!s.gmNotes && (
-                        <div className="rounded p-3 text-sm" style={{ background: 'var(--surface2)', borderLeft: '3px solid var(--accent)' }}>
-                          <p className="text-xs font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--accent)' }}>Analyst Notes</p>
-                          <p style={{ color: 'var(--text)' }}>{String(s.gmNotes)}</p>
-                        </div>
-                      )}
+                  <div><p className="label">Economic Vitality — {stats.economic.toFixed(1)}</p>
+                    {Object.entries(stats.economicSubstats).map(([key, value]) => <div key={key} className="flex justify-between text-sm py-1 border-b" style={{ borderColor: 'var(--border)' }}><span>{key.replace(/([A-Z])/g, ' $1')}</span><strong className="font-mono">{value.toFixed(1)}</strong></div>)}
+                  </div>
+                </div>
+              </div>
+            )) : Object.entries(blocCapabilities).map(([nation, stats]) => {
+              const substats = blocCapabilitySubstats[nation];
+              return (
+                <div key={nation} className="card space-y-4">
+                  <h3 className="text-lg font-bold">{nation}</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div><p className="label">Military Capability — {stats.military.toFixed(1)}</p>
+                      {Object.entries(substats?.military ?? {}).map(([key, value]) => <div key={key} className="flex justify-between text-sm py-1 border-b" style={{ borderColor: 'var(--border)' }}><span>{key.replace(/([A-Z])/g, ' $1')}</span><strong className="font-mono">{value.toFixed(1)}</strong></div>)}
                     </div>
-                  )}
+                    <div><p className="label">Economic Vitality — {stats.economic.toFixed(1)}</p>
+                      {Object.entries(substats?.economic ?? {}).map(([key, value]) => <div key={key} className="flex justify-between text-sm py-1 border-b" style={{ borderColor: 'var(--border)' }}><span>{key.replace(/([A-Z])/g, ' $1')}</span><strong className="font-mono">{value.toFixed(1)}</strong></div>)}
+                    </div>
+                  </div>
                 </div>
               );
-            })()}
+            })}
+            {!coldWarStats && Object.keys(blocCapabilities).length === 0 && <div className="card text-sm" style={{ color: 'var(--text2)' }}>Capability data is not available yet. Refresh the dashboard to reload this game's current state.</div>}
           </div>
         )}
 
-        {/* RESET GAME */}
+{/* RESET GAME */}
         {tab === 'reset' && (
           <div className="space-y-4">
 
@@ -4307,10 +3834,9 @@ https://github.com/salinasjon2200-glitch/Empires
 
                       // Clear any stats from the previous game/reset
                       // that are still being displayed in the browser.
-                      setGmStatsData(null);
-                      setGmStatsEmpire('');
-                      setGmStatsError('');
-                      setGmStatsYear('');
+                      setBlocCapabilities({});
+                      setBlocCapabilitySubstats({});
+                      setColdWarStats(null);
                     } else {
                       setResetLog(`✗ Error: ${d.error}`);
                     }
