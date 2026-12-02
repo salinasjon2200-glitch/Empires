@@ -125,12 +125,13 @@ export default function ColdWarPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    let token = '';
-    try {
-      const session = JSON.parse(localStorage.getItem('empires-player') || 'null');
-      token = session?.sessionToken || '';
-    } catch {}
-    if (!token) token = localStorage.getItem('empires-gm') || '';
+    let token = localStorage.getItem('empires-gm') || '';
+    if (!token) {
+      try {
+        const session = JSON.parse(localStorage.getItem('empires-player') || 'null');
+        token = session?.sessionToken || '';
+      } catch {}
+    }
     if (!token) {
       setError('Log in as a Cold War player or GM to view this scenario.');
       setLoading(false);
