@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
     scenarioId: normalizedScenario,
     crisesEnabled: effectiveCrisesEnabled,
     contentMode: contentMode ?? 'unrestricted',
-    setupMode: setupMode ?? 'bidding',
+    setupMode: 'random',
     warChestPerPlayer: warChestPerPlayer ?? 0.25,
     createdAt: Date.now(),
     status: 'active',

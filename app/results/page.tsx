@@ -1,7 +1,6 @@
 'use client';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import dynamic from 'next/dynamic';
-import ChatSidebar from '@/components/ChatSidebar';
 import Link from 'next/link';
 
 const WorldMap = dynamic(() => import('@/components/WorldMap'), { ssr: false });
@@ -60,7 +59,6 @@ export default function ResultsPage() {
   const [newResultBanner, setNewResultBanner] = useState<number | null>(null);
   const [awaitingResults, setAwaitingResults] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [biddingLive, setBiddingLive] = useState(false);
 
   // Refs for stale-closure-safe access inside intervals/callbacks
   const viewYearRef = useRef<number | null>(null);
@@ -181,7 +179,6 @@ export default function ResultsPage() {
       } catch { localStorage.removeItem('empires-player'); }
     }
 
-    fetch('/api/bidding/state').then(r => r.ok ? r.json() : null).then(d => { if (d) setBiddingLive(d.open ?? false); }).catch(() => {});
 
     Promise.all([
       fetch('/api/map/territories').then(r => r.json()),
@@ -218,13 +215,11 @@ export default function ResultsPage() {
   useEffect(() => {
     const timer = setInterval(async () => {
       try {
-        const [archR, stateR, mapR, bidR] = await Promise.all([
+        const [archR, stateR, mapR] = await Promise.all([
           fetch('/api/game/archive').then(r => r.json()),
           fetch('/api/game/state').then(r => r.json()),
           fetch('/api/map/territories').then(r => r.json()),
-          fetch('/api/bidding/state').then(r => r.ok ? r.json() : null).catch(() => null),
         ]);
-        if (bidR) setBiddingLive(bidR.open ?? false);
         const archYears: number[] = (archR.archive ?? []).sort((a: number, b: number) => b - a);
         const yr: number = stateR.currentYear ?? 2032;
         const newLatest = archYears[0] ?? null;
@@ -344,20 +339,6 @@ export default function ResultsPage() {
               View →
             </button>
             <button onClick={() => setNewResultBanner(null)} style={{ color: 'var(--text2)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '1rem', lineHeight: 1 }}>✕</button>
-          </div>
-        )}
-
-        {/* Live bidding banner */}
-        {biddingLive && session && (
-          <div className="card flex items-center justify-between gap-3" style={{ borderColor: 'var(--accent)', background: 'rgba(0,212,255,0.05)' }}>
-            <div className="flex items-center gap-3">
-              <span className="inline-block w-2 h-2 rounded-full animate-pulse flex-shrink-0" style={{ background: 'var(--accent)' }} />
-              <div>
-                <p className="font-semibold text-sm display-font" style={{ color: 'var(--accent)', letterSpacing: '0.06em' }}>TERRITORY BIDDING IS LIVE</p>
-                <p className="text-xs mt-0.5" style={{ color: 'var(--text2)' }}>Bidding is open. Place or raise bids before time runs out.</p>
-              </div>
-            </div>
-            <Link href="/bid" className="btn-primary text-sm flex-shrink-0">Bid Now →</Link>
           </div>
         )}
 
@@ -547,14 +528,6 @@ export default function ResultsPage() {
         </div>
       </div>
 
-      {session && (
-        <ChatSidebar
-          sessionToken={session.sessionToken}
-          playerName={session.playerName}
-          empireName={session.empireName}
-          color={session.color}
-        />
-      )}
     </div>
   );
 }

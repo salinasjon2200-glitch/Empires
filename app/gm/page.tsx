@@ -1,7 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
-import ChatSidebar from '@/components/ChatSidebar';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
@@ -9,7 +8,7 @@ const WorldMap = dynamic(() => import('@/components/WorldMap'), { ssr: false });
 
 interface Player { name: string; empire: string; color: string; status: string; passwordHash: string; territories: string[]; eliminatedYear?: number; }
 
-type Tab = 'overview' | 'actions' | 'processing' | 'pk' | 'advisors' | 'players' | 'chats' | 'mapupdate' | 'warchest' | 'stats' | 'reset';
+type Tab = 'overview' | 'actions' | 'processing' | 'pk' | 'advisors' | 'players' | 'mapupdate' | 'warchest' | 'stats' | 'reset';
 type CapabilityRecord = { military: number; economic: number; militarySubstats: Record<string, number>; economicSubstats: Record<string, number> };
 
 export default function GMPage() {
@@ -33,7 +32,6 @@ export default function GMPage() {
   const [streamingText, setStreamingText] = useState('');
   const [streamingStep, setStreamingStep] = useState(0);
   const [advisorProgress, setAdvisorProgress] = useState({ index: 0, total: 0 });
-  const [allChats, setAllChats] = useState<{ public: unknown[]; private: Record<string, unknown[]>; groups: Record<string, unknown> } | null>(null);
   const [eliminateTarget, setEliminateTarget] = useState('');
   const [resetPasswordTarget, setResetPasswordTarget] = useState('');
   const [resetPasswordValue, setResetPasswordValue] = useState('');
@@ -96,7 +94,6 @@ export default function GMPage() {
   const [newGameCrisesEnabled, setNewGameCrisesEnabled] = useState(true);
   const [newGameInitialAICompute, setNewGameInitialAICompute] = useState('');
   const [newGameContent, setNewGameContent] = useState<'unrestricted' | 'school'>('unrestricted');
-  const [newGameSetup, setNewGameSetup] = useState<'bidding' | 'random'>('bidding');
   const [creatingGame, setCreatingGame] = useState(false);
   const [randomPool, setRandomPool] = useState<string[]>([]);
   const [randomAssignments, setRandomAssignments] = useState<Array<{ playerName: string; empire: string; color: string; country: string }>>([]);
@@ -165,20 +162,10 @@ export default function GMPage() {
   const [advisorRegenConsoleLabels, setAdvisorRegenConsoleLabels] = useState<string[]>(['', '', '']);
 
   // Bidding control
-  const [biddingOpen, setBiddingOpen] = useState(false);
-  const [biddingClosesAt, setBiddingClosesAt] = useState<number | null>(null);
-  const [biddingBids, setBiddingBids] = useState<Record<string, { playerName: string; empireName: string; amount: number }>>({});
-  const [biddingPoints, setBiddingPoints] = useState<Record<string, number>>({});
-  const [biddingMinutes, setBiddingMinutes] = useState('');
-  const [biddingAction, setBiddingAction] = useState<string | null>(null);
-  const [biddingLog, setBiddingLog] = useState('');
-  const [biddingCountdown, setBiddingCountdown] = useState('');
 
   // Reset game
   const [resetConfirm, setResetConfirm] = useState('');
   const [resetStartYear, setResetStartYear] = useState(2032);
-  const [resetOpenBidding, setResetOpenBidding] = useState(false);
-  const [resetBiddingDeadline, setResetBiddingDeadline] = useState('');  // datetime-local string
   const [resetKeepSettings, setResetKeepSettings] = useState(true);
   const [resetLoading, setResetLoading] = useState(false);
   const [resetLog, setResetLog] = useState('');
@@ -300,16 +287,6 @@ export default function GMPage() {
       setWarChest(d.warChest);
     }
 
-    // Bidding state
-    const bidR = await fetch('/api/bidding/state', { headers: h });
-    if (bidR.ok) {
-      const d = await bidR.json();
-      setBiddingOpen(d.open ?? false);
-      setBiddingClosesAt(d.closesAt ?? null);
-      setBiddingBids(d.bids ?? {});
-      setBiddingPoints(d.points ?? {});
-    }
-
     // Phase 1 always saves PK to turn:(currentYear-1) because it advances
     // the year before streaming. Only check currentYear-1.
     if (stateR.ok) {
@@ -391,23 +368,6 @@ export default function GMPage() {
 
   useEffect(() => { loadAll(); }, [loadAll]);
 
-  // Bidding countdown ticker
-  useEffect(() => {
-    if (!biddingOpen || !biddingClosesAt) { setBiddingCountdown(''); return; }
-    const tick = () => {
-      const ms = biddingClosesAt - Date.now();
-      if (ms <= 0) { setBiddingCountdown('CLOSED'); return; }
-      const totalSec = Math.floor(ms / 1000);
-      const h = Math.floor(totalSec / 3600);
-      const m = Math.floor((totalSec % 3600) / 60);
-      const s = totalSec % 60;
-      setBiddingCountdown(h > 0 ? `${h}h ${m}m ${s}s` : `${m}m ${s}s`);
-    };
-    tick();
-    const t = setInterval(tick, 1000);
-    return () => clearInterval(t);
-  }, [biddingOpen, biddingClosesAt]);
-
   // Load games list
   useEffect(() => {
     if (!authed || gamesLoaded) return;
@@ -453,18 +413,6 @@ export default function GMPage() {
     await loadWarChest();
     setWcDeducting(false);
   }
-
-  async function loadChats() {
-    const r = await fetch('/api/chat/all', { headers: headers() });
-    if (r.ok) setAllChats(await r.json());
-  }
-
-  async function deleteMsg(target: string, messageId: string) {
-    await fetch('/api/chat/all', { method: 'DELETE', headers: headers(), body: JSON.stringify({ target, messageId }) });
-    await loadChats();
-  }
-
-  useEffect(() => { if (tab === 'chats' && authed) loadChats(); }, [tab, authed]);
 
   // Refresh actions + player list when switching to actions tab, then poll every 15s
   const refreshActions = useCallback(async () => {
@@ -684,31 +632,6 @@ export default function GMPage() {
     setYearSaving(false);
   }
 
-  async function doBiddingAction(action: 'open' | 'close' | 'confirm') {
-    if (action === 'confirm' && !confirm('Finalize all bids and assign territories? This cannot be undone.')) return;
-    setBiddingAction(action);
-    setBiddingLog('');
-    const openMinutes = parseInt(biddingMinutes) || 0;
-    const r = await fetch('/api/bidding/close', {
-      method: 'POST',
-      headers: headers(),
-      body: JSON.stringify({ action, openMinutes }),
-    });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      setBiddingLog(`Error: ${d.error ?? 'Unknown'}`);
-    } else if (action === 'open') {
-      setBiddingLog(d.closesAt ? `Bidding open — closes at ${new Date(d.closesAt).toLocaleTimeString()}` : 'Bidding open (no timer)');
-    } else if (action === 'close') {
-      setBiddingLog('Bidding closed.');
-    } else if (action === 'confirm') {
-      const count = Object.keys(d.territories ?? {}).length;
-      setBiddingLog(`✓ Territories assigned: ${count} countries allocated.`);
-    }
-    setBiddingAction(null);
-    await loadAll();
-  }
-
   async function renameGame(gameId: string, currentName: string) {
     const newName = window.prompt(
       `Rename game "${currentName}" to:`,
@@ -763,7 +686,7 @@ async function deleteGame(
   // FIRST CONFIRMATION
   const confirmed = window.confirm(
     `PERMANENTLY DELETE "${gameName}"?\n\n` +
-    `This will permanently delete ALL data belonging to this game, including players, turns, Perfect Knowledge, advisors, capabilities, maps, chats, bidding, and everything else.\n\n` +
+    `This will permanently delete ALL data belonging to this game, including players, turns, Perfect Knowledge, advisors, capabilities, and maps.\n\n` +
     `THIS CANNOT BE UNDONE.\n\n` +
     `Click OK to continue or Cancel to keep the game.`
   );
@@ -1079,7 +1002,6 @@ async function runAlerts(targetYear: number) {
     ['pk', 'Perfect Knowledge'],
     ['advisors', 'Advisor Reports'],
     ['players', 'Empire Management'],
-    ['chats', 'Intercept All Transmissions'],
     ['mapupdate', 'Map Update'],
     ['warchest', 'War Chest'],
     ['stats', 'Capabilities'],
@@ -1267,152 +1189,6 @@ async function runAlerts(targetYear: number) {
                 <p className="label mb-2">Active Empires</p>
                 <p className="text-2xl font-bold">{activePlayers.length}</p>
                 <p className="text-sm mt-1" style={{ color: 'var(--text2)' }}>{players.filter(p => p.status === 'eliminated').length} eliminated</p>
-              </div>
-
-              {/* Bidding Control */}
-              <div className="md:col-span-2 lg:col-span-3 card space-y-3" style={{ borderColor: biddingOpen ? 'var(--accent)' : Object.keys(biddingBids).length > 0 ? 'var(--warning)' : 'var(--border)' }}>
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div>
-                    <p className="label" style={{ color: biddingOpen ? 'var(--accent)' : 'var(--text2)' }}>
-                      🏛 Territory Bidding
-                      {biddingOpen
-                        ? <span className="ml-2 badge badge-success" style={{ fontSize: '0.6rem' }}>LIVE</span>
-                        : Object.keys(biddingBids).length > 0
-                          ? <span className="ml-2 badge" style={{ fontSize: '0.6rem', background: 'var(--warning)', color: '#000' }}>CLOSED — PENDING CONFIRMATION</span>
-                          : null}
-                    </p>
-                    <p className="text-xs mt-0.5" style={{ color: 'var(--text2)' }}>
-                      {biddingOpen
-                        ? `${Object.keys(biddingBids).length} active bid${Object.keys(biddingBids).length !== 1 ? 's' : ''} across ${Object.keys(biddingPoints).length} player${Object.keys(biddingPoints).length !== 1 ? 's' : ''} — bidding is live, players can still place bids`
-                        : Object.keys(biddingBids).length > 0
-                          ? `Bidding closed. ${Object.keys(biddingBids).length} bids pending. Review below then confirm to assign territories.`
-                          : 'Open bidding to let players claim starting territories.'}
-                    </p>
-                  </div>
-                  {biddingOpen && biddingCountdown && (
-                    <div className="text-center">
-                      <p className="text-xs" style={{ color: 'var(--text2)' }}>Time remaining</p>
-                      <p className="font-mono font-bold text-lg" style={{ color: biddingCountdown === 'CLOSED' ? 'var(--danger)' : 'var(--accent)' }}>{biddingCountdown}</p>
-                    </div>
-                  )}
-                </div>
-
-                {/* ── PHASE A: Bidding is LIVE — show live bids + Close button only ── */}
-                {biddingOpen && (
-                  <div className="space-y-3">
-                    {Object.keys(biddingBids).length > 0 ? (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead>
-                            <tr style={{ color: 'var(--text2)', borderBottom: '1px solid var(--border)' }}>
-                              <th className="text-left py-1 pr-3 font-semibold">Country</th>
-                              <th className="text-left py-1 pr-3 font-semibold">Leading Bidder</th>
-                              <th className="text-right py-1 font-semibold">Pts</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {Object.entries(biddingBids).sort(([a], [b]) => a.localeCompare(b)).map(([country, bid]) => (
-                              <tr key={country} style={{ borderBottom: '1px solid var(--border)', color: 'var(--text)' }}>
-                                <td className="py-1 pr-3">{country}</td>
-                                <td className="py-1 pr-3">{bid.empireName} ({bid.playerName})</td>
-                                <td className="py-1 text-right font-mono">{bid.amount}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    ) : (
-                      <p className="text-xs" style={{ color: 'var(--text2)' }}>No bids placed yet.</p>
-                    )}
-                    <div className="flex items-center gap-3 pt-1">
-                      <button
-                        className="btn-primary text-sm"
-                        style={{ background: 'var(--danger)', borderColor: 'var(--danger)' }}
-                        onClick={() => doBiddingAction('close')}
-                        disabled={!!biddingAction}
-                      >
-                        {biddingAction === 'close' ? 'Closing…' : '🔒 Close Bidding'}
-                      </button>
-                      <p className="text-xs" style={{ color: 'var(--text2)' }}>
-                        Territories are <strong>not</strong> assigned until you close bidding and then confirm.
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* ── PHASE B: Bidding is CLOSED with pending bids — review + Confirm ── */}
-                {!biddingOpen && Object.keys(biddingBids).length > 0 && (
-                  <div className="space-y-3">
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-xs">
-                        <thead>
-                          <tr style={{ color: 'var(--text2)', borderBottom: '1px solid var(--border)' }}>
-                            <th className="text-left py-1 pr-3 font-semibold">Country</th>
-                            <th className="text-left py-1 pr-3 font-semibold">Winner</th>
-                            <th className="text-right py-1 font-semibold">Pts</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {Object.entries(biddingBids).sort(([a], [b]) => a.localeCompare(b)).map(([country, bid]) => (
-                            <tr key={country} style={{ borderBottom: '1px solid var(--border)', color: 'var(--text)' }}>
-                              <td className="py-1 pr-3">{country}</td>
-                              <td className="py-1 pr-3">{bid.empireName} ({bid.playerName})</td>
-                              <td className="py-1 text-right font-mono">{bid.amount}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                    <div className="flex gap-2 flex-wrap">
-                      <button
-                        className="btn-primary text-sm"
-                        style={{ background: '#22c55e', borderColor: '#22c55e' }}
-                        onClick={() => doBiddingAction('confirm')}
-                        disabled={!!biddingAction}
-                      >
-                        {biddingAction === 'confirm' ? 'Assigning territories…' : `✓ Confirm & Assign ${Object.keys(biddingBids).length} Territories`}
-                      </button>
-                      <button
-                        className="btn-ghost text-sm"
-                        onClick={() => doBiddingAction('open')}
-                        disabled={!!biddingAction}
-                      >
-                        {biddingAction === 'open' ? 'Reopening…' : 'Re-open Bidding'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* ── PHASE C: Bidding closed, no pending bids — open a new round ── */}
-                {!biddingOpen && Object.keys(biddingBids).length === 0 && (
-                  <div className="space-y-3">
-                    <div className="flex items-end gap-3 flex-wrap">
-                      <div>
-                        <label className="label">Timer (minutes, optional)</label>
-                        <input
-                          type="number"
-                          className="input text-sm"
-                          style={{ width: '8rem' }}
-                          placeholder="No limit"
-                          min={1}
-                          value={biddingMinutes}
-                          onChange={e => setBiddingMinutes(e.target.value)}
-                        />
-                      </div>
-                      <button
-                        className="btn-primary text-sm"
-                        onClick={() => doBiddingAction('open')}
-                        disabled={!!biddingAction}
-                      >
-                        {biddingAction === 'open' ? 'Opening…' : '🏛 Open Bidding'}
-                      </button>
-                    </div>
-                                      </div>
-                )}
-
-                {biddingLog && (
-                  <p className="text-xs font-mono" style={{ color: biddingLog.startsWith('Error') ? 'var(--danger)' : '#22c55e' }}>{biddingLog}</p>
-                )}
               </div>
 
               <div className="lg:col-span-3 card">
@@ -1916,21 +1692,6 @@ async function runAlerts(targetYear: number) {
         Your rules do not specify a starting Compute pool. Leave blank rather than inventing one.
       </p>
     </div>
-    <div>
-      <label className="label">Setup Mode</label>
-      <select
-        className="input text-sm"
-        value={newGameSetup}
-        onChange={e =>
-          setNewGameSetup(
-            e.target.value as 'bidding' | 'random'
-          )
-        }
-      >
-        <option value="bidding">Bidding</option>
-        <option value="random">Random Assignment</option>
-      </select>
-    </div>
   </div>
 
   <button
@@ -1946,7 +1707,7 @@ async function runAlerts(targetYear: number) {
           name: newGameName,
           startYear: newGameYear,
           contentMode: newGameContent,
-          setupMode: newGameSetup,
+          setupMode: 'random',
           scenarioId: newGameScenario,
           crisesEnabled: newGameCrisesEnabled,
           initialAICompute: newGameInitialAICompute.trim() === '' ? null : Number(newGameInitialAICompute),
@@ -3332,124 +3093,6 @@ https://github.com/salinasjon2200-glitch/Empires
           </div>
         )}
 
-        {/* CHATS — INTELLIGENCE VIEW */}
-        {tab === 'chats' && (
-          <div className="space-y-4">
-            <div className="card">
-              <p className="text-xs uppercase tracking-widest font-bold mb-1" style={{ color: 'var(--danger)' }}>
-                ⚡ Intelligence View — All Transmissions
-              </p>
-              <p className="text-xs mb-4" style={{ color: 'var(--text2)' }}>
-                All player communications — public, private, and group — are visible here.
-              </p>
-
-              {!allChats ? (
-                <button className="btn-primary" onClick={loadChats}>Load All Transmissions</button>
-              ) : (
-                <div className="space-y-6">
-
-                  {/* Public */}
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <p className="label">Global Channel ({(allChats.public as unknown[]).length} messages)</p>
-                      <button className="btn-ghost text-xs" style={{ color: 'var(--danger)', fontSize: '0.65rem' }}
-                        onClick={async () => {
-                          if (!confirm('Clear the public channel?')) return;
-                          await fetch('/api/chat/all', { method: 'DELETE', headers: headers(), body: JSON.stringify({ target: 'public' }) });
-                          await loadChats();
-                        }}>🗑 Clear</button>
-                    </div>
-                    <div className="max-h-64 overflow-y-auto space-y-1 p-3 rounded" style={{ background: 'var(--surface2)' }}>
-                      {(allChats.public as { id: string; senderName: string; empireName: string; text: string; timestamp: number; color: string }[]).slice(-50).map((m) => (
-                        <div key={m.id} className="text-xs flex items-start gap-1 group">
-                          <div className="flex-1 min-w-0">
-                            <span className="font-bold" style={{ color: m.color }}>{m.empireName}</span>
-                            <span style={{ color: 'var(--text2)' }}> {new Date(m.timestamp).toLocaleTimeString()} </span>
-                            <span style={{ color: 'var(--text)' }}>{m.text}</span>
-                          </div>
-                          <button
-                            className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
-                            style={{ color: 'var(--danger)', fontSize: '0.6rem', lineHeight: 1, padding: '2px 4px' }}
-                            onClick={() => deleteMsg('public', m.id)}
-                            title="Delete message"
-                          >✕</button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Private threads */}
-                  {Object.entries(allChats.private).map(([key, msgs]) => (
-                    <div key={key}>
-                      <div className="flex items-center justify-between mb-2">
-                        <p className="label">Private: {key.replace(/^.*chat:private:/, '').replace(':', ' ↔ ')}</p>
-                        <button className="btn-ghost text-xs" style={{ color: 'var(--danger)', fontSize: '0.65rem' }}
-                          onClick={async () => {
-                            if (!confirm('Clear this private thread?')) return;
-                            await fetch('/api/chat/all', { method: 'DELETE', headers: headers(), body: JSON.stringify({ target: `private:${key}` }) });
-                            await loadChats();
-                          }}>🗑 Clear</button>
-                      </div>
-                      <div className="max-h-48 overflow-y-auto space-y-1 p-3 rounded" style={{ background: 'var(--surface2)' }}>
-                        {(msgs as { id: string; senderName: string; empireName: string; text: string; timestamp: number; color: string }[]).map((m) => (
-                          <div key={m.id} className="text-xs flex items-start gap-1 group">
-                            <div className="flex-1 min-w-0">
-                              <span className="font-bold" style={{ color: m.color }}>{m.senderName}</span>
-                              <span style={{ color: 'var(--text2)' }}> {new Date(m.timestamp).toLocaleTimeString()} </span>
-                              <span style={{ color: 'var(--text)' }}>{m.text}</span>
-                            </div>
-                            <button
-                              className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
-                              style={{ color: 'var(--danger)', fontSize: '0.6rem', lineHeight: 1, padding: '2px 4px' }}
-                              onClick={() => deleteMsg(`private:${key}`, m.id)}
-                              title="Delete message"
-                            >✕</button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-
-                  {/* Group chats */}
-                  {Object.entries(allChats.groups).map(([id, data]) => {
-                    const d = data as { group: { name: string }; messages: { id: string; senderName: string; empireName: string; text: string; timestamp: number; color: string }[] };
-                    return (
-                      <div key={id}>
-                        <div className="flex items-center justify-between mb-2">
-                          <p className="label">Group: {d.group.name}</p>
-                          <button className="btn-ghost text-xs" style={{ color: 'var(--danger)', fontSize: '0.65rem' }}
-                            onClick={async () => {
-                              if (!confirm(`Clear group "${d.group.name}"?`)) return;
-                              await fetch('/api/chat/all', { method: 'DELETE', headers: headers(), body: JSON.stringify({ target: `group:${id}` }) });
-                              await loadChats();
-                            }}>🗑 Clear</button>
-                        </div>
-                        <div className="max-h-48 overflow-y-auto space-y-1 p-3 rounded" style={{ background: 'var(--surface2)' }}>
-                          {d.messages.map((m) => (
-                            <div key={m.id ?? m.timestamp} className="text-xs flex items-start gap-1 group">
-                              <div className="flex-1 min-w-0">
-                                <span className="font-bold" style={{ color: m.color }}>{m.senderName}</span>
-                                <span style={{ color: 'var(--text2)' }}> {new Date(m.timestamp).toLocaleTimeString()} </span>
-                                <span style={{ color: 'var(--text)' }}>{m.text}</span>
-                              </div>
-                              <button
-                                className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
-                                style={{ color: 'var(--danger)', fontSize: '0.6rem', lineHeight: 1, padding: '2px 4px' }}
-                                onClick={() => deleteMsg(`group:${id}`, m.id)}
-                                title="Delete message"
-                              >✕</button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
         {/* MAP UPDATE */}
         {tab === 'mapupdate' && (
           <div className="space-y-4">
@@ -3737,36 +3380,7 @@ https://github.com/salinasjon2200-glitch/Empires
                 <span className="text-sm">Preserve game settings (content mode, join password, theme)</span>
               </label>
 
-              {/* Open bidding */}
-              <div className="space-y-3">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={resetOpenBidding}
-                    onChange={e => { setResetOpenBidding(e.target.checked); if (!e.target.checked) setResetBiddingDeadline(''); }}
-                    style={{ width: 16, height: 16 }}
-                  />
-                  <span className="text-sm font-semibold">Open territory bidding immediately after reset</span>
-                </label>
-
-                {resetOpenBidding && (
-                  <div className="pl-6 space-y-2">
-                    <label className="label">Bidding Closes At (optional)</label>
-                    <input
-                      type="datetime-local"
-                      className="input text-sm"
-                      value={resetBiddingDeadline}
-                      onChange={e => setResetBiddingDeadline(e.target.value)}
-                    />
-                    <p className="text-xs" style={{ color: 'var(--text2)' }}>
-                      Leave blank for no timer. Players will see a countdown if a deadline is set.
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Confirmation + execute */}
+{/* Confirmation + execute */}
             <div className="card space-y-4" style={{ borderColor: 'var(--danger)' }}>
               <p className="label" style={{ color: 'var(--danger)' }}>Confirm Reset</p>
               <p className="text-sm" style={{ color: 'var(--text2)' }}>
@@ -3791,7 +3405,6 @@ https://github.com/salinasjon2200-glitch/Empires
                 onClick={async () => {
                   if (!window.confirm(
                     `FINAL WARNING: This will completely wipe the game starting from Year ${resetStartYear}. ` +
-                    (resetOpenBidding ? 'Bidding will open immediately.' : '') +
                     ' There is no undo. Proceed?'
                   )) return;
 
@@ -3808,8 +3421,6 @@ https://github.com/salinasjon2200-glitch/Empires
                       body: JSON.stringify({
                         confirm: 'RESET',
                         startYear: resetStartYear,
-                        openBidding: resetOpenBidding,
-                        ...(biddingClosesAt ? { biddingClosesAt } : {}),
                         keepSettings: resetKeepSettings,
                       }),
                     });
@@ -3818,7 +3429,7 @@ https://github.com/salinasjon2200-glitch/Empires
                       setResetLog(
                         `✓ Reset complete. Deleted ${d.deletedKnownKeys + d.deletedWildcardKeys} keys. ` +
                         `New game starts at Year ${resetStartYear}.` +
-                        (resetOpenBidding ? ' Bidding is now open.' : '')
+
                       );
                       setResetConfirm('');
 
@@ -3857,7 +3468,6 @@ https://github.com/salinasjon2200-glitch/Empires
 
       </div>
 
-      <ChatSidebar sessionToken={null} playerName="Game Master" empireName="GM" color="#ffffff" gmPassword={gmPassword} />
     </div>
   );
 }

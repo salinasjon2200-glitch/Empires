@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { dbGet } from '@/lib/db';
+import { Player } from '@/lib/types';
 import { GameInstance } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -7,15 +8,10 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const index = await dbGet<GameInstance[]>('games:index') ?? [];
 
-  const games = index
-    .filter(game => game.status === 'active')
-    .map(game => ({
-      id: game.id,
-      name: game.name,
-      startYear: game.startYear,
-      contentMode: game.contentMode,
-      setupMode: game.setupMode,
-    }));
+  const games = await Promise.all(index.filter(game => game.status === 'active').map(async game => {
+    const players = await dbGet<Player[]>(`${game.id}:game:players`) ?? [];
+    return { id: game.id, name: game.name, startYear: game.startYear, contentMode: game.contentMode, setupMode: 'random' as const, scenarioId: game.scenarioId ?? 'main', activePlayers: players.filter(player => player.status === 'active').length };
+  }));
 
   // S2 is the original game and its data uses the legacy, unprefixed
   // database keys. Make sure it is always available to players even if
@@ -26,7 +22,9 @@ export async function GET() {
       name: 'S2 — Current Game',
       startYear: 2032,
       contentMode: 'unrestricted',
-      setupMode: 'bidding',
+      setupMode: 'random',
+      scenarioId: 'main',
+      activePlayers: (await dbGet<Player[]>('game:players') ?? []).filter(player => player.status === 'active').length,
     });
   }
 
