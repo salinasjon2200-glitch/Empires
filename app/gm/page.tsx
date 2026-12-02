@@ -161,8 +161,6 @@ export default function GMPage() {
   const [advisorRegenConsoles, setAdvisorRegenConsoles] = useState<string[]>(['', '', '']);
   const [advisorRegenConsoleLabels, setAdvisorRegenConsoleLabels] = useState<string[]>(['', '', '']);
 
-  // Bidding control
-
   // Reset game
   const [resetConfirm, setResetConfirm] = useState('');
   const [resetStartYear, setResetStartYear] = useState(2032);
@@ -3379,8 +3377,9 @@ https://github.com/salinasjon2200-glitch/Empires
                 />
                 <span className="text-sm">Preserve game settings (content mode, join password, theme)</span>
               </label>
+              </div>
 
-{/* Confirmation + execute */}
+              {/* Confirmation + execute */}
             <div className="card space-y-4" style={{ borderColor: 'var(--danger)' }}>
               <p className="label" style={{ color: 'var(--danger)' }}>Confirm Reset</p>
               <p className="text-sm" style={{ color: 'var(--text2)' }}>
