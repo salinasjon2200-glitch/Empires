@@ -65,7 +65,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
   return (
     <section className="card space-y-3">
       <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div><h2 className="text-xl font-bold">Cold War World Map</h2><p className="text-xs opacity-70 mt-1">All 49 scenario territories. Pins are positioned approximately within each named region.</p></div>
+        <div><h2 className="text-xl font-bold">Cold War World Map</h2><p className="text-xs opacity-70 mt-1">All {COLD_WAR_MARKERS.length} scenario territories. Pins are positioned approximately within each named region.</p></div>
         <div className="flex items-center gap-3 text-xs">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-blue-500" /> USA control / lead</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-red-500" /> USSR control / lead</span>
