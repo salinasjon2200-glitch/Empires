@@ -130,8 +130,9 @@ export default function ColdWarPage() {
       const session = JSON.parse(localStorage.getItem('empires-player') || 'null');
       token = session?.sessionToken || '';
     } catch {}
+    if (!token) token = localStorage.getItem('empires-gm') || '';
     if (!token) {
-      setError('Log in as a Cold War player to view this scenario.');
+      setError('Log in as a Cold War player or GM to view this scenario.');
       setLoading(false);
       return;
     }
