@@ -178,7 +178,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
                       style={{ fontFamily: 'Arial, sans-serif', fontSize: 8, fontWeight: 700, fill: '#f8fafc', paintOrder: 'stroke', stroke: '#0b1728', strokeWidth: 2.5, strokeLinejoin: 'round', pointerEvents: 'none' }}>
                       {territory.code}
                     </text>
-                    <title>{territory.name}: {owner ? owner + ' control' : influenceLeader ? influenceLeader + ' influence lead (not yet scored as control)' : 'tied / no influence data'}{scores ? ' · USA ' + scores.USA + '% / USSR ' + scores.USSR + '% / native ' + scores.native + '% influence' : ''}</title>
+                    <title>{territory.name}: {owner ? owner + ' influence lead' : influenceLeader ? influenceLeader + ' influence lead' : 'tied / no influence data'}{scores ? ' · USA ' + scores.USA + '% / USSR ' + scores.USSR + '% / native ' + scores.native + '% influence' : ''}</title>
                   </g>
                 </Marker>
               );
@@ -187,7 +187,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
         </div>
       </div>
       {selectedTerritory && <div className="rounded-lg border border-gray-600 p-3 flex items-center justify-between gap-4 flex-wrap" style={{ background: 'var(--surface2)' }}>
-        <div><strong>{selectedTerritory}</strong><p className="text-xs opacity-70 mt-1">Current control: {control[selectedTerritory] ?? 'Uncontrolled / contested'}{selectedScores ? ' · USA influence ' + selectedScores.USA + ' · USSR influence ' + selectedScores.USSR : ''}</p></div>
+        <div><strong>{selectedTerritory}</strong><p className="text-xs opacity-70 mt-1">Influence lead: {control[selectedTerritory] ?? 'Tied / no superpower lead'}{selectedScores ? ' · USA influence ' + selectedScores.USA + ' · USSR influence ' + selectedScores.USSR : ''}</p></div>
         <button className="btn-ghost text-sm" onClick={() => setSelectedTerritory(null)}>Clear selection</button>
       </div>}
       <p className="text-xs opacity-60">Select a shaded region or territory label to inspect its control and influence. Eastern Europe groups Poland, Czechoslovakia, Hungary, Romania, Bulgaria, and Albania. The USSR superpower territory includes the Soviet republics administered by Moscow in 1949, not just the Russian republic. The USA homeland is always blue and the USSR homeland always red; these two superpower home territories are fixed and are not influence-scored. Greenland and Mongolia are separate two-point territories. Composite territories share a color across their constituent modern country shapes. Germany/Berlin and the two Vietnam territories remain separately selectable scenario areas because their game boundaries split modern country borders.</p>
@@ -317,7 +317,7 @@ export default function ColdWarPage() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left border-b border-gray-600"><th className="py-2 pr-3">Territory</th><th className="py-2 px-3 text-blue-400">USA</th><th className="py-2 px-3 text-red-400">USSR</th><th className="py-2 px-3">Native</th><th className="py-2 px-3">Influence lead</th><th className="py-2 pl-3">Points</th></tr></thead>
+              <thead><tr className="text-left border-b border-gray-600"><th className="py-2 pr-3">Territory</th><th className="py-2 px-3 text-blue-400">USA</th><th className="py-2 px-3 text-red-400">USSR</th><th className="py-2 px-3">Native</th><th className="py-2 px-3">Influence lead</th><th className="py-2 pl-3">Points</th><th className="py-2 px-3 text-blue-400">USA VP</th><th className="py-2 pl-3 text-red-400">USSR VP</th></tr></thead>
               <tbody>
                 {territories.map(([name, scores]) => (
                   <tr key={name} className="border-b border-gray-700/50">
@@ -327,6 +327,8 @@ export default function ColdWarPage() {
                     <td className="py-2 px-3 tabular-nums">{scores.native}%</td>
                     <td className="py-2 px-3">{state?.territoryControl?.[name] ?? (scores.USA > scores.USSR ? 'USA influence lead' : scores.USSR > scores.USA ? 'USSR influence lead' : 'Tied / unassigned')}</td>
                     <td className="py-2 pl-3 tabular-nums">{data.scenario.territoryPoints[name] ?? data.scenario.territoryPoints.default}</td>
+                    <td className="py-2 px-3 tabular-nums text-blue-400">{Math.floor((data.scenario.territoryPoints[name] ?? data.scenario.territoryPoints.default) * scores.USA / 100)}</td>
+                    <td className="py-2 pl-3 tabular-nums text-red-400">{Math.floor((data.scenario.territoryPoints[name] ?? data.scenario.territoryPoints.default) * scores.USSR / 100)}</td>
                   </tr>
                 ))}
               </tbody>
