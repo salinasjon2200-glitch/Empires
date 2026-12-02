@@ -1,7 +1,6 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
-import ChatSidebar from '@/components/ChatSidebar';
 import { getActionSlotsForBloc } from '@/lib/engine/actions';
 import Link from 'next/link';
 
@@ -34,13 +33,11 @@ export default function SubmitPage() {
   const [warChest, setWarChest] = useState<{ balance: number; threshold: number; contributions: Array<{ name: string; amount: number; timestamp: number }>; lastTurnCost: number } | null>(null);
   const [countdown, setCountdown] = useState(0);
   const [lastTurnAt, setLastTurnAt] = useState<number | null>(null);
-  const [biddingLive, setBiddingLive] = useState(false);
 
   useEffect(() => {
     const stored = localStorage.getItem('empires-player');
     if (stored) try { setSession(JSON.parse(stored)); } catch {}
 
-    fetch('/api/bidding/state').then(r => r.ok ? r.json() : null).then(d => { if (d) setBiddingLive(d.open ?? false); }).catch(() => {});
 
     Promise.all([
       fetch('/api/map/territories').then(r => r.json()),
@@ -186,7 +183,6 @@ export default function SubmitPage() {
             <Link href="/results" className="btn-primary">View World Summary</Link>
           </div>
         </div>
-        <ChatSidebar sessionToken={session.sessionToken} playerName={session.playerName} empireName={session.empireName} color={session.color} />
       </div>
     );
   }
@@ -424,7 +420,7 @@ export default function SubmitPage() {
                   🎖️ Support on Patreon
                 </a>
                 <p className="text-xs" style={{ color: 'var(--text2)' }}>
-                  ⚠️ Contributions won't appear immediately — message the GM in chat with your Patreon account name to verify. Funds added within 24 hours.
+                  ⚠️ Contributions won't appear immediately — contact the GM separately with your Patreon account name to verify. Funds added within 24 hours.
                 </p>
               </div>
             )}
@@ -432,14 +428,6 @@ export default function SubmitPage() {
         </div>
       </div>
 
-      {session && (
-        <ChatSidebar
-          sessionToken={session.sessionToken}
-          playerName={session.playerName}
-          empireName={session.empireName}
-          color={session.color}
-        />
-      )}
     </div>
   );
 }
