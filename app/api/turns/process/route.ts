@@ -16,7 +16,7 @@ import { allocateAIActionBudget, applyAIAccelerationChanges } from '@/lib/engine
 import type { AIAccelerationState, AIAccelerationChanges } from '@/lib/engine/ai-crisis';
 import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarTerritoryPoints, awardColdWarSpaceRaceMilestone, removeColdWarTerritoryControl, getAvailableColdWarLeaders, playColdWarLeader, assassinateColdWarLeader } from '@/lib/engine/cold-war';
 import type { ColdWarState, ColdWarFaction, ColdWarInfluenceMap, ColdWarSpaceRaceMilestone } from '@/lib/engine/cold-war';
-import { COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
+import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
 import type { ColdWarLeader } from '@/lib/game-data/cold-war-1949';
 
 export const dynamic = 'force-dynamic';
@@ -599,6 +599,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           const item = change as Record<string, unknown>;
           if (
             typeof item.territory !== 'string' ||
+            !(COLD_WAR_1949_SCENARIO.territories as readonly string[]).includes(item.territory) ||
             typeof item.faction !== 'string' ||
             (item.faction !== 'USA' && item.faction !== 'USSR') ||
             typeof item.delta !== 'number' || !Number.isFinite(item.delta) ||
@@ -611,6 +612,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           const item = change as Record<string, unknown>;
           if (
             typeof item.territory !== 'string' ||
+            !(COLD_WAR_1949_SCENARIO.territories as readonly string[]).includes(item.territory) ||
             (item.faction !== 'USA' && item.faction !== 'USSR')
           ) throw new Error('Invalid Cold War territory control fields.');
           return { territory: item.territory, faction: item.faction as ColdWarFaction };
@@ -819,23 +821,33 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         }
         let updatedScenarioState = state.coldWarState;
         const contestedTerritories: string[] = [];
-        for (const change of scenarioEffects.influenceChanges) {
-          if (
-            getColdWarInfluenceLeader(updatedInfluence, change.territory) === null &&
-            updatedScenarioState.territoryControl[change.territory]
-          ) {
-            updatedScenarioState = removeColdWarTerritoryControl(updatedScenarioState, change.territory);
-            contestedTerritories.push(change.territory);
-          }
-        }
         const appliedTerritoryChanges: string[] = [];
-        for (const change of scenarioEffects.territoryControlChanges) {
-          if (getColdWarInfluenceLeader(updatedInfluence, change.territory) !== change.faction) {
+        const touchedTerritories = new Set<string>();
+        scenarioEffects.influenceChanges.forEach((change) => touchedTerritories.add(change.territory));
+        scenarioEffects.territoryControlChanges.forEach((change) => {
+          const influenceLeader = getColdWarInfluenceLeader(updatedInfluence, change.territory);
+          if (influenceLeader !== change.faction) {
             throw new Error(`Cold War control change for ${change.territory} conflicts with its influence scores.`);
           }
-          updatedScenarioState = awardColdWarTerritoryPoints(updatedScenarioState, change.faction, change.territory);
-          appliedTerritoryChanges.push(`${change.territory} controlled by ${change.faction}`);
-        }
+          touchedTerritories.add(change.territory);
+        });
+
+        // Territory ownership is derived from the authoritative influence map.
+        // The model may describe a control change, but it cannot accidentally
+        // leave stale ownership behind by omitting that description.
+        touchedTerritories.forEach((territory) => {
+          const influenceLeader = getColdWarInfluenceLeader(updatedInfluence, territory);
+          const currentController = updatedScenarioState.territoryControl[territory];
+          if (!influenceLeader) {
+            if (currentController) {
+              updatedScenarioState = removeColdWarTerritoryControl(updatedScenarioState, territory);
+              contestedTerritories.push(territory);
+            }
+          } else if (currentController !== influenceLeader) {
+            updatedScenarioState = awardColdWarTerritoryPoints(updatedScenarioState, influenceLeader, territory);
+            appliedTerritoryChanges.push(`${territory} controlled by ${influenceLeader}`);
+          }
+        });
         const leaderUpdates: string[] = [];
         for (const operation of scenarioEffects.leaderOperations) {
           if (operation.type === 'play') {
