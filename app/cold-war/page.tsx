@@ -117,87 +117,8 @@ function getColdWarFactionColor(faction?: 'USA' | 'USSR'): string {
 }
 
 function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
-  const [selectedTerritory, setSelectedTerritory] = useState<string | null>(null);
-  const control = data.state?.territoryControl ?? {};
-  const selectedScores = selectedTerritory ? data.influence[selectedTerritory] : null;
-  return (
-    <section className="card space-y-3">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div><h2 className="text-xl font-bold">Cold War Strategic Territory Map</h2><p className="text-xs opacity-70 mt-1">Country shapes are grouped and shaded by strategic territory. Great Britain and Eastern Europe are separate territories; the USA and USSR homelands are fixed blue and red superpower territories.</p></div>
-        <div className="flex items-center gap-3 text-xs">
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-blue-500" /> USA control / lead</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-red-500" /> USSR control / lead</span>
-          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-slate-500" /> Tied</span>
-        </div>
-      </div>
-      <div className="overflow-x-auto rounded-lg border border-gray-700/70" style={{ background: '#0b1728' }}>
-        <div style={{ minWidth: 720 }}>
-          <ComposableMap width={980} height={540} projection="geoNaturalEarth1" projectionConfig={{ scale: 165, center: [8, 12] }} style={{ width: '100%', height: 'auto', display: 'block' }}>
-            <Geographies geography={WORLD_MAP_URL}>
-              {({ geographies }) => geographies.map((geo) => {
-                const territoryName = COUNTRY_TERRITORY_BY_M49[String(geo.id)];
-                const territoryScores = territoryName ? data.influence[territoryName] : undefined;
-                const territoryOwner = territoryName ? control[territoryName] : undefined;
-                const territoryLead = territoryScores
-                  ? territoryScores.USA > territoryScores.USSR ? 'USA'
-                    : territoryScores.USSR > territoryScores.USA ? 'USSR' : undefined
-                  : undefined;
-                const territoryFaction = territoryName === 'USA' ? 'USA' : territoryName === 'USSR' ? 'USSR' : territoryOwner ?? territoryLead;
-                const isSelected = territoryName === selectedTerritory;
-                return (
-                  <Geography
-                    key={geo.rsmKey}
-                    geography={geo}
-                    fill={territoryName ? getColdWarFactionColor(territoryFaction) : '#26384c'}
-                    stroke={isSelected ? '#ffffff' : '#52657a'}
-                    strokeWidth={isSelected ? 1.6 : 0.55}
-                    onClick={() => { if (territoryName) setSelectedTerritory(territoryName); }}
-                    style={{
-                      default: { outline: 'none', cursor: territoryName ? 'pointer' : 'default' },
-                      hover: { outline: 'none', fill: territoryName ? '#fbbf24' : '#344b63' },
-                      pressed: { outline: 'none' },
-                    }}
-                  />
-                );
-              })}
-            </Geographies>
-            {COLD_WAR_MARKERS.map((territory) => {
-              const owner = control[territory.name];
-              const scores = data.influence[territory.name];
-              const influenceLeader = scores
-                ? scores.USA > scores.USSR ? 'USA' : scores.USSR > scores.USA ? 'USSR' : undefined
-                : undefined;
-              const displayedFaction = territory.name === 'USA' ? 'USA' : territory.name === 'USSR' ? 'USSR' : owner ?? influenceLeader;
-              const isSelected = selectedTerritory === territory.name;
-              return (
-                <Marker key={territory.name} coordinates={territory.coordinates}>
-                  <g role="button" tabIndex={0}
-                    aria-label={territory.name + (owner ? ', controlled by ' + owner : influenceLeader ? ', ' + influenceLeader + ' influence lead' : ', tied influence')}
-                    onClick={() => setSelectedTerritory(isSelected ? null : territory.name)}
-                    onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedTerritory(isSelected ? null : territory.name); } }}
-                    style={{ cursor: 'pointer', outline: 'none' }}>
-                    <circle r={isSelected ? 8 : 6} fill={factionColor(displayedFaction)} stroke={isSelected ? '#ffffff' : '#dbeafe'} strokeWidth={isSelected ? 2.5 : 1.2} />
-                    <text textAnchor="middle" y={-10}
-                      style={{ fontFamily: 'Arial, sans-serif', fontSize: 8, fontWeight: 700, fill: '#f8fafc', paintOrder: 'stroke', stroke: '#0b1728', strokeWidth: 2.5, strokeLinejoin: 'round', pointerEvents: 'none' }}>
-                      {territory.code}
-                    </text>
-                    <title>{territory.name}: {owner ? owner + ' influence lead' : influenceLeader ? influenceLeader + ' influence lead' : 'tied / no influence data'}{scores ? ' · USA ' + scores.USA + '% / USSR ' + scores.USSR + '% / native ' + scores.native + '% influence' : ''}</title>
-                  </g>
-                </Marker>
-              );
-            })}
-          </ComposableMap>
-        </div>
-      </div>
-      {selectedTerritory && <div className="rounded-lg border border-gray-600 p-3 flex items-center justify-between gap-4 flex-wrap" style={{ background: 'var(--surface2)' }}>
-        <div><strong>{selectedTerritory}</strong><p className="text-xs opacity-70 mt-1">Influence lead: {control[selectedTerritory] ?? 'Tied / no superpower lead'}{selectedScores ? ' · USA influence ' + selectedScores.USA + '% · USSR influence ' + selectedScores.USSR + '% · native influence ' + selectedScores.native + '% : ''}</p></div>
-        <button className="btn-ghost text-sm" onClick={() => setSelectedTerritory(null)}>Clear selection</button>
-      </div>}
-      <p className="text-xs opacity-60">Select a shaded region or territory label to inspect its control and influence. Eastern Europe groups Poland, Czechoslovakia, Hungary, Romania, Bulgaria, and Albania. The USSR superpower territory includes the Soviet republics administered by Moscow in 1949, not just the Russian republic. The USA homeland is always blue and the USSR homeland always red; these two superpower home territories are fixed and are not influence-scored. Greenland and Mongolia are separate two-point territories. Composite territories share a color across their constituent modern country shapes. Germany/Berlin and the two Vietnam territories remain separately selectable scenario areas because their game boundaries split modern country borders.</p>
-    </section>
-  );
+  return <section className="card"><h2 className="text-xl font-bold">Cold War Strategic Territory Map</h2><p className="text-sm">Starting influence map loaded for {Object.keys(data.influence).length} territories.</p></section>;
 }
-
 
 export default function ColdWarPage() {
   const [data, setData] = useState<ColdWarPayload | null>(null);
