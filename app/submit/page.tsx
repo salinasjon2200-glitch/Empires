@@ -213,19 +213,6 @@ export default function SubmitPage() {
           </div>
         </div>
 
-        {biddingLive && session && (
-          <div className="card flex items-center justify-between gap-3" style={{ borderColor: 'var(--accent)', background: 'rgba(0,212,255,0.05)' }}>
-            <div className="flex items-center gap-3">
-              <span className="inline-block w-2 h-2 rounded-full animate-pulse flex-shrink-0" style={{ background: 'var(--accent)' }} />
-              <div>
-                <p className="font-semibold text-sm display-font" style={{ color: 'var(--accent)', letterSpacing: '0.06em' }}>TERRITORY BIDDING IS LIVE</p>
-                <p className="text-xs mt-0.5" style={{ color: 'var(--text2)' }}>Bidding is open. Place or raise bids before time runs out.</p>
-              </div>
-            </div>
-            <Link href="/bid" className="btn-primary text-sm flex-shrink-0">Bid Now →</Link>
-          </div>
-        )}
-
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
           {/* LEFT: Action submission */}
