@@ -826,7 +826,12 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           throw new Error(`Cold War effects or influence map are missing for ${action.id}.`);
         }
         let updatedInfluence = state.coldWarInfluence;
-        for (const change of scenarioEffects.influenceChanges) {
+        // Apply losses before gains in each territory so a direct USA↔USSR
+        // transfer first frees the rival's share into the native pool.
+        const orderedInfluenceChanges = [...scenarioEffects.influenceChanges].sort(
+          (a, b) => a.territory.localeCompare(b.territory) || a.delta - b.delta,
+        );
+        for (const change of orderedInfluenceChanges) {
           updatedInfluence = applyColdWarInfluenceChange(
             updatedInfluence, change.territory, change.faction, change.delta,
           );
