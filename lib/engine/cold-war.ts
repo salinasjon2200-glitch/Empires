@@ -278,6 +278,35 @@ export function createStartingColdWarInfluence(): ColdWarInfluenceMap {
   ) as ColdWarInfluenceMap;
 }
 
+/** Upgrade older saved maps and fill any newly introduced territories. */
+export function normalizeColdWarInfluenceMap(
+  saved?: Record<string, Partial<{ USA: number; USSR: number; native: number }>> | null,
+): ColdWarInfluenceMap {
+  const starting = createStartingColdWarInfluence();
+  const normalized: ColdWarInfluenceMap = {};
+  for (const territory of COLD_WAR_1949_SCENARIO.territories) {
+    const previous = saved?.[territory];
+    if (!previous) {
+      normalized[territory] = starting[territory];
+      continue;
+    }
+    let USA = typeof previous.USA === 'number' && Number.isFinite(previous.USA)
+      ? Math.max(0, Math.min(100, previous.USA))
+      : starting[territory].USA;
+    let USSR = typeof previous.USSR === 'number' && Number.isFinite(previous.USSR)
+      ? Math.max(0, Math.min(100, previous.USSR))
+      : starting[territory].USSR;
+    const foreignTotal = USA + USSR;
+    if (foreignTotal > 100) {
+      USA = USA / foreignTotal * 100;
+      USSR = USSR / foreignTotal * 100;
+    }
+    const native = Math.max(0, 100 - USA - USSR);
+    normalized[territory] = { USA, USSR, native };
+  }
+  return normalized;
+}
+
 /** Each faction receives the floored share of each territory's point value. */
 export function calculateColdWarVictoryPoints(
   influence: ColdWarInfluenceMap,

@@ -14,7 +14,7 @@ import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
 import { CRISIS_DEFINITIONS, aiThinkingSpeedForTurn, crisisStartChancePercent } from '@/lib/game-data/crises';
 import { allocateAIActionBudget, applyAIAccelerationChanges } from '@/lib/engine/ai-crisis';
 import type { AIAccelerationState, AIAccelerationChanges } from '@/lib/engine/ai-crisis';
-import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarSpaceRaceMilestone, getAvailableColdWarLeaders, playColdWarLeader, assassinateColdWarLeader, createStartingColdWarInfluence, reconcileColdWarInfluenceState } from '@/lib/engine/cold-war';
+import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarSpaceRaceMilestone, getAvailableColdWarLeaders, playColdWarLeader, assassinateColdWarLeader, normalizeColdWarInfluenceMap, reconcileColdWarInfluenceState } from '@/lib/engine/cold-war';
 import type { ColdWarState, ColdWarFaction, ColdWarInfluenceMap, ColdWarSpaceRaceMilestone } from '@/lib/engine/cold-war';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
 import type { ColdWarLeader } from '@/lib/game-data/cold-war-1949';
@@ -384,10 +384,13 @@ async function resolveStructuredTurnActions(
   const blocCapabilitySubstats = mainGame
     ? gameState?.blocCapabilitySubstats ?? getStartingCapabilitySubstats()
     : null;
-  const coldWarInfluence = gameState?.scenarioId === 'cold-war-1949'
-    ? await dbGet<ColdWarInfluenceMap>(k('scenario:influence')) ?? createStartingColdWarInfluence()
+  const storedColdWarInfluence = gameState?.scenarioId === 'cold-war-1949'
+    ? await dbGet<Record<string, Partial<{ USA: number; USSR: number; native: number }>>>(k('scenario:influence'))
     : null;
-  if (coldWarInfluence && gameState?.scenarioId === 'cold-war-1949') {
+  const coldWarInfluence = gameState?.scenarioId === 'cold-war-1949'
+    ? normalizeColdWarInfluenceMap(storedColdWarInfluence)
+    : null;
+  if (coldWarInfluence && JSON.stringify(coldWarInfluence) !== JSON.stringify(storedColdWarInfluence ?? null)) {
     await dbSet(k('scenario:influence'), coldWarInfluence);
   }
   const storedColdWarState = gameState?.scenarioId === 'cold-war-1949'
