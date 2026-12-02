@@ -3346,7 +3346,7 @@ https://github.com/salinasjon2200-glitch/Empires
                 ⚠ DANGER ZONE — FULL GAME RESET
               </p>
               <p className="text-sm" style={{ color: 'var(--text2)' }}>
-                This will permanently delete <strong style={{ color: 'var(--text)' }}>all players, all turns, all advisor reports, all territory data, all chat messages, and all bidding state</strong>.
+                This will permanently delete <strong style={{ color: 'var(--text)' }}>all players, all turns, all advisor reports, and all territory data</strong>.
                 The game returns to a blank slate. This cannot be undone.
               </p>
             </div>
@@ -3411,10 +3411,6 @@ https://github.com/salinasjon2200-glitch/Empires
                   setResetLoading(true);
                   setResetLog('Resetting...');
                   try {
-                    const biddingClosesAt = resetOpenBidding && resetBiddingDeadline
-                      ? new Date(resetBiddingDeadline).getTime()
-                      : undefined;
-
                     const r = await fetch('/api/game/reset', {
                       method: 'POST',
                       headers: headers(),
@@ -3428,8 +3424,7 @@ https://github.com/salinasjon2200-glitch/Empires
                                      if (r.ok) {
                       setResetLog(
                         `✓ Reset complete. Deleted ${d.deletedKnownKeys + d.deletedWildcardKeys} keys. ` +
-                        `New game starts at Year ${resetStartYear}.` +
-
+                        `New game starts at Year ${resetStartYear}.`
                       );
                       setResetConfirm('');
 
