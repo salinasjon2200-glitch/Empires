@@ -64,6 +64,22 @@ export default function GMPage() {
 
   // New states
   const [currentGameId, setCurrentGameId] = useState('s2');
+
+  // Restore the last game selected in the GM dashboard. Without this, every
+  // fresh visit silently starts on the legacy main game (S2).
+  useEffect(() => {
+    const savedGame = document.cookie
+      .split('; ')
+      .find((cookie) => cookie.startsWith('empires-game='))
+      ?.slice('empires-game='.length);
+    if (savedGame) {
+      try {
+        setCurrentGameId(decodeURIComponent(savedGame));
+      } catch {
+        setCurrentGameId(savedGame);
+      }
+    }
+  }, []);
   const [gamesList, setGamesList] = useState<Array<{ id: string; name: string; status: string; contentMode: string; createdAt: number; scenarioId?: string; crisesEnabled?: boolean }>>([]);
   const [gamesLoaded, setGamesLoaded] = useState(false);
   const [warChest, setWarChest] = useState<{ balance: number; threshold: number; contributions: Array<{ name: string; amount: number; method: string; timestamp: number }>; lastTurnCost: number } | null>(null);
@@ -1299,6 +1315,7 @@ async function runAlerts(targetYear: number) {
   const gameId = e.target.value;
 
   document.cookie = `empires-game=${encodeURIComponent(gameId)}; path=/; max-age=31536000; samesite=lax`;
+  window.history.replaceState(null, '', `/gm?game=${encodeURIComponent(gameId)}`);
 
   setCurrentGameId(gameId);
 }}>
@@ -1309,9 +1326,27 @@ async function runAlerts(targetYear: number) {
         )}
 
         {gamesList.find(game => game.id === currentGameId)?.scenarioId === 'cold-war-1949' && (
-          <div className="flex justify-end">
-            <Link href="/cold-war" className="btn-ghost text-sm">Open Cold War Map & Status →</Link>
-          </div>
+          <section className="card space-y-3">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div>
+                <p className="label">Selected scenario</p>
+                <h2 className="text-xl font-bold">Cold War — 1949 · Gamemaster View</h2>
+                <p className="text-xs" style={{ color: 'var(--text2)' }}>
+                  This is the selected game's scenario dashboard, not the main-game country map.
+                </p>
+              </div>
+              <Link href={`/cold-war?game=${encodeURIComponent(currentGameId)}`} target="_blank" className="btn-ghost text-sm">
+                Open scenario dashboard separately →
+              </Link>
+            </div>
+            <iframe
+              key={currentGameId}
+              title="Cold War scenario map and status"
+              src={`/cold-war?game=${encodeURIComponent(currentGameId)}`}
+              className="w-full rounded-lg border"
+              style={{ height: 'min(1100px, 85vh)', background: '#0b1220' }}
+            />
+          </section>
         )}
 
         {/* OVERVIEW */}
