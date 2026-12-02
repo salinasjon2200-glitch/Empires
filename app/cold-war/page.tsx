@@ -27,6 +27,51 @@ type ColdWarPayload = {
 
 const WORLD_MAP_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json';
 
+// World Atlas uses UN M49 numeric country IDs. These group modern country
+// shapes into the scenario's strategic territories instead of treating every
+// modern country as a separate game territory.
+const COUNTRY_TERRITORY_BY_M49: Record<string, string> = {
+  '246': 'Finland', '752': 'Sweden', '578': 'Norway',
+  '233': 'Baltic States', '428': 'Baltic States', '440': 'Baltic States',
+  '208': 'Denmark', '276': 'West Germany', '250': 'France',
+  '724': 'Spain/Portugal', '620': 'Spain/Portugal', '380': 'Italian Peninsula',
+  '688': 'Yugoslavia', '499': 'Yugoslavia',
+  '8': 'West Balkans', '70': 'West Balkans', '191': 'West Balkans',
+  '705': 'West Balkans', '807': 'West Balkans',
+  '300': 'Greece', '792': 'Turkey', '818': 'Egypt', '682': 'Saudi Arabia',
+  '376': 'Israel', '364': 'Persia', '356': 'India', '586': 'Pakistan',
+  '156': 'China', '408': 'North Korea', '410': 'South Korea',
+  '104': 'S.E. Asia', '116': 'S.E. Asia', '418': 'S.E. Asia',
+  '764': 'S.E. Asia', '458': 'S.E. Asia', '702': 'S.E. Asia', '96': 'S.E. Asia',
+  '360': 'Indonesian Islands', '36': 'Australia/New Zealand',
+  '554': 'Australia/New Zealand', '158': 'Taiwan', '392': 'Japan',
+  '484': 'Mexico', '124': 'Canada',
+  '320': 'Central America', '84': 'Central America', '340': 'Central America',
+  '222': 'Central America', '558': 'Central America', '188': 'Central America',
+  '591': 'Panama', '192': 'Cuba', '214': 'Dominican Republic/Haiti',
+  '332': 'Dominican Republic/Haiti', '862': 'Venezuela',
+  '170': 'Peru/Colombia/Bolivia', '604': 'Peru/Colombia/Bolivia',
+  '68': 'Peru/Colombia/Bolivia',
+  '76': 'Brazil/Central S. America', '600': 'Brazil/Central S. America',
+  '858': 'Brazil/Central S. America', '152': 'Chile', '32': 'Argentina',
+  '504': 'North Africa', '12': 'North Africa', '788': 'North Africa',
+  '434': 'North Africa',
+  '180': 'Central Africa', '140': 'Central Africa', '120': 'Central Africa',
+  '178': 'Central Africa', '266': 'Central Africa', '148': 'Central Africa',
+  '686': 'West Africa', '478': 'West Africa', '466': 'West Africa',
+  '562': 'West Africa', '566': 'West Africa', '288': 'West Africa',
+  '384': 'West Africa', '324': 'West Africa', '430': 'West Africa',
+  '694': 'West Africa', '270': 'West Africa', '204': 'West Africa',
+  '854': 'West Africa', '768': 'West Africa', '624': 'West Africa',
+  '231': 'East Africa', '706': 'East Africa', '404': 'East Africa',
+  '800': 'East Africa', '834': 'East Africa', '646': 'East Africa',
+  '108': 'East Africa', '262': 'East Africa', '232': 'East Africa',
+  '710': 'South Africa', '516': 'South Africa', '72': 'South Africa',
+  '716': 'South Africa', '508': 'South Africa', '894': 'South Africa',
+  '454': 'South Africa', '426': 'South Africa', '748': 'South Africa',
+  '4': 'Afghanistan', '704': 'South Vietnam', '608': 'Philippines',
+};
+
 const COLD_WAR_MARKERS: Array<{ name: string; code: string; coordinates: [number, number] }> = [
   { name: 'Finland', code: 'FIN', coordinates: [26, 64] }, { name: 'Sweden', code: 'SWE', coordinates: [16, 62] },
   { name: 'Norway', code: 'NOR', coordinates: [10, 64] }, { name: 'Baltic States', code: 'BAL', coordinates: [25, 57] },
@@ -65,7 +110,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
   return (
     <section className="card space-y-3">
       <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div><h2 className="text-xl font-bold">Cold War World Map</h2><p className="text-xs opacity-70 mt-1">All {COLD_WAR_MARKERS.length} scenario territories. Pins are positioned approximately within each named region.</p></div>
+        <div><h2 className="text-xl font-bold">Cold War Strategic Territory Map</h2><p className="text-xs opacity-70 mt-1">Country shapes are grouped and shaded by their assigned strategic territory; all {COLD_WAR_MARKERS.length} scenario territories have selectable labels.</p></div>
         <div className="flex items-center gap-3 text-xs">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-blue-500" /> USA control / lead</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-red-500" /> USSR control / lead</span>
@@ -76,10 +121,32 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
         <div style={{ minWidth: 720 }}>
           <ComposableMap width={980} height={540} projection="geoNaturalEarth1" projectionConfig={{ scale: 165, center: [8, 12] }} style={{ width: '100%', height: 'auto', display: 'block' }}>
             <Geographies geography={WORLD_MAP_URL}>
-              {({ geographies }) => geographies.map((geo) => (
-                <Geography key={geo.rsmKey} geography={geo} fill="#26384c" stroke="#52657a" strokeWidth={0.45}
-                  style={{ default: { outline: 'none' }, hover: { outline: 'none', fill: '#344b63' }, pressed: { outline: 'none' } }} />
-              ))}
+              {({ geographies }) => geographies.map((geo) => {
+                const territoryName = COUNTRY_TERRITORY_BY_M49[String(geo.id)];
+                const territoryScores = territoryName ? data.influence[territoryName] : undefined;
+                const territoryOwner = territoryName ? control[territoryName] : undefined;
+                const territoryLead = territoryScores
+                  ? territoryScores.USA > territoryScores.USSR ? 'USA'
+                    : territoryScores.USSR > territoryScores.USA ? 'USSR' : undefined
+                  : undefined;
+                const territoryFaction = territoryOwner ?? territoryLead;
+                const isSelected = territoryName === selectedTerritory;
+                return (
+                  <Geography
+                    key={geo.rsmKey}
+                    geography={geo}
+                    fill={territoryName ? factionColor(territoryFaction) : '#26384c'}
+                    stroke={isSelected ? '#ffffff' : '#52657a'}
+                    strokeWidth={isSelected ? 1.6 : 0.55}
+                    onClick={() => { if (territoryName) setSelectedTerritory(territoryName); }}
+                    style={{
+                      default: { outline: 'none', cursor: territoryName ? 'pointer' : 'default' },
+                      hover: { outline: 'none', fill: territoryName ? '#fbbf24' : '#344b63' },
+                      pressed: { outline: 'none' },
+                    }}
+                  />
+                );
+              })}
             </Geographies>
             {COLD_WAR_MARKERS.map((territory) => {
               const owner = control[territory.name];
@@ -113,7 +180,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
         <div><strong>{selectedTerritory}</strong><p className="text-xs opacity-70 mt-1">Current control: {control[selectedTerritory] ?? 'Uncontrolled / contested'}{selectedScores ? ' · USA influence ' + selectedScores.USA + ' · USSR influence ' + selectedScores.USSR : ''}</p></div>
         <button className="btn-ghost text-sm" onClick={() => setSelectedTerritory(null)}>Clear selection</button>
       </div>}
-      <p className="text-xs opacity-60">Select any marker to inspect its control and influence. Regional pins represent the scenario's combined territories, not modern national borders.</p>
+      <p className="text-xs opacity-60">Select a shaded region or territory label to inspect its control and influence. Composite territories share a color across their constituent modern country shapes. Germany/Berlin and the two Vietnam territories remain separately selectable scenario areas because their game boundaries split modern country borders.</p>
     </section>
   );
 }
