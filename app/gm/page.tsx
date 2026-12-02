@@ -763,7 +763,7 @@ async function deleteGame(
   // FIRST CONFIRMATION
   const confirmed = window.confirm(
     `PERMANENTLY DELETE "${gameName}"?\n\n` +
-    `This will permanently delete ALL data belonging to this game, including players, turns, Perfect Knowledge, advisors, stats, maps, chats, bidding, and everything else.\n\n` +
+    `This will permanently delete ALL data belonging to this game, including players, turns, Perfect Knowledge, advisors, capabilities, maps, chats, bidding, and everything else.\n\n` +
     `THIS CANNOT BE UNDONE.\n\n` +
     `Click OK to continue or Cancel to keep the game.`
   );
@@ -818,10 +818,6 @@ async function deleteGame(
   setActions({});
   setArchive([]);
   setWarChest(null);
-  setGmStatsData(null);
-  setGmStatsEmpire('');
-  setGmStatsError('');
-  setGmStatsYear('');
 
   alert(`"${gameName}" has been permanently deleted.`);
 }
@@ -1387,7 +1383,7 @@ async function runAlerts(targetYear: number) {
                   </div>
                 )}
 
-                {/* ── PHASE C: Bidding closed, no pending bids — open a new round or generate stats ── */}
+                {/* ── PHASE C: Bidding closed, no pending bids — open a new round ── */}
                 {!biddingOpen && Object.keys(biddingBids).length === 0 && (
                   <div className="space-y-3">
                     <div className="flex items-end gap-3 flex-wrap">

@@ -11,7 +11,7 @@ type ColdWarPayload = {
     victoryPointsToWin: number;
     territoryPoints: Record<string, number>;
   };
-  stats: Record<string, { military: number; economic: number; militarySubstats: Record<string, number>; economicSubstats: Record<string, number> }>
+  stats: Record<string, { military: number; economic: number; militarySubstats: Record<string, number>; economicSubstats: Record<string, number> }>;
   year: number;
   state: {
     defcon: number;
