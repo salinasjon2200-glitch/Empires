@@ -266,7 +266,58 @@ export function assassinateColdWarLeader(
   return activeLeaders.filter((leader) => leader.name !== leaderName);
 }
 
-export type ColdWarInfluenceMap = Record<string, { USA: number; USSR: number }>;
+export type ColdWarInfluenceMap = Record<string, { USA: number; USSR: number; native: number }>;
+
+/** A fresh copy of the historical 1949 influence distribution. */
+export function createStartingColdWarInfluence(): ColdWarInfluenceMap {
+  return Object.fromEntries(
+    Object.entries(COLD_WAR_1949_SCENARIO.startingInfluence).map(([territory, scores]) => [
+      territory,
+      { USA: scores.USA, USSR: scores.USSR, native: scores.native },
+    ]),
+  ) as ColdWarInfluenceMap;
+}
+
+/** Each faction receives the floored share of each territory's point value. */
+export function calculateColdWarVictoryPoints(
+  influence: ColdWarInfluenceMap,
+  milestones: Partial<Record<ColdWarSpaceRaceMilestone, ColdWarFaction>> = {},
+): Record<ColdWarFaction, number> {
+  const points: Record<ColdWarFaction, number> = { USA: 0, USSR: 0 };
+  for (const territory of COLD_WAR_1949_SCENARIO.territories) {
+    const share = influence[territory];
+    if (!share) continue;
+    const value = coldWarTerritoryPointValue(territory);
+    points.USA += Math.floor(value * share.USA / 100);
+    points.USSR += Math.floor(value * share.USSR / 100);
+  }
+  for (const [milestone, faction] of Object.entries(milestones)) {
+    if (faction && milestone in COLD_WAR_1949_SCENARIO.spaceRacePoints) {
+      points[faction] += COLD_WAR_1949_SCENARIO.spaceRacePoints[milestone as ColdWarSpaceRaceMilestone];
+    }
+  }
+  return points;
+}
+
+/** Rebuild lead/control labels and total VP from the authoritative influence map. */
+export function reconcileColdWarInfluenceState(
+  state: ColdWarState,
+  influence: ColdWarInfluenceMap,
+): ColdWarState {
+  const territoryControl: Record<string, ColdWarFaction> = {};
+  for (const territory of COLD_WAR_1949_SCENARIO.territories) {
+    const leader = getColdWarInfluenceLeader(influence, territory);
+    if (leader) territoryControl[territory] = leader;
+  }
+  const victoryPoints = calculateColdWarVictoryPoints(influence, state.spaceRaceMilestones);
+  const winner = state.winner ??
+    (victoryPoints.USA >= COLD_WAR_1949_SCENARIO.victoryPointsToWin
+      ? 'USA'
+      : victoryPoints.USSR >= COLD_WAR_1949_SCENARIO.victoryPointsToWin
+        ? 'USSR'
+        : undefined);
+  return { ...state, territoryControl, victoryPoints, ...(winner ? { winner } : {}) };
+}
 
 /** Apply a bounded influence change to one of the scenario's listed territories. */
 export function applyColdWarInfluenceChange(
@@ -286,16 +337,23 @@ export function applyColdWarInfluenceChange(
     !current ||
     !Number.isFinite(current.USA) ||
     !Number.isFinite(current.USSR) ||
-    current.USA < 0 || current.USA > 100 ||
-    current.USSR < 0 || current.USSR > 100
+    !Number.isFinite(current.native) ||
+    current.USA < 0 || current.USSR < 0 || current.native < 0 ||
+    current.USA > 100 || current.USSR > 100 || current.native > 100 ||
+    Math.round((current.USA + current.USSR + current.native) * 100) / 100 !== 100
   ) {
-    throw new Error(`Starting influence is missing or invalid for ${territory}.`);
+    throw new Error(`Starting influence is missing or invalid for ${territory}; USA, USSR, and native shares must total 100%.`);
   }
+  // Gaining foreign influence displaces native influence; losing it restores native influence.
+  const appliedDelta = delta >= 0
+    ? Math.min(delta, current.native)
+    : -Math.min(-delta, current[faction]);
   return {
     ...influence,
     [territory]: {
       ...current,
-      [faction]: Math.max(0, Math.min(100, current[faction] + delta)),
+      [faction]: current[faction] + appliedDelta,
+      native: current.native - appliedDelta,
     },
   };
 }

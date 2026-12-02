@@ -4,6 +4,7 @@ import { extractGMToken, extractToken, getSession } from '@/lib/auth';
 import { GameState } from '@/lib/types';
 import { getGameId, gk } from '@/lib/game';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
+import { createStartingColdWarInfluence, reconcileColdWarInfluenceState } from '@/lib/engine/cold-war';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,15 +31,22 @@ export async function GET(req: NextRequest) {
 
   const [scenarioState, influence, leaders] = await Promise.all([
     dbGet<Record<string, unknown>>(k('scenario:state')),
-    dbGet<Record<string, { USA: number; USSR: number }>>(k('scenario:influence')),
+    dbGet<import('@/lib/engine/cold-war').ColdWarInfluenceMap>(k('scenario:influence')),
     dbGet<typeof COLD_WAR_LEADERS>(k('scenario:leaders')),
   ]);
+
+  const effectiveInfluence = influence ?? createStartingColdWarInfluence();
+  if (!influence) await dbSet(k('scenario:influence'), effectiveInfluence);
+  const effectiveState = scenarioState
+    ? reconcileColdWarInfluenceState(scenarioState as import('@/lib/engine/cold-war').ColdWarState, effectiveInfluence)
+    : scenarioState;
+  if (effectiveState && effectiveState !== scenarioState) await dbSet(k('scenario:state'), effectiveState);
 
   return NextResponse.json({
     scenario: COLD_WAR_1949_SCENARIO,
     year: gameState.currentYear,
-    state: scenarioState ?? null,
-    influence: influence ?? {},
+    state: effectiveState ?? null,
+    influence: effectiveInfluence,
     leaders: leaders ?? COLD_WAR_LEADERS,
   });
 }

@@ -14,7 +14,7 @@ import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
 import { CRISIS_DEFINITIONS, aiThinkingSpeedForTurn, crisisStartChancePercent } from '@/lib/game-data/crises';
 import { allocateAIActionBudget, applyAIAccelerationChanges } from '@/lib/engine/ai-crisis';
 import type { AIAccelerationState, AIAccelerationChanges } from '@/lib/engine/ai-crisis';
-import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarTerritoryPoints, awardColdWarSpaceRaceMilestone, removeColdWarTerritoryControl, getAvailableColdWarLeaders, playColdWarLeader, assassinateColdWarLeader } from '@/lib/engine/cold-war';
+import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarTerritoryPoints, awardColdWarSpaceRaceMilestone, removeColdWarTerritoryControl, getAvailableColdWarLeaders, playColdWarLeader, assassinateColdWarLeader, createStartingColdWarInfluence, reconcileColdWarInfluenceState } from '@/lib/engine/cold-war';
 import type { ColdWarState, ColdWarFaction, ColdWarInfluenceMap, ColdWarSpaceRaceMilestone } from '@/lib/engine/cold-war';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
 import type { ColdWarLeader } from '@/lib/game-data/cold-war-1949';
@@ -384,12 +384,21 @@ async function resolveStructuredTurnActions(
   const blocCapabilitySubstats = mainGame
     ? gameState?.blocCapabilitySubstats ?? getStartingCapabilitySubstats()
     : null;
-  const coldWarState = gameState?.scenarioId === 'cold-war-1949'
+  const storedColdWarState = gameState?.scenarioId === 'cold-war-1949'
     ? await dbGet<ColdWarState>(k('scenario:state'))
     : null;
+  const coldWarState = storedColdWarState && coldWarInfluence
+    ? reconcileColdWarInfluenceState(storedColdWarState, coldWarInfluence)
+    : storedColdWarState;
+  if (coldWarState && gameState?.scenarioId === 'cold-war-1949') {
+    await dbSet(k('scenario:state'), coldWarState);
+  }
   const coldWarInfluence = gameState?.scenarioId === 'cold-war-1949'
-    ? await dbGet<ColdWarInfluenceMap>(k('scenario:influence'))
+    ? await dbGet<ColdWarInfluenceMap>(k('scenario:influence')) ?? createStartingColdWarInfluence()
     : null;
+  if (coldWarInfluence && gameState?.scenarioId === 'cold-war-1949') {
+    await dbSet(k('scenario:influence'), coldWarInfluence);
+  }
 
   const scenarioContext = gameState?.scenarioId === 'cold-war-1949'
     ? {
@@ -820,8 +829,6 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           );
         }
         let updatedScenarioState = state.coldWarState;
-        const contestedTerritories: string[] = [];
-        const appliedTerritoryChanges: string[] = [];
         const touchedTerritories = new Set<string>();
         scenarioEffects.influenceChanges.forEach((change) => touchedTerritories.add(change.territory));
         scenarioEffects.territoryControlChanges.forEach((change) => {
@@ -832,21 +839,13 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           touchedTerritories.add(change.territory);
         });
 
-        // Territory ownership is derived from the authoritative influence map.
-        // The model may describe a control change, but it cannot accidentally
-        // leave stale ownership behind by omitting that description.
-        touchedTerritories.forEach((territory) => {
-          const influenceLeader = getColdWarInfluenceLeader(updatedInfluence, territory);
-          const currentController = updatedScenarioState.territoryControl[territory];
-          if (!influenceLeader) {
-            if (currentController) {
-              updatedScenarioState = removeColdWarTerritoryControl(updatedScenarioState, territory);
-              contestedTerritories.push(territory);
-            }
-          } else if (currentController !== influenceLeader) {
-            updatedScenarioState = awardColdWarTerritoryPoints(updatedScenarioState, influenceLeader, territory);
-            appliedTerritoryChanges.push(`${territory} controlled by ${influenceLeader}`);
-          }
+        // Influence earns a proportional, floored share of every territory's VP.
+        // The leading faction remains the map's control label, but no longer takes
+        // the entire territory's points merely for having the highest percentage.
+        updatedScenarioState = reconcileColdWarInfluenceState(updatedScenarioState, updatedInfluence);
+        const appliedTerritoryChanges = [...touchedTerritories].map((territory) => {
+          const leader = getColdWarInfluenceLeader(updatedInfluence, territory);
+          return leader ? `${territory} influence lead: ${leader}` : `${territory} remains tied`;
         });
         const leaderUpdates: string[] = [];
         for (const operation of scenarioEffects.leaderOperations) {
@@ -888,9 +887,6 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         }
         if (appliedTerritoryChanges.length > 0) {
           finalResult += `\nTerritory points: ${appliedTerritoryChanges.join('; ')}.`;
-        }
-        if (contestedTerritories.length > 0) {
-          finalResult += `\nContested territories: ${contestedTerritories.join(', ')}; previous control points removed.`;
         }
         if (awardedMilestones.length > 0) {
           finalResult += `\nSpace Race: ${awardedMilestones.join('; ')}.`;

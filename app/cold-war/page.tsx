@@ -21,7 +21,7 @@ type ColdWarPayload = {
     spaceRaceMilestones?: Record<string, 'USA' | 'USSR'>;
     activeLeaders?: Array<{ faction: 'USA' | 'USSR'; name: string; territory?: string; endYear: number }>;
   } | null;
-  influence: Record<string, { USA: number; USSR: number }>;
+  influence: Record<string, { USA: number; USSR: number; native: number }>;
 };
 
 
@@ -178,7 +178,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
                       style={{ fontFamily: 'Arial, sans-serif', fontSize: 8, fontWeight: 700, fill: '#f8fafc', paintOrder: 'stroke', stroke: '#0b1728', strokeWidth: 2.5, strokeLinejoin: 'round', pointerEvents: 'none' }}>
                       {territory.code}
                     </text>
-                    <title>{territory.name}: {owner ? owner + ' control' : influenceLeader ? influenceLeader + ' influence lead (not yet scored as control)' : 'tied / no influence data'}{scores ? ' · USA ' + scores.USA + ' / USSR ' + scores.USSR + ' influence' : ''}</title>
+                    <title>{territory.name}: {owner ? owner + ' control' : influenceLeader ? influenceLeader + ' influence lead (not yet scored as control)' : 'tied / no influence data'}{scores ? ' · USA ' + scores.USA + '% / USSR ' + scores.USSR + '% / native ' + scores.native + '% influence' : ''}</title>
                   </g>
                 </Marker>
               );
@@ -313,17 +313,18 @@ export default function ColdWarPage() {
         <section className="card space-y-3">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <h2 className="text-xl font-bold">Territorial Influence</h2>
-            <p className="text-xs opacity-70">Territory points are awarded through the scenario control system.</p>
+            <p className="text-xs opacity-70">Each superpower earns floor(territory points × its influence %); native influence earns no points.</p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left border-b border-gray-600"><th className="py-2 pr-3">Territory</th><th className="py-2 px-3 text-blue-400">USA</th><th className="py-2 px-3 text-red-400">USSR</th><th className="py-2 px-3">Control / influence lead</th><th className="py-2 pl-3">Points</th></tr></thead>
+              <thead><tr className="text-left border-b border-gray-600"><th className="py-2 pr-3">Territory</th><th className="py-2 px-3 text-blue-400">USA</th><th className="py-2 px-3 text-red-400">USSR</th><th className="py-2 px-3">Native</th><th className="py-2 px-3">Influence lead</th><th className="py-2 pl-3">Points</th></tr></thead>
               <tbody>
                 {territories.map(([name, scores]) => (
                   <tr key={name} className="border-b border-gray-700/50">
                     <td className="py-2 pr-3 font-medium">{name}</td>
-                    <td className="py-2 px-3 tabular-nums">{scores.USA}</td>
-                    <td className="py-2 px-3 tabular-nums">{scores.USSR}</td>
+                    <td className="py-2 px-3 tabular-nums">{scores.USA}%</td>
+                    <td className="py-2 px-3 tabular-nums">{scores.USSR}%</td>
+                    <td className="py-2 px-3 tabular-nums">{scores.native}%</td>
                     <td className="py-2 px-3">{state?.territoryControl?.[name] ?? (scores.USA > scores.USSR ? 'USA influence lead' : scores.USSR > scores.USA ? 'USSR influence lead' : 'Tied / unassigned')}</td>
                     <td className="py-2 pl-3 tabular-nums">{data.scenario.territoryPoints[name] ?? data.scenario.territoryPoints.default}</td>
                   </tr>

@@ -4,6 +4,7 @@ import { GameInstance, GameState, WarChest } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
 import { getStartingCapabilities, getStartingCapabilitySubstats } from '@/lib/game-data/victory';
+import { createStartingColdWarInfluence, reconcileColdWarInfluenceState } from '@/lib/engine/cold-war';
 
 export const dynamic = 'force-dynamic';
 
@@ -113,7 +114,8 @@ export async function POST(req: NextRequest) {
     await dbSet(`${id}:scenario:config`, COLD_WAR_1949_SCENARIO);
     await dbSet(`${id}:scenario:leaders`, COLD_WAR_LEADERS);
     await dbSet(`${id}:scenario:stats`, COLD_WAR_1949_SCENARIO.startingStats);
-    await dbSet(`${id}:scenario:state`, {
+    const startingInfluence = createStartingColdWarInfluence();
+    const startingState = {
       defcon: COLD_WAR_1949_SCENARIO.startingDefcon,
       consecutiveActionsWithoutDefconDrop: 0,
       victoryPoints: { USA: 0, USSR: 0 },
@@ -122,7 +124,9 @@ export async function POST(req: NextRequest) {
       activeLeaders: COLD_WAR_LEADERS.filter(
         (leader) => leader.startsInGame && leader.startYear <= 1949 && leader.endYear >= 1949,
       ),
-    });
+    };
+    await dbSet(`${id}:scenario:influence`, startingInfluence);
+    await dbSet(`${id}:scenario:state`, reconcileColdWarInfluenceState(startingState, startingInfluence));
   }
   await dbSet(`${id}:turn:archive`, []);
   await dbSet(`${id}:chat:public`, []);
