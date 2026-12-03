@@ -48,14 +48,27 @@ export async function POST(req: NextRequest) {
     empire = available[randomInt(available.length)];
   }
 
-  const color = PLAYER_COLORS[players.length % PLAYER_COLORS.length];
-  const player: Player = { name: name.trim(), empire, email: typeof email === 'string' && email.trim() ? email.trim() : undefined, passwordHash: await hashPassword(password), color, status: 'active', joinedYear: state.currentYear ?? (coldWar ? 1949 : 2032), territories: coldWar ? [empire] : [] };
+  const existingMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+  const factionTerritories = coldWar ? [empire] : (BLOC_FACTIONS[empire]?.memberStates ?? []);
+  const factionColor = factionTerritories.map(country => existingMap[country]?.color).find(Boolean);
+  const color = factionColor ?? PLAYER_COLORS[players.length % PLAYER_COLORS.length];
+  const player: Player = { name: name.trim(), empire, email: typeof email === 'string' && email.trim() ? email.trim() : undefined, passwordHash: await hashPassword(password), color, status: 'active', joinedYear: state.currentYear ?? (coldWar ? 1949 : 2029), territories: factionTerritories };
   players.push(player);
   await dbSet(k('game:players'), players);
   if (coldWar) {
-    const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
-    map[empire] = { empire, leader: player.name, color, status: 'active', since: 1949 };
-    await dbSet(k('map:territories'), map);
+    existingMap[empire] = { empire, leader: player.name, color, status: 'active', since: 1949 };
+    await dbSet(k('map:territories'), existingMap);
+  } else {
+    for (const country of factionTerritories) {
+      existingMap[country] = {
+        ...(existingMap[country] ?? { empire, color, status: 'active' as const, since: state.currentYear ?? 2029 }),
+        empire,
+        leader: player.name,
+        color,
+        status: 'active',
+      };
+    }
+    await dbSet(k('map:territories'), existingMap);
   }
   const joinedCount = players.length;
   const gameFull = joinedCount >= limit;
