@@ -91,6 +91,7 @@ export async function POST(req: NextRequest) {
     }
   }
   const year = state?.currentYear ?? 2032;
+  const turnId = state ? getTurnStorageId(state) : year;
 
   let body: { action?: unknown; slots?: unknown };
   try {
