@@ -366,7 +366,7 @@ async function resolveStructuredTurnActions(
     })) ?? [],
   }));
 
-  const mainGame = gameState?.scenarioId === 'main';
+  const mainGame = gameState?.scenarioId !== 'cold-war-1949';
   const blocCapabilities = mainGame
     ? gameState?.blocCapabilities ?? getStartingCapabilities()
     : null;
@@ -823,9 +823,9 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
             state.blocCapabilitySubstats,
             capabilityChanges,
           );
-          const winner = Object.keys(updated.capabilities).find(
-            (bloc) => hasWonByCapability(bloc, updated.capabilities),
-          ) ?? null;
+          const winner = gameState?.scenarioId === 'main'
+            ? Object.keys(updated.capabilities).find((bloc) => hasWonByCapability(bloc, updated.capabilities)) ?? null
+            : null;
           let victoryReason = state.mainGameVictoryReason;
           if (winner) {
             const own = updated.capabilities[winner];
