@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
-import { getActionSlotsForBloc } from '@/lib/engine/actions';
+import { getActionSlotsForBloc, getPriorityPointsForBloc } from '@/lib/engine/actions';
 import Link from 'next/link';
 
 const WorldMap = dynamic(() => import('@/components/WorldMap'), { ssr: false });
@@ -116,6 +116,7 @@ export default function SubmitPage() {
     return () => clearInterval(interval);
   }, [lastTurnAt]);
 
+  const priorityBudget = getPriorityPointsForBloc(session?.empireName ?? '');
   const priorityTotal = actionSlots.reduce((sum, slot) => sum + slot.priority, 0);
   const activeActionCount = actionSlots.filter(slot => slot.priority > 0).length;
 
@@ -282,13 +283,13 @@ export default function SubmitPage() {
                 )}
                 <p className="label">{editing ? `Edit Your Actions for Year ${year}` : `Declare Your Actions for Year ${year}`}</p>
                 <p className="text-sm" style={{ color: 'var(--text2)' }}>
-                  Submit every available action slot. Category-specific bonus slots appear when your bloc qualifies through faction abilities or control of neutral nations. All orders share 100 Priority Points. Higher priorities are evaluated first; equal priorities are ordered contextually by the AI.
+                  Submit every available action slot. Category-specific bonus slots appear when your bloc qualifies through faction abilities or control of neutral nations. Your bloc has {priorityBudget} Priority Points this turn. Higher priorities are evaluated first; equal priorities are ordered contextually by the AI.
                 </p>
                 {!session.isMergedLeader && (
                   <>
                     <div className="flex items-center justify-between rounded px-3 py-2" style={{ background: 'var(--surface2)' }}>
                       <span className="text-sm font-semibold">Priority Points assigned</span>
-                      <span className="font-bold" style={{ color: priorityTotal > 100 ? 'var(--danger)' : 'var(--accent)' }}>{priorityTotal}/100</span>
+                      <span className="font-bold" style={{ color: priorityTotal > priorityBudget ? 'var(--danger)' : 'var(--accent)' }}>{priorityTotal}/{priorityBudget}</span>
                     </div>
                     <div className="space-y-3">
                       {slotDefinitions.map(slot => {
@@ -324,7 +325,7 @@ export default function SubmitPage() {
                       Cancel
                     </button>
                   )}
-                  <button className="btn-primary flex-1" onClick={submitAction} disabled={loading || (session.isMergedLeader ? !legacyActionText.trim() : activeActionCount === 0 || priorityTotal > 100 || actionSlots.some(slot => slot.priority > 0 && !slot.text.trim()))}>
+                  <button className="btn-primary flex-1" onClick={submitAction} disabled={loading || (session.isMergedLeader ? !legacyActionText.trim() : activeActionCount === 0 || priorityTotal > priorityBudget || actionSlots.some(slot => slot.priority > 0 && !slot.text.trim()))}>
                     {loading ? 'Saving...' : editing ? 'Save Changes' : 'Declare Actions'}
                   </button>
                 </div>
