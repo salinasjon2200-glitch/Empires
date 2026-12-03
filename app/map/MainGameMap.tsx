@@ -69,7 +69,7 @@ export default function MainGameMap() {
       status: 'active' as const,
     }]),
   );
-  const displayTerritories = { ...territories, ...neutralTerritories };
+  const displayTerritories = { ...territories, ...neutralTerritories, 'United Kingdom': territories['Great Britain'] ?? neutralTerritories['Great Britain'] };
   const current = influence[selected] ?? MAIN_NEUTRAL_STARTING_INFLUENCE[selected];
   const total = BLOCS.reduce((sum, bloc) => sum + (current?.[bloc] ?? 0), 0);
 
