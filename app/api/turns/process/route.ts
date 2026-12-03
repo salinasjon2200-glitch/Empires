@@ -17,6 +17,7 @@ import type { AIAccelerationState, AIAccelerationChanges } from '@/lib/engine/ai
 import { expireColdWarLeaders, resolveColdWarDefconAction, applyColdWarInfluenceChange, getColdWarInfluenceLeader, awardColdWarSpaceRaceMilestone, getAvailableColdWarLeaders, playColdWarLeader, assassinateColdWarLeader, normalizeColdWarInfluenceMap, normalizeColdWarStats, applyColdWarStatChanges, reconcileColdWarInfluenceState } from '@/lib/engine/cold-war';
 import type { ColdWarState, ColdWarFaction, ColdWarInfluenceMap, ColdWarSpaceRaceMilestone, ColdWarStats, ColdWarStatChange } from '@/lib/engine/cold-war';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
+import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
 import type { ColdWarLeader } from '@/lib/game-data/cold-war-1949';
 
 export const dynamic = 'force-dynamic';
