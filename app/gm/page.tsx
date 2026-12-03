@@ -11,6 +11,11 @@ interface Player { name: string; empire: string; color: string; status: string; 
 type Tab = 'overview' | 'actions' | 'processing' | 'pk' | 'advisors' | 'players' | 'mapupdate' | 'warchest' | 'stats' | 'reset';
 type CapabilityRecord = { military: number; economic: number; militarySubstats: Record<string, number>; economicSubstats: Record<string, number> };
 
+function formatTurnId(id: number): string {
+  if (id >= 10000) return `${['Spring', 'Summer', 'Fall', 'Winter'][(id % 10) - 1]} ${Math.floor(id / 10)}`;
+  return `Year ${id}`;
+}
+
 export default function GMPage() {
   const [gmPassword, setGmPassword] = useState('');
   const [authed, setAuthed] = useState(false);
@@ -1275,7 +1280,7 @@ async function runAlerts(targetYear: number) {
       >
         <option value="">— Select year —</option>
         {[...archive].sort((a, b) => b - a).map(yr => (
-          <option key={yr} value={yr}>{yr}</option>
+          <option key={yr} value={yr}>{formatTurnId(yr)}</option>
         ))}
         <option value={completedTurnId}>{completedTurnLabel} (latest)</option>
       </select>
@@ -2246,7 +2251,7 @@ https://github.com/salinasjon2200-glitch/Empires
           <div className="space-y-4">
             <div className="card space-y-3">
               <p className="label">Historical Archive — Perfect Knowledge</p>
-              <p className="text-xs" style={{ color: 'var(--text2)' }}>Select any past year to view its Perfect Knowledge document.</p>
+              <p className="text-xs" style={{ color: 'var(--text2)' }}>Select any past turn to view its Perfect Knowledge document.</p>
               <div className="flex gap-2 flex-wrap">
                 {[...archive].sort((a, b) => b - a).map(yr => (
                   <button
@@ -2255,10 +2260,10 @@ https://github.com/salinasjon2200-glitch/Empires
                     style={{ fontSize: '0.75rem', padding: '0.35rem 0.85rem' }}
                     onClick={() => loadHistoryPK(yr)}
                   >
-                    {yr}
+                    {formatTurnId(yr)}
                   </button>
                 ))}
-                {archive.length === 0 && <p className="text-sm" style={{ color: 'var(--text2)' }}>No archived years yet.</p>}
+                {archive.length === 0 && <p className="text-sm" style={{ color: 'var(--text2)' }}>No archived turns yet.</p>}
               </div>
             </div>
 
@@ -2266,7 +2271,7 @@ https://github.com/salinasjon2200-glitch/Empires
   <div className="card space-y-3">
     <div className="flex items-center justify-between gap-3 flex-wrap">
       <p className="label">
-        Perfect Knowledge — Year {historyYear}
+        Perfect Knowledge — {formatTurnId(historyYear)}
       </p>
 
       {!historyLoading && (
@@ -2306,7 +2311,7 @@ https://github.com/salinasjon2200-glitch/Empires
           style={{ color: 'var(--text2)' }}
         >
           You are editing the archived Perfect Knowledge document
-          for Year {historyYear}. Changes are saved to the game's
+          for {formatTurnId(historyYear)}. Changes are saved to the game's
           database and will be used by future processing.
         </p>
 
@@ -2340,7 +2345,7 @@ https://github.com/salinasjon2200-glitch/Empires
           >
             {historySaving
               ? 'Saving...'
-              : `Save Year ${historyYear}`}
+              : `Save ${formatTurnId(historyYear)}`}
           </button>
         </div>
       </>
