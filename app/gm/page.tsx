@@ -288,7 +288,7 @@ export default function GMPage() {
     // Phase 1 always saves PK to turn:(currentYear-1) because it advances
     // the year before streaming. Only check currentYear-1.
     if (stateR.ok) {
-      const pkYear = currentYear - 1;
+      const pkYear = s.lastCompletedTurnId ?? currentYear - 1;
       const MIN_LEN = 200;
 
       const pkR2 = await fetch(
@@ -1700,43 +1700,44 @@ async function runAlerts(targetYear: number) {
     disabled={creatingGame || !newGameName}
     onClick={async () => {
       setCreatingGame(true);
-
-      const r = await fetch('/api/games', {
-        method: 'POST',
-        headers: headers(),
-        body: JSON.stringify({
-          name: newGameName,
-          startYear: newGameYear,
-          contentMode: newGameContent,
-          setupMode: 'random',
-          scenarioId: newGameScenario,
-          crisesEnabled: newGameCrisesEnabled,
-          initialAICompute: newGameInitialAICompute.trim() === '' ? null : Number(newGameInitialAICompute),
-        }),
-      });
-
-      const d = await r.json();
-
-      if (r.ok) {
-        setNewGameName('');
-
-        const listR = await fetch('/api/games', {
+      try {
+        const r = await fetch('/api/games', {
+          method: 'POST',
           headers: headers(),
+          body: JSON.stringify({
+            name: newGameName.trim(),
+            startYear: newGameYear,
+            contentMode: newGameContent,
+            setupMode: 'random',
+            scenarioId: newGameScenario,
+            crisesEnabled: newGameCrisesEnabled,
+            initialAICompute: newGameInitialAICompute.trim() === '' ? null : Number(newGameInitialAICompute),
+          }),
         });
 
+        const d = await r.json().catch(() => ({}));
+
+        if (!r.ok) {
+          alert(`Failed to create game (${r.status}): ${d.error ?? 'The server returned an unreadable response.'}`);
+          return;
+        }
+
+        setNewGameName('');
+        setCurrentGameId(d.id);
+        document.cookie = `empires-game=${encodeURIComponent(d.id)}; path=/; max-age=31536000; samesite=lax`;
+        setGamesLoaded(false);
+        const listR = await fetch('/api/games', { headers: headers() });
         if (listR.ok) {
           const listData = await listR.json();
           setGamesList(listData.games ?? []);
+          setGamesLoaded(true);
         }
-
-        alert(
-          `Game created! ID: ${d.id}\nShare link: ${window.location.origin}/login?game=${d.id}`
-        );
-      } else {
-        alert(`Failed: ${d.error}`);
+        alert(`Game created! ID: ${d.id}\nShare link: ${window.location.origin}/login?game=${d.id}`);
+      } catch (error) {
+        alert(`Could not create the game because the request failed: ${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        setCreatingGame(false);
       }
-
-      setCreatingGame(false);
     }}
   >
     {creatingGame ? 'Creating...' : 'Create Game'}
