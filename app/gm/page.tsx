@@ -247,13 +247,15 @@ export default function GMPage() {
     ]);
 
     let currentYear = 2032;
+    let completedTurnId: number | null = null;
 
     if (stateR.ok) {
       const s = await stateR.json();
       currentYear = s.currentYear ?? 2032;
       setYear(currentYear);
       setCurrentSeason(s.currentSeason ?? null);
-      setLastCompletedTurnId(typeof s.lastCompletedTurnId === 'number' ? s.lastCompletedTurnId : null);
+      completedTurnId = typeof s.lastCompletedTurnId === 'number' ? s.lastCompletedTurnId : null;
+      setLastCompletedTurnId(completedTurnId);
       setCurrentScenarioId(s.scenarioId ?? 'main');
       setTurnOpen(s.turnOpen !== false);
       setGameWinner(s.winner ? { name: s.winner, reason: s.victoryReason ?? '' } : null);
@@ -299,7 +301,7 @@ export default function GMPage() {
     // Phase 1 always saves PK to turn:(currentYear-1) because it advances
     // the year before streaming. Only check currentYear-1.
     if (stateR.ok) {
-      const pkYear = s.lastCompletedTurnId ?? currentYear - 1;
+      const pkYear = completedTurnId ?? currentYear - 1;
       const MIN_LEN = 200;
 
       const pkR2 = await fetch(
