@@ -120,7 +120,7 @@ export async function POST(req: NextRequest) {
 
     if (state?.scenarioId === 'wwii-1941') {
       const diplomaticDeclaration = validation.submission.slots.find((slot) => slot.slotId === 'diplomatic-1')?.text ?? '';
-      if (/^(?:we|i|our nation)\\s+(?:unconditionally\\s+)?surrender\\b/i.test(diplomaticDeclaration)) {
+      if (/^(?:we|i|our nation)\s+(?:unconditionally\s+)?surrender\b/i.test(diplomaticDeclaration)) {
         const scenarioState = await dbGet<{ surrenderedEmpires?: string[] }>(k('scenario:state')) ?? {};
         const surrenderedEmpires = Array.from(new Set([...(scenarioState.surrenderedEmpires ?? []), session.empireName]));
         await dbSet(k('scenario:state'), { ...scenarioState, surrenderedEmpires });
