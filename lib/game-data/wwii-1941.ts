@@ -26,4 +26,12 @@ export const WWII_1941_SCENARIO = {
     USA:{military:82,economic:100}, UK:{military:78,economic:72}, USSR:{military:82,economic:58},
     Germany:{military:96,economic:82}, Japan:{military:80,economic:62}, Italy:{military:54,economic:48},
   },
+  startingCapabilitySubstats: {
+    USA: { military: { groundStrength:80, navalCapability:95, airCapability:90, nuclearCapability:35, spaceCapability:5 }, economic: { currencyStability:95, wages:90, industrialProductivity:100, financialProductivity:100, naturalResources:80 } },
+    UK: { military: { groundStrength:70, navalCapability:100, airCapability:82, nuclearCapability:30, spaceCapability:10 }, economic: { currencyStability:85, wages:80, industrialProductivity:72, financialProductivity:82, naturalResources:55 } },
+    USSR: { military: { groundStrength:100, navalCapability:35, airCapability:72, nuclearCapability:25, spaceCapability:5 }, economic: { currencyStability:60, wages:45, industrialProductivity:80, financialProductivity:35, naturalResources:100 } },
+    Germany: { military: { groundStrength:98, navalCapability:45, airCapability:95, nuclearCapability:0, spaceCapability:0 }, economic: { currencyStability:75, wages:70, industrialProductivity:92, financialProductivity:70, naturalResources:85 } },
+    Japan: { military: { groundStrength:78, navalCapability:95, airCapability:88, nuclearCapability:0, spaceCapability:0 }, economic: { currencyStability:70, wages:65, industrialProductivity:78, financialProductivity:72, naturalResources:65 } },
+    Italy: { military: { groundStrength:58, navalCapability:60, airCapability:55, nuclearCapability:0, spaceCapability:0 }, economic: { currencyStability:55, wages:50, industrialProductivity:60, financialProductivity:50, naturalResources:55 } },
+  },
 } as const;
