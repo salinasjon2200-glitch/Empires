@@ -21,6 +21,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   if (!extractGMToken(req)) return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
 
+  try {
   let body;
 
   try {
@@ -193,6 +194,13 @@ export async function POST(req: NextRequest) {
   await dbSet('games:index', index);
 
   return NextResponse.json({ ok: true, id, instance });
+  } catch (error) {
+    console.error('Game creation failed:', error);
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Unknown game creation error.' },
+      { status: 500 },
+    );
+  }
 }
 
 export async function PATCH(req: NextRequest) {
