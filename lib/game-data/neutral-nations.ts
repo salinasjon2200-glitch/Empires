@@ -5,7 +5,7 @@ export interface NeutralNationDefinition {
 }
 
 export const NEUTRAL_NATIONS: NeutralNationDefinition[] = [
-  { name: 'Australia', ability: 'Deep Horizon Supply: passive income from uranium and lithium reserves; if Pax Americana, removes Tyranny of Distance from Pacific Ocean.' },
+  { name: 'Australia', ability: 'Deep Horizon Supply: passive income from uranium and lithium reserves; the benefit belongs to whichever bloc holds dominant influence over Australia.' },
   { name: 'Switzerland', ability: 'Swiss Bank: grants one extra economic action.', extraAction: 'economic' },
   { name: 'Israel', ability: 'Global Influence: grants one extra diplomatic action.', extraAction: 'diplomatic' },
   { name: 'Turkey', ability: 'Gate Keeper: total control over the naval passage between the Black and Mediterranean Seas.' },
