@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
   }
 
   const existingMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
-  const factionTerritories = coldWar ? [empire] : (BLOC_FACTIONS[empire]?.memberStates ?? []);
+  const factionTerritories = coldWar ? [empire] : Array.from(new Set([...(BLOC_FACTIONS[empire]?.memberStates ?? []), ...Object.entries(existingMap).filter(([, territory]) => territory.empire === empire && territory.status === 'active').map(([country]) => country)]));
   const factionColor = factionTerritories.map(country => existingMap[country]?.color).find(Boolean);
   const color = factionColor ?? PLAYER_COLORS[players.length % PLAYER_COLORS.length];
   const player: Player = { name: name.trim(), empire, email: typeof email === 'string' && email.trim() ? email.trim() : undefined, passwordHash: await hashPassword(password), color, status: 'active', joinedYear: state.currentYear ?? (coldWar ? 1949 : 2029), territories: factionTerritories };
