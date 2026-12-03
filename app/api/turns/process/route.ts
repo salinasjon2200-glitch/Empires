@@ -320,8 +320,8 @@ async function resolveStructuredTurnActions(
   const savedSubmissions =
     await dbGet<Record<string, unknown>>(k(`turn:${year}:structured-actions`)) ?? {};
   const activePlayers = players.filter((player) => player.status === 'active');
-  if (gameState?.scenarioId === 'wwii-1941' && activePlayers.length !== 6) {
-    throw new Error(`The WWII scenario requires all six nations to be registered and active before a turn can be processed (currently ${activePlayers.length}/6).`);
+  if (gameState?.scenarioId === 'wwii-1941' && players.length !== 6) {
+    throw new Error(`The WWII scenario requires all six nations to be registered before a turn can be processed (currently ${players.length}/6).`);
   }
   const allActions: StructuredEngineAction[] = [];
 
