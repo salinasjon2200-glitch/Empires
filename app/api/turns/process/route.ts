@@ -1222,7 +1222,7 @@ export async function POST(req: NextRequest) {
 
           // Load prior PKs so the news AI can reference ongoing stories and multi-year context
           const archiveForNews = await dbGet<number[]>(k('turn:archive')) ?? [];
-          const newsPKHistory = await buildPKHistory(archiveForNews, year, k);
+          const newsPKHistory = await buildPKHistory(archiveForNews, turnId, k);
 
           let publicSummary = '';
           try {
@@ -1383,7 +1383,7 @@ export async function POST(req: NextRequest) {
 
           // Load full game history (excluding the year being re-generated)
           const archiveForRegen = await dbGet<number[]>(k('turn:archive')) ?? [];
-          const regenPKHistory = await buildPKHistory(archiveForRegen, year, k, previousPerfectKnowledge);
+          const regenPKHistory = await buildPKHistory(archiveForRegen, turnId, k, previousPerfectKnowledge);
 
           let pkFullText = '';
           let newTerritories: TerritoryMap | null = null;
