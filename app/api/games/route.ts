@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet, dbDel, dbKeys } from '@/lib/db';import { extractGMToken } from '@/lib/auth';
-import { GameInstance, GameState, WarChest } from '@/lib/types';
+import { GameInstance, GameState, WarChest, TerritoryMap } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
 import { getStartingCapabilities, getStartingCapabilitySubstats } from '@/lib/game-data/victory';
@@ -118,7 +118,7 @@ export async function POST(req: NextRequest) {
       'Meridian Axis': '#16a34a',
       'Monsoon Pact': '#9333ea',
     };
-    const startingTerritories = Object.fromEntries(
+    const startingTerritories: TerritoryMap = Object.fromEntries(
       Object.entries(BLOC_FACTIONS).flatMap(([bloc, definition]) =>
         (definition.memberStates ?? []).map((country) => [country, {
           empire: bloc,
