@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet } from '@/lib/db';
 import { getSession, extractToken, extractGMToken } from '@/lib/auth';
 import { GameState, Player, TerritoryMap } from '@/lib/types';
-import { getGameId, gk } from '@/lib/game';
+import { getGameId, gk, getTurnStorageId } from '@/lib/game';
 import { ACTION_MAX_LENGTH, formatStructuredActions, getActionSlotsForBloc, validateActionSubmission } from '@/lib/engine/actions';
 import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
 
@@ -15,11 +15,12 @@ export async function GET(req: NextRequest) {
 
   const state = await dbGet<GameState>(k('game:state'));
   const year = state?.currentYear ?? 2032;
-  const actions = await dbGet<Record<string, string>>(k(`turn:${year}:actions`)) ?? {};
+  const turnId = state ? getTurnStorageId(state) : year;
+  const actions = await dbGet<Record<string, string>>(k(`turn:${turnId}:actions`)) ?? {};
 
   if (extractGMToken(req)) {
-    const structuredActions = await dbGet<Record<string, unknown>>(k(`turn:${year}:structured-actions`)) ?? {};
-    return NextResponse.json({ actions, structuredActions, year });
+    const structuredActions = await dbGet<Record<string, unknown>>(k(`turn:${turnId}:structured-actions`)) ?? {};
+    return NextResponse.json({ actions, structuredActions, year, turnId, season: state?.currentSeason ?? null });
   }
 
   const token = extractToken(req);
@@ -32,15 +33,17 @@ export async function GET(req: NextRequest) {
   }
 
   if (session.isMergedLeader) {
-    const leaderActions = await dbGet<Record<string, string>>(k(`turn:${year}:leader-actions:${session.empireName}`)) ?? {};
-    return NextResponse.json({ action: leaderActions[session.playerName] ?? null, year });
+    const leaderActions = await dbGet<Record<string, string>>(k(`turn:${turnId}:leader-actions:${session.empireName}`)) ?? {};
+    return NextResponse.json({ action: leaderActions[session.playerName] ?? null, year, turnId, season: state?.currentSeason ?? null });
   }
 
-  const structuredActions = await dbGet<Record<string, unknown>>(k(`turn:${year}:structured-actions`)) ?? {};
+  const structuredActions = await dbGet<Record<string, unknown>>(k(`turn:${turnId}:structured-actions`)) ?? {};
   return NextResponse.json({
     action: actions[session.playerName] ?? null,
     structuredAction: structuredActions[session.empireName] ?? null,
     year,
+    turnId,
+    season: state?.currentSeason ?? null,
   });
 }
 
@@ -114,9 +117,9 @@ export async function POST(req: NextRequest) {
     }
 
     const structuredActions =
-      await dbGet<Record<string, unknown>>(k(`turn:${year}:structured-actions`)) ?? {};
+      await dbGet<Record<string, unknown>>(k(`turn:${turnId}:structured-actions`)) ?? {};
     structuredActions[session.empireName] = validation.submission;
-    await dbSet(k(`turn:${year}:structured-actions`), structuredActions);
+    await dbSet(k(`turn:${turnId}:structured-actions`), structuredActions);
 
     if (state?.scenarioId === 'wwii-1941') {
       const diplomaticDeclaration = validation.submission.slots.find((slot) => slot.slotId === 'diplomatic-1')?.text ?? '';
@@ -132,10 +135,10 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const actions = await dbGet<Record<string, string>>(k(`turn:${year}:actions`)) ?? {};
+    const actions = await dbGet<Record<string, string>>(k(`turn:${turnId}:actions`)) ?? {};
     const formatted = formatStructuredActions(validation.submission, slotDefinitions);
     actions[session.playerName] = formatted || '(No actions submitted.)';
-    await dbSet(k(`turn:${year}:actions`), actions);
+    await dbSet(k(`turn:${turnId}:actions`), actions);
 
     return NextResponse.json({ success: true, structured: true });
   }
@@ -153,12 +156,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Each action is limited to ${ACTION_MAX_LENGTH} characters.` }, { status: 400 });
   }
 
-  const actions = await dbGet<Record<string, string>>(k(`turn:${year}:actions`)) ?? {};
+  const actions = await dbGet<Record<string, string>>(k(`turn:${turnId}:actions`)) ?? {};
 
   if (session.isMergedLeader && empire?.isMerged && empire.leaders) {
-    const leaderActions = await dbGet<Record<string, string>>(k(`turn:${year}:leader-actions:${session.empireName}`)) ?? {};
+    const leaderActions = await dbGet<Record<string, string>>(k(`turn:${turnId}:leader-actions:${session.empireName}`)) ?? {};
     leaderActions[session.playerName] = action.trim();
-    await dbSet(k(`turn:${year}:leader-actions:${session.empireName}`), leaderActions);
+    await dbSet(k(`turn:${turnId}:leader-actions:${session.empireName}`), leaderActions);
 
     const lines: string[] = [`[MERGED EMPIRE: ${session.empireName}]`, ''];
     for (const leader of empire.leaders) {
@@ -172,12 +175,12 @@ export async function POST(req: NextRequest) {
 
     const isEdit = !!actions[session.empireName];
     actions[session.empireName] = combined;
-    await dbSet(k(`turn:${year}:actions`), actions);
+    await dbSet(k(`turn:${turnId}:actions`), actions);
     return NextResponse.json({ success: true, updated: isEdit });
   }
 
   const isEdit = !!actions[session.playerName];
   actions[session.playerName] = action.trim();
-  await dbSet(k(`turn:${year}:actions`), actions);
+  await dbSet(k(`turn:${turnId}:actions`), actions);
   return NextResponse.json({ success: true, updated: isEdit });
 }
