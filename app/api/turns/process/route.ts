@@ -1139,8 +1139,8 @@ function buildEliminatedContext(players: Player[]): string {
   return `\n\nGM-ELIMINATED EMPIRES (do NOT assign territories to these empires; do NOT generate action verdicts for them; their former territories are ungoverned):\n${list}`;
 }
 
-function buildNewPlayersContext(players: Player[], currentYear: number): string {
-  const newPlayers = players.filter(p => p.status === 'active' && p.joinedYear === currentYear);
+function buildNewPlayersContext(players: Player[], currentYear: number, currentSeason?: string | null): string {
+  const newPlayers = players.filter(p => p.status === 'active' && p.joinedYear === currentYear && (!currentSeason || currentSeason === 'Spring'));
   if (newPlayers.length === 0) return '';
   const list = newPlayers.map(p => `- ${p.empire} (leader: ${p.name}) — starting territories: ${p.territories.join(', ') || 'none yet'}`).join('\n');
   return `\n\nNEW EMPIRES JOINING THIS TURN (these empires just entered the game this year; they likely have no submitted actions yet; narrate their arrival and establishment in the world):\n${list}`;
@@ -1396,7 +1396,7 @@ export async function POST(req: NextRequest) {
               system: effectivePKSystem,
               messages: [{
                 role: 'user',
-                content: `TURN BEING PROCESSED: ${turnLabel}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${regenPKHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering ${turnLabel}):\n${buildTerritoryContext(regenMap)}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year)}\n\nPLAYER ACTIONS FOR ${turnLabel}:\n${actionLines}\n\nAUTHORITATIVE SERVER-ROLLED ACTION RESOLUTION:\n${regenResolutionText || '[No structured d100 actions were recorded for this year.]'}\n\nUsing the full game history above for continuity and memory, regenerate the exhaustive Perfect Knowledge document for ${turnLabel}, then the territory JSON block.`,
+                content: `TURN BEING PROCESSED: ${turnLabel}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${regenPKHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering ${turnLabel}):\n${buildTerritoryContext(regenMap)}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year, season)}\n\nPLAYER ACTIONS FOR ${turnLabel}:\n${actionLines}\n\nAUTHORITATIVE SERVER-ROLLED ACTION RESOLUTION:\n${regenResolutionText || '[No structured d100 actions were recorded for this year.]'}\n\nUsing the full game history above for continuity and memory, regenerate the exhaustive Perfect Knowledge document for ${turnLabel}, then the territory JSON block.`,
               }],
             });
             for await (const chunk of pkStream) {
@@ -1483,7 +1483,7 @@ Rules:
               system: MAP_GEN_SYSTEM,
               messages: [{
                 role: 'user',
-                content: `PERFECT KNOWLEDGE DOCUMENT — YEAR ${year}:\n\n${saved.perfectKnowledge}\n\nCURRENT MAP (for reference):\n${buildTerritoryContext(mapGenMap)}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year)}\n\nExtract and output the updated territory JSON.`,
+                content: `PERFECT KNOWLEDGE DOCUMENT — YEAR ${year}:\n\n${saved.perfectKnowledge}\n\nCURRENT MAP (for reference):\n${buildTerritoryContext(mapGenMap)}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year, season)}\n\nExtract and output the updated territory JSON.`,
               }],
             });
             for await (const chunk of mapGenStream) {
@@ -1623,7 +1623,7 @@ Rules:
             system: effectivePKSystem,
             messages: [{
               role: 'user',
-              content: `YEAR BEING PROCESSED: ${year}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${pkHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering Year ${year}):\n${territoryContext}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year)}\n\nPLAYER ACTIONS FOR YEAR ${year}:\n${actionLines}\n\nAUTHORITATIVE SERVER-ROLLED ACTION RESOLUTION:\n${structuredResolutionText || '[No structured d100 actions were submitted for this year.]'}\n\nUsing the full game history above for continuity and memory, generate the exhaustive Perfect Knowledge document for Year ${year}, then the territory JSON block.`,
+              content: `YEAR BEING PROCESSED: ${year}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${pkHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering Year ${year}):\n${territoryContext}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year, season)}\n\nPLAYER ACTIONS FOR YEAR ${year}:\n${actionLines}\n\nAUTHORITATIVE SERVER-ROLLED ACTION RESOLUTION:\n${structuredResolutionText || '[No structured d100 actions were submitted for this year.]'}\n\nUsing the full game history above for continuity and memory, generate the exhaustive Perfect Knowledge document for Year ${year}, then the territory JSON block.`,
             }],
           });
 
