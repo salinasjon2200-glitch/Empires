@@ -13,30 +13,30 @@ const M49_TO_NAME: Record<number, string> = {
   70: 'Bosnia', 72: 'Botswana', 76: 'Brazil', 100: 'Bulgaria', 108: 'Burundi',
   120: 'Cameroon', 124: 'Canada', 140: 'Central African Republic', 152: 'Chile',
   156: 'China', 170: 'Colombia', 178: 'Republic of Congo', 180: 'DR Congo',
-  191: 'Croatia', 192: 'Cuba', 208: 'Denmark', 262: 'Djibouti', 232: 'Eritrea',
+  191: 'Croatia', 192: 'Cuba', 196: 'Cyprus', 203: 'Czechia', 208: 'Denmark', 262: 'Djibouti', 232: 'Eritrea',
   231: 'Ethiopia', 250: 'France', 266: 'Gabon', 288: 'Ghana', 300: 'Greece',
-  324: 'Guinea', 624: 'Guinea-Bissau', 356: 'India', 360: 'Indonesia',
+  324: 'Guinea', 344: 'Hong Kong', 400: 'Jordan', 414: 'Kuwait', 624: 'Guinea-Bissau', 356: 'India', 360: 'Indonesia',
   364: 'Iran', 368: 'Iraq', 372: 'Ireland', 376: 'Israel', 380: 'Italy',
   392: 'Japan', 398: 'Kazakhstan', 404: 'Kenya', 408: 'North Korea',
   410: 'South Korea', 417: 'Kyrgyzstan', 428: 'Latvia', 430: 'Liberia',
   434: 'Libya', 440: 'Lithuania', 450: 'Madagascar', 454: 'Malawi',
-  484: 'Mexico', 466: 'Mali', 504: 'Morocco', 508: 'Mozambique', 516: 'Namibia',
-  528: 'Netherlands', 554: 'New Zealand', 562: 'Niger', 566: 'Nigeria',
+  458: 'Malaysia', 474: 'Martinique', 484: 'Mexico', 466: 'Mali', 504: 'Morocco', 508: 'Mozambique', 516: 'Namibia',
+  498: 'Moldova', 528: 'Netherlands', 540: 'New Caledonia', 554: 'New Zealand', 562: 'Niger', 566: 'Nigeria',
   578: 'Norway', 586: 'Pakistan', 591: 'Panama', 598: 'Papua New Guinea',
-  604: 'Peru', 608: 'Philippines', 616: 'Poland', 620: 'Portugal',
-  642: 'Romania', 643: 'Russia', 646: 'Rwanda', 682: 'Saudi Arabia',
+  604: 'Peru', 608: 'Philippines', 630: 'Puerto Rico', 638: 'Reunion', 616: 'Poland', 620: 'Portugal',
+  642: 'Romania', 643: 'Russia', 174: 'Comoros', 646: 'Rwanda', 682: 'Saudi Arabia',
   686: 'Senegal', 694: 'Sierra Leone', 706: 'Somalia', 710: 'South Africa',
   724: 'Spain', 729: 'Sudan', 728: 'South Sudan', 752: 'Sweden', 756: 'Switzerland',
   762: 'Tajikistan', 768: 'Togo', 788: 'Tunisia', 792: 'Turkey', 800: 'Uganda',
   804: 'Ukraine', 826: 'United Kingdom', 840: 'United States', 858: 'Uruguay',
   860: 'Uzbekistan', 862: 'Venezuela', 704: 'Vietnam', 894: 'Zambia',
   716: 'Zimbabwe', 32: 'Argentina', 499: 'Montenegro', 807: 'North Macedonia',
-  688: 'Serbia', 204: 'Benin', 854: 'Burkina Faso', 226: 'Equatorial Guinea',
+  688: 'Serbia', 703: 'Slovakia', 705: 'Slovenia', 204: 'Benin', 854: 'Burkina Faso', 226: 'Equatorial Guinea',
   270: 'Gambia', 304: 'Greenland', 352: 'Iceland', 426: 'Lesotho',
   470: 'Malta', 496: 'Mongolia', 334: 'Heard Island', 336: 'Vatican City',
   384: 'Ivory Coast', 51: 'Armenia', 268: 'Georgia', 148: 'Chad',
-  834: 'Tanzania', 748: 'Eswatini', 158: 'Taiwan', 674: 'San Marino',
-  795: 'Turkmenistan', 28: 'Antigua and Barbuda', 52: 'Barbados', 84: 'Belize', 188: 'Costa Rica',
+  818: 'Egypt', 834: 'Tanzania', 748: 'Eswatini', 158: 'Taiwan', 674: 'San Marino',
+  795: 'Turkmenistan', 876: 'Wallis and Futuna', 96: 'Brunei', 104: 'Myanmar', 242: 'Fiji', 28: 'Antigua and Barbuda', 52: 'Barbados', 84: 'Belize', 188: 'Costa Rica',
   212: 'Dominica', 214: 'Dominican Republic', 222: 'El Salvador', 308: 'Grenada', 320: 'Guatemala',
   332: 'Haiti', 340: 'Honduras', 388: 'Jamaica', 558: 'Nicaragua', 659: 'Saint Kitts and Nevis',
   662: 'Saint Lucia', 670: 'Saint Vincent and the Grenadines', 780: 'Trinidad and Tobago',
@@ -73,14 +73,23 @@ const COUNTRY_NAME_MAP: Record<string, string> = {
 };
 
 function matchCountry(geoName: string, geoId: number, territories: TerritoryMap | BidState): string | null {
-  // Try M49 ID → canonical name first
+  // Prefer exact game keys, then known atlas aliases. In particular, old WWII
+  // games used "USA" while the Natural Earth polygon is "United States".
   const m49Name = M49_TO_NAME[geoId];
-  if (m49Name && territories[m49Name]) return m49Name;
-  // Fall back to atlas name mapping
   const mapped = COUNTRY_NAME_MAP[geoName] ?? geoName;
-  if (territories[mapped]) return mapped;
+  const aliases: string[] = geoId === 840
+    ? ['United States', 'USA', 'United States of America']
+    : geoId === 203
+      ? ['Czechia', 'Czech Republic']
+      : [];
+  const candidates = [m49Name, geoName, mapped, ...aliases].filter((value): value is string => !!value);
+  for (const candidate of candidates) {
+    if (Object.prototype.hasOwnProperty.call(territories, candidate)) return candidate;
+  }
+  const normalizedCandidates = new Set(candidates.map(value => value.toLowerCase().replace(/[^a-z0-9]/g, '')));
   for (const key of Object.keys(territories)) {
-    if (key.startsWith(mapped + ' (') || key === mapped) return key;
+    const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (normalizedCandidates.has(normalizedKey) || (mapped && key.startsWith(mapped + ' ('))) return key;
   }
   return null;
 }
