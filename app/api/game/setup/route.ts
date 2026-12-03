@@ -7,6 +7,7 @@ import { PLAYER_COLORS } from '@/lib/constants';
 import { getGameId, gk } from '@/lib/game';
 import Anthropic from '@anthropic-ai/sdk';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
+import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,6 +82,11 @@ export async function POST(req: NextRequest) {
 
   const state = await dbGet<GameState>(k('game:state'));
 
+  if (state?.scenarioId === 'wwii-1941') {
+    if (!WWII_1941_SCENARIO.factions.includes(empire)) return NextResponse.json({ error: 'Choose one of the six WWII nations: USA, UK, USSR, Germany, Japan, or Italy.' }, { status: 400 });
+    if (players.length >= 6) return NextResponse.json({ error: 'The WWII scenario supports exactly six players.' }, { status: 409 });
+  }
+
   if (state?.scenarioId === 'cold-war-1949') {
     if (players.length >= 2) {
       return NextResponse.json({ error: 'The Cold War scenario supports exactly two players: USA and USSR.' }, { status: 409 });
@@ -90,7 +96,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const color = PLAYER_COLORS[players.length % PLAYER_COLORS.length];
+  const color = state?.scenarioId === 'wwii-1941' ? WWII_1941_SCENARIO.colors[empire] : PLAYER_COLORS[players.length % PLAYER_COLORS.length];
   const passwordHash = await hashPassword(password);
   const joinedYear = state?.currentYear ?? 2032;
   let coldWarInfluence: Record<string, { USA: number; USSR: number }> | null = null;
@@ -104,10 +110,16 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const startingTerritories = state?.scenarioId === 'cold-war-1949' ? [empire] : [];
+  const startingTerritories = state?.scenarioId === 'cold-war-1949' ? [empire] : state?.scenarioId === 'wwii-1941' ? (WWII_1941_SCENARIO.startingTerritories[empire as keyof typeof WWII_1941_SCENARIO.startingTerritories] ?? []) : [];
   const newPlayer: Player = { name, empire, email: email || undefined, passwordHash, color, status: 'active', joinedYear, territories: startingTerritories };
   players.push(newPlayer);
   await dbSet(k('game:players'), players);
+
+  if (state?.scenarioId === 'wwii-1941') {
+    const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+    for (const country of startingTerritories) map[country] = { empire, leader: name, color, status: 'active', since: 1941 };
+    await dbSet(k('map:territories'), map);
+  }
 
   if (state?.scenarioId === 'cold-war-1949') {
     const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
