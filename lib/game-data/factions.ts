@@ -25,15 +25,33 @@ export const BLOC_FACTIONS: Record<string, BlocStats> = {
     military: 97, economic: 88,
     militarySubstats: { groundStrength: 85, navalCapability: 100, airCapability: 100, nuclearCapability: 100, spaceCapability: 100 },
     economicSubstats: { currencyStability: 92, wages: 75, industrialProductivity: 80, financialProductivity: 100, naturalResources: 95 },
-    buffs: [], debuffs: [],
+    buffs: [],
+    debuffs: [
+      'Democratic Gridlocks: declaring an offensive war requires one full turn of delay before it can begin.',
+      'Backyard Instability: Cuba and Venezuela are permanent insurgency risks. Their insurgencies can be mitigated but never fully eliminated.',
+    ],
+    memberStates: [
+      'United States', 'Canada', 'Mexico', 'Belize', 'Costa Rica', 'El Salvador', 'Guatemala', 'Honduras', 'Nicaragua', 'Panama',
+      'Antigua and Barbuda', 'Bahamas', 'Barbados', 'Cuba', 'Dominica', 'Dominican Republic', 'Grenada', 'Haiti', 'Jamaica',
+      'Saint Kitts and Nevis', 'Saint Lucia', 'Saint Vincent and the Grenadines', 'Trinidad and Tobago', 'Greenland',
+    ],
   },
   'Sino-Russian Axis': {
     military: 90, economic: 82,
     militarySubstats: { groundStrength: 100, navalCapability: 78, airCapability: 82, nuclearCapability: 100, spaceCapability: 90 },
     economicSubstats: { currencyStability: 75, wages: 65, industrialProductivity: 100, financialProductivity: 70, naturalResources: 100 },
-    buffs: [], debuffs: [],
+    buffs: [
+      'Proximity Menace: gains a permanent advantage when using military intimidation or espionage against nearby neutral states, especially Japan, Taiwan, and South Korea.',
+    ],
+    debuffs: [
+      'Two Front Anxiety: land forces must be distributed across both the Monsoon Pact and European Union fronts; concentrating the full land force against one front leaves the other exposed.',
+    ],
+    memberStates: [
+      'China', 'Russia', 'Belarus', 'North Korea', 'Iran', 'Kazakhstan', 'Ukraine', 'Uzbekistan', 'Turkmenistan',
+      'Kyrgyzstan', 'Tajikistan', 'Mongolia',
+    ],
   },
-  'European Union': {
+  'European Union':
     military: 68, economic: 85,
     militarySubstats: { groundStrength: 70, navalCapability: 72, airCapability: 80, nuclearCapability: 40, spaceCapability: 78 },
     economicSubstats: { currencyStability: 95, wages: 100, industrialProductivity: 82, financialProductivity: 93, naturalResources: 55 },
