@@ -53,6 +53,7 @@ export default function GMPage() {
   const [assignEmpire, setAssignEmpire] = useState('');
   const [assignStatus, setAssignStatus] = useState<'active' | 'neutral' | 'contested' | 'ungoverned' | 'remove'>('active');
   const [mapSaving, setMapSaving] = useState(false);
+  const [mapSaveError, setMapSaveError] = useState('');
   const [mapUpdateDesc, setMapUpdateDesc] = useState('');
   const [mapUpdating, setMapUpdating] = useState(false);
   const [mapUpdateLog, setMapUpdateLog] = useState('');
@@ -806,23 +807,33 @@ async function deleteGame(
   async function saveTerritory() {
     if (!selectedCountry) return;
     setMapSaving(true);
+    setMapSaveError('');
     const empire = activePlayers.find(p => p.empire === assignEmpire);
-    await fetch('/api/map/territories', {
-      method: 'POST',
-      headers: headers(),
-      body: JSON.stringify({
-        country: selectedCountry,
-        empire: assignEmpire,
-        leader: empire?.name ?? '',
-        color: empire?.color ?? '#6b7280',
-        status: assignStatus,
-      }),
-    });
-    await loadAll();
-    setMapSaving(false);
-    setSelectedCountry('');
-    setAssignEmpire('');
-    setAssignStatus('active');
+    try {
+      const response = await fetch('/api/map/territories', {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({
+          country: selectedCountry,
+          empire: assignStatus === 'neutral' ? 'Neutral' : assignEmpire,
+          leader: assignStatus === 'neutral' ? 'Sovereign Government' : (empire?.name ?? ''),
+          color: assignStatus === 'neutral' ? '#c5a24a' : (empire?.color ?? '#6b7280'),
+          status: assignStatus,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) {
+        throw new Error(result.error ?? `Server rejected the change (HTTP ${response.status})`);
+      }
+      await loadAll();
+      setSelectedCountry('');
+      setAssignEmpire('');
+      setAssignStatus('active');
+    } catch (error) {
+      setMapSaveError(error instanceof Error ? error.message : 'Could not save this territory.');
+    } finally {
+      setMapSaving(false);
+    }
   }
 
   async function resetPassword() {
@@ -1237,6 +1248,7 @@ async function runAlerts(targetYear: number) {
                 {selectedCountry && (
                   <div className="mt-4 p-3 rounded space-y-3" style={{ background: 'var(--surface2)', border: '1px solid var(--accent)' }}>
                     <p className="label" style={{ color: 'var(--accent)' }}>Editing: {selectedCountry}</p>
+                    {mapSaveError && <p className="text-sm" style={{ color: '#ef4444' }}>{mapSaveError}</p>}
                     <div className="flex gap-3 flex-wrap items-end">
                       <div className="flex-1 min-w-40">
                         <label className="label">Status</label>
