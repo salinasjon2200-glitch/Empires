@@ -96,7 +96,7 @@ export interface Territory {
   empire: string;
   leader: string;
   color: string;
-  status: 'active' | 'eliminated' | 'contested' | 'ungoverned';
+  status: 'active' | 'eliminated' | 'contested' | 'ungoverned' | 'neutral';
   since?: number;
 }
 
