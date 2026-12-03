@@ -33,8 +33,10 @@ export type ActionSlotId =
   | 'bonus-eu-diplomatic'
   | 'bonus-switzerland-economic'
   | 'bonus-israel-diplomatic'
-  | 'bonus-iraq-military';
-export type ActionCategory = 'military' | 'economic' | 'diplomatic' | 'wildcard';
+  | 'bonus-iraq-military'
+  | 'bonus-usa-economic'
+  | 'bonus-germany-military';
+export type ActionCategory = 'military' | 'economic' | 'diplomatic' | 'technology' | 'wildcard';
 
 export interface ActionSlotDefinition {
   id: string;
@@ -45,7 +47,22 @@ export interface ActionSlotDefinition {
 export function getActionSlotsForBloc(
   blocName: string,
   controlledTerritories: string[] = [],
+  scenarioId: string = 'main',
 ): ActionSlotDefinition[] {
+  if (scenarioId === 'wwii-1941') {
+    const slots: ActionSlotDefinition[] = [
+      { id: 'military-1', category: 'military', label: 'Military 1' },
+      { id: 'military-2', category: 'military', label: 'Military 2' },
+      { id: 'military-3', category: 'military', label: 'Military 3' },
+      { id: 'economic-1', category: 'economic', label: 'Economic 1' },
+      { id: 'economic-2', category: 'economic', label: 'Economic 2' },
+      { id: 'diplomatic-1', category: 'diplomatic', label: 'Diplomatic / Aid' },
+      { id: 'technology-1', category: 'technology', label: 'Technology / Research' },
+    ];
+    if (blocName === 'USA') slots.push({ id: 'bonus-usa-economic', category: 'economic', label: 'American Industrial Capacity — Economic' });
+    if (blocName === 'Germany') slots.push({ id: 'bonus-germany-military', category: 'military', label: 'Blitzkrieg — Military' });
+    return slots;
+  }
   const slots: ActionSlotDefinition[] = ACTION_SLOTS.map((slot) => ({
     ...slot,
     label: slot.category === 'wildcard'
