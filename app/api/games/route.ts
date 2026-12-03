@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
 import { getStartingCapabilities, getStartingCapabilitySubstats } from '@/lib/game-data/victory';
 import { createStartingColdWarInfluence, reconcileColdWarInfluenceState } from '@/lib/engine/cold-war';
+import { BLOC_FACTIONS } from '@/lib/game-data/factions';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,7 +43,7 @@ export async function POST(req: NextRequest) {
   if (
     typeof name !== 'string' ||
     !name.trim() ||
-    !Number.isInteger(startYear)
+    (startYear !== undefined && !Number.isInteger(startYear))
   ) {
     return NextResponse.json(
       { error: 'A valid game name and starting year are required.' },
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
 
   const normalizedScenario: 'main' | 'cold-war-1949' =
     scenarioId === 'cold-war-1949' ? 'cold-war-1949' : 'main';
-  const effectiveStartYear = normalizedScenario === 'cold-war-1949' ? 1949 : startYear;
+  const effectiveStartYear = normalizedScenario === 'cold-war-1949' ? 1949 : (startYear ?? 2029);
   const effectiveCrisesEnabled = typeof crisesEnabled === 'boolean' ? crisesEnabled : true;
   if (
     initialAICompute !== undefined &&
@@ -106,6 +107,29 @@ export async function POST(req: NextRequest) {
   await dbSet(`${id}:game:state`, initialState);
   await dbSet(`${id}:game:players`, []);
   await dbSet(`${id}:war:chest`, initialWarChest);
+
+  if (normalizedScenario === 'main') {
+    const blocColors: Record<string, string> = {
+      'Pax Americana': '#2563eb',
+      'Sino-Russian Axis': '#dc2626',
+      'European Union': '#eab308',
+      'Meridian Axis': '#16a34a',
+      'Monsoon Pact': '#9333ea',
+    };
+    const startingTerritories = Object.fromEntries(
+      Object.entries(BLOC_FACTIONS).flatMap(([bloc, definition]) =>
+        (definition.memberStates ?? []).map((country) => [country, {
+          empire: bloc,
+          leader: '',
+          color: blocColors[bloc] ?? '#6b7280',
+          status: 'active' as const,
+          since: effectiveStartYear,
+        }]),
+      ),
+    );
+    await dbSet(`${id}:map:territories`, startingTerritories);
+    await dbSet(`${id}:scenario:main-influence`, {});
+  }
 
   if (normalizedScenario === 'cold-war-1949') {
     // Keep the scenario rules and historical leader roster in the game namespace.
