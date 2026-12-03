@@ -33,7 +33,7 @@ const M49_TO_NAME: Record<number, string> = {
   716: 'Zimbabwe', 32: 'Argentina', 499: 'Montenegro', 807: 'North Macedonia',
   688: 'Serbia', 703: 'Slovakia', 705: 'Slovenia', 204: 'Benin', 854: 'Burkina Faso', 226: 'Equatorial Guinea',
   270: 'Gambia', 304: 'Greenland', 352: 'Iceland', 426: 'Lesotho',
-  470: 'Malta', 496: 'Mongolia', 334: 'Heard Island', 336: 'Vatican City',
+  496: 'Mongolia', 334: 'Heard Island', 336: 'Vatican City',
   384: 'Ivory Coast', 51: 'Armenia', 268: 'Georgia', 148: 'Chad',
   818: 'Egypt', 834: 'Tanzania', 748: 'Eswatini', 158: 'Taiwan', 674: 'San Marino',
   795: 'Turkmenistan', 784: 'United Arab Emirates', 876: 'Wallis and Futuna', 28: 'Antigua and Barbuda', 52: 'Barbados', 84: 'Belize', 188: 'Costa Rica',
