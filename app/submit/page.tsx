@@ -53,7 +53,7 @@ export default function SubmitPage() {
       setYear(yr);
       setScenarioId(state.scenarioId ?? 'main');
       setCurrentSeason(state.currentSeason ?? null);
-      turnIdRef.current = typeof state.lastCompletedTurnId === 'number' ? state.lastCompletedTurnId + 1 : null;
+      turnIdRef.current = state.scenarioId === 'wwii-1941' ? yr * 10 + ['Spring', 'Summer', 'Fall', 'Winter'].indexOf(state.currentSeason ?? 'Spring') + 1 : yr;
       yearRef.current = yr;
       if (state.lastTurnCompletedAt) setLastTurnAt(state.lastTurnCompletedAt);
 
