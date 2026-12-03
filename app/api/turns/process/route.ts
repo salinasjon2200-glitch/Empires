@@ -1203,7 +1203,7 @@ export async function POST(req: NextRequest) {
         // ── PHASE: NEWS ───────────────────────────────────────────────────────
         // Runs after 'pk' has advanced the year. Reads PK from Redis, writes publicSummary.
         if (phase === 'news') {
-          const turnId = state ? getLastCompletedTurnStorageId(state) : (state?.currentYear ?? 2033) - 1;
+          const turnId = state ? getLastCompletedTurnStorageId(state) : 2032;
           const year = state?.scenarioId === 'wwii-1941' ? Math.floor(turnId / 10) : turnId;
           const season = state?.scenarioId === 'wwii-1941' ? ['Spring','Summer','Fall','Winter'][(turnId % 10) - 1] : null;
           const turnLabel = season ? `${season} ${year}` : `Year ${year}`;
@@ -1266,7 +1266,7 @@ export async function POST(req: NextRequest) {
         // ── PHASE: ADVISORS ────────────────────────────────────────────────────
         // Runs after 'news'. Reads PK only from Redis — advisors are PK-only, not news-dependent.
         if (phase === 'advisors') {
-          const turnId = state ? getLastCompletedTurnStorageId(state) : (state?.currentYear ?? 2033) - 1;
+          const turnId = state ? getLastCompletedTurnStorageId(state) : 2032;
           const year = state?.scenarioId === 'wwii-1941' ? Math.floor(turnId / 10) : turnId;
           const season = state?.scenarioId === 'wwii-1941' ? ['Spring','Summer','Fall','Winter'][(turnId % 10) - 1] : null;
           const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
@@ -1365,7 +1365,7 @@ export async function POST(req: NextRequest) {
         // ── PHASE: PK-REGEN ───────────────────────────────────────────────────
         // Re-generates the PK for the already-processed year WITHOUT advancing year or deducting war chest.
         if (phase === 'pk-regen') {
-          const turnId = state ? getLastCompletedTurnStorageId(state) : (state?.currentYear ?? 2033) - 1;
+          const turnId = state ? getLastCompletedTurnStorageId(state) : 2032;
           const year = state?.scenarioId === 'wwii-1941' ? Math.floor(turnId / 10) : turnId;
           const season = state?.scenarioId === 'wwii-1941' ? ['Spring','Summer','Fall','Winter'][(turnId % 10) - 1] : null;
           const regenActions = await dbGet<Record<string, string>>(k(`turn:${turnId}:actions`)) ?? {};
@@ -1444,7 +1444,7 @@ export async function POST(req: NextRequest) {
         // ── PHASE: MAP-GEN ────────────────────────────────────────────────────
         // Uses PK from Redis + Sonnet to extract and apply territory ownership.
         if (phase === 'map-gen') {
-          const turnId = state ? getLastCompletedTurnStorageId(state) : (state?.currentYear ?? 2033) - 1;
+          const turnId = state ? getLastCompletedTurnStorageId(state) : 2032;
           const year = state?.scenarioId === 'wwii-1941' ? Math.floor(turnId / 10) : turnId;
           const season = state?.scenarioId === 'wwii-1941' ? ['Spring','Summer','Fall','Winter'][(turnId % 10) - 1] : null;
           const saved = await dbGet<{ perfectKnowledge: string }>(k(`turn:${turnId}:summary`));
