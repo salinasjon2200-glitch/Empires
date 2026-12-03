@@ -1269,13 +1269,14 @@ export async function POST(req: NextRequest) {
           const turnId = state ? getLastCompletedTurnStorageId(state) : 2032;
           const year = state?.scenarioId === 'wwii-1941' ? Math.floor(turnId / 10) : turnId;
           const season = state?.scenarioId === 'wwii-1941' ? ['Spring','Summer','Fall','Winter'][(turnId % 10) - 1] : null;
+          const turnLabel = season ? `${season} ${year}` : `${turnLabel}`;
           const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
           const activePlayers = players.filter(p => p.status === 'active');
           const playerCount = activePlayers.length;
           const summary = await dbGet<{ perfectKnowledge: string }>(k(`turn:${turnId}:summary`));
 
           if (!summary?.perfectKnowledge) {
-            send({ type: 'error', message: `No Perfect Knowledge found for Year ${year}. Run Phase 1 first.` });
+            send({ type: 'error', message: `No Perfect Knowledge found for ${turnLabel}. Run Phase 1 first.` });
             controller.close();
             return;
           }
@@ -1309,7 +1310,7 @@ export async function POST(req: NextRequest) {
             }
           }
 
-          send({ type: 'progress', step: 3, message: `${retryOnly ? 'Retrying' : 'Generating'} ${playersToRun.length} advisor report${playersToRun.length !== 1 ? 's' : ''} in parallel for Year ${year}...`, index: 0, total: playersToRun.length });
+          send({ type: 'progress', step: 3, message: `${retryOnly ? 'Retrying' : 'Generating'} ${playersToRun.length} advisor report${playersToRun.length !== 1 ? 's' : ''} in parallel for ${turnLabel}...`, index: 0, total: playersToRun.length });
 
           const advisorErrors: string[] = [];
           const haikusTokenAccumulator = { input: 0, output: 0 };
@@ -1368,6 +1369,7 @@ export async function POST(req: NextRequest) {
           const turnId = state ? getLastCompletedTurnStorageId(state) : 2032;
           const year = state?.scenarioId === 'wwii-1941' ? Math.floor(turnId / 10) : turnId;
           const season = state?.scenarioId === 'wwii-1941' ? ['Spring','Summer','Fall','Winter'][(turnId % 10) - 1] : null;
+          const turnLabel = season ? `${season} ${year}` : `${turnLabel}`;
           const regenActions = await dbGet<Record<string, string>>(k(`turn:${turnId}:actions`)) ?? {};
           const savedRegenResolution = await dbGet<{ formatted?: string }>(k(`turn:${turnId}:action-resolution`));
           const regenResolutionText = savedRegenResolution?.formatted ?? '';
@@ -1379,7 +1381,7 @@ export async function POST(req: NextRequest) {
             .join('\n\n');
           const effectivePKSystem = contentMode === 'school' ? PK_SYSTEM + SCHOOL_MODIFIER : PK_SYSTEM;
 
-          send({ type: 'progress', step: 1, message: `Regenerating Perfect Knowledge for Year ${year}...` });
+          send({ type: 'progress', step: 1, message: `Regenerating Perfect Knowledge for ${turnLabel}...` });
 
           // Load full game history (excluding the year being re-generated)
           const archiveForRegen = await dbGet<number[]>(k('turn:archive')) ?? [];
@@ -1430,7 +1432,7 @@ export async function POST(req: NextRequest) {
               await dbSet(k('game:players'), updatedPlayers);
             }
 
-            send({ type: 'step_done', step: 1, message: `✓ Perfect Knowledge regenerated for Year ${year}.` });
+            send({ type: 'step_done', step: 1, message: `✓ Perfect Knowledge regenerated for ${turnLabel}.` });
           } catch (e) {
             send({ type: 'error', message: `PK regen failed: ${e}` });
             controller.close();
@@ -1447,15 +1449,16 @@ export async function POST(req: NextRequest) {
           const turnId = state ? getLastCompletedTurnStorageId(state) : 2032;
           const year = state?.scenarioId === 'wwii-1941' ? Math.floor(turnId / 10) : turnId;
           const season = state?.scenarioId === 'wwii-1941' ? ['Spring','Summer','Fall','Winter'][(turnId % 10) - 1] : null;
+          const turnLabel = season ? `${season} ${year}` : `${turnLabel}`;
           const saved = await dbGet<{ perfectKnowledge: string }>(k(`turn:${turnId}:summary`));
           if (!saved?.perfectKnowledge) {
-            send({ type: 'error', message: `No Perfect Knowledge found for Year ${year}. Run Phase 1 first.` });
+            send({ type: 'error', message: `No Perfect Knowledge found for ${turnLabel}. Run Phase 1 first.` });
             controller.close();
             return;
           }
           const mapGenMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
 
-          send({ type: 'progress', step: 1, message: `Extracting territory ownership from PK for Year ${year} using Sonnet...` });
+          send({ type: 'progress', step: 1, message: `Extracting territory ownership from PK for ${turnLabel} using Sonnet...` });
 
           const MAP_GEN_SYSTEM = `You are a territory extraction assistant for a grand strategy game. Read the provided Perfect Knowledge document and extract current territory ownership. Output ONLY a valid JSON block in exactly this format — no other text, no explanation:
 \`\`\`json
@@ -1513,7 +1516,7 @@ Rules:
             await dbSet(k(`map:history:${year}`), updatedMap);
             const updatedPlayers = players.map(p => ({ ...p, territories: Object.entries(updatedMap).filter(([, t]) => t.empire === p.empire).map(([c]) => c) }));
             await dbSet(k('game:players'), updatedPlayers);
-            send({ type: 'step_done', step: 1, message: `✓ Map updated from PK for Year ${year}.` });
+            send({ type: 'step_done', step: 1, message: `✓ Map updated from PK for ${turnLabel}.` });
           } catch (e) {
             send({ type: 'error', message: `Map gen JSON parse failed: ${e}` });
             controller.close();
