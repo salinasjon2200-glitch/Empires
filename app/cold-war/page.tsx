@@ -10,6 +10,7 @@ type ColdWarPayload = {
     asymmetricBalanceWarning: string;
     victoryPointsToWin: number;
     territoryPoints: Record<string, number>;
+    historical1991Benchmark?: { year: number; usaInfluencePoints: number };
   };
   stats: Record<string, { military: number; economic: number; militarySubstats: Record<string, number>; economicSubstats: Record<string, number> }>;
   year: number;
@@ -257,6 +258,39 @@ const COLD_WAR_MARKERS: Array<{ name: string; code: string; coordinates: [number
   { name: 'North Vietnam', code: 'NVN', coordinates: [106, 20] }, { name: 'Philippines', code: 'PHI', coordinates: [122, 12] },
 ];
 
+// Assign any modern country omitted from curated groupings to its nearest scenario territory.
+function collectCoordinatePairs(value: unknown, points: Array<[number, number]>) {
+  if (!Array.isArray(value)) return;
+  if (typeof value[0] === 'number' && typeof value[1] === 'number') {
+    points.push([value[0], value[1]]);
+    return;
+  }
+  for (const child of value) collectCoordinatePairs(child, points);
+}
+
+function getNearestScenarioTerritory(geo: { geometry?: { coordinates?: unknown } }): string | undefined {
+  const points: Array<[number, number]> = [];
+  collectCoordinatePairs(geo.geometry?.coordinates, points);
+  if (points.length === 0) return undefined;
+  const center: [number, number] = [
+    points.reduce((sum, point) => sum + point[0], 0) / points.length,
+    points.reduce((sum, point) => sum + point[1], 0) / points.length,
+  ];
+  const candidates = COLD_WAR_MARKERS.filter((marker) => marker.name !== 'USA' && marker.name !== 'USSR');
+  let nearest: string | undefined;
+  let nearestDistance = Number.POSITIVE_INFINITY;
+  for (const marker of candidates) {
+    const latitudeScale = Math.cos((center[1] * Math.PI) / 180);
+    const distance = Math.hypot((center[0] - marker.coordinates[0]) * latitudeScale, center[1] - marker.coordinates[1]);
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      nearest = marker.name;
+    }
+  }
+  return nearest;
+}
+
+
 function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
   const [selectedTerritory, setSelectedTerritory] = useState<string | null>(null);
   const control = data.state?.territoryControl ?? {};
@@ -279,7 +313,7 @@ function ColdWarTerritoryMap({ data }: { data: ColdWarPayload }) {
           <ComposableMap width={980} height={540} projection="geoNaturalEarth1" projectionConfig={{ scale: 165, center: [8, 12] }} style={{ width: '100%', height: 'auto', display: 'block' }}>
             <Geographies geography={WORLD_MAP_URL}>
               {({ geographies }) => geographies.map((geo) => {
-                const territoryName = COUNTRY_TERRITORY_BY_M49[String(geo.id)];
+                const territoryName = COUNTRY_TERRITORY_BY_M49[String(geo.id)] ?? getNearestScenarioTerritory(geo);
                 const territoryScores = territoryName ? data.influence[territoryName] : undefined;
                 const territoryOwner = territoryName ? control[territoryName] : undefined;
                 const territoryLead = territoryScores
@@ -398,6 +432,7 @@ export default function ColdWarPage() {
   const usa = state?.victoryPoints?.USA ?? 0;
   const ussr = state?.victoryPoints?.USSR ?? 0;
   const leaders = state?.activeLeaders ?? [];
+  const totalAvailableTerritoryPoints = Object.entries(data.scenario.territoryPoints).filter(([territory]) => territory !== "default").reduce((total, [, points]) => total + points, 0);
 
   return (
     <main className="min-h-screen p-4 md:p-8">
@@ -406,6 +441,7 @@ export default function ColdWarPage() {
           <div>
             <p className="text-xs tracking-widest opacity-70">ALTERNATE SCENARIO</p>
             <h1 className="text-3xl font-black">COLD WAR — {data.year}</h1>
+            <p className="text-xs opacity-70 mt-1">Victory threshold: {data.scenario.victoryPointsToWin} · {totalAvailableTerritoryPoints} territory points available · {data.scenario.historical1991Benchmark?.year ?? 1991} US-influence benchmark: {data.scenario.historical1991Benchmark?.usaInfluencePoints ?? 90} points</p>
           </div>
           <Link href="/submit" className="btn-ghost">Back to Actions →</Link>
         </header>

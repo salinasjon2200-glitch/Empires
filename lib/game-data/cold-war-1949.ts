@@ -44,7 +44,7 @@ export const COLD_WAR_1949_SCENARIO = {
     "Persia": { USA: 25, USSR: 5, native: 70 },
     "India": { USA: 15, USSR: 0, native: 85 },
     "Pakistan": { USA: 20, USSR: 5, native: 75 },
-    "China": { USA: 5, USSR: 20, native: 75 },
+    "China": { USA: 0, USSR: 75, native: 25 },
     "North Korea": { USA: 0, USSR: 75, native: 25 },
     "South Korea": { USA: 45, USSR: 0, native: 55 },
     "S.E. Asia": { USA: 25, USSR: 10, native: 65 },
@@ -75,7 +75,7 @@ export const COLD_WAR_1949_SCENARIO = {
     "North Vietnam": { USA: 0, USSR: 55, native: 45 },
     "Philippines": { USA: 45, USSR: 0, native: 55 },
   },
-  // Victory requires 100 points, but the world contains 160 available points.
+  // Victory requires 100 points, but the territory pool contains 162 available points.
   // The 1991 benchmark is calibrated so the broad US-led sphere at the Soviet collapse
   // represents approximately 90 points, without requiring control of every territory.
   // Strategic chokepoints, industrial centers, major allies, and populous regions carry

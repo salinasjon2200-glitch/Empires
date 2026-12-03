@@ -55,6 +55,8 @@ For every territory supplied, assign separate USA and USSR influence scores from
     }
     result[territory] = { USA: values.USA, USSR: values.USSR };
   }
+  // The PRC begins strongly aligned with the USSR: 75% of China's 10 points awards 7 VP.
+  result.China = { USA: 0, USSR: 75 };
   return result;
 }
 
