@@ -7,6 +7,16 @@
 
 export const ACTION_MAX_LENGTH = 100;
 export const PRIORITY_POINTS_PER_TURN = 100;
+export const PRIORITY_POINTS_BY_BLOC: Record<string, number> = {
+  'Pax Americana': 100,
+  'Sino-Russian Axis': 105,
+  'European Union': 110,
+  'Monsoon Pact': 120,
+  'Meridian Axis': 130,
+};
+export function getPriorityPointsForBloc(blocName: string): number {
+  return PRIORITY_POINTS_BY_BLOC[blocName] ?? PRIORITY_POINTS_PER_TURN;
+}
 
 export const ACTION_SLOTS = [
   { id: 'military-1', category: 'military' },
@@ -84,6 +94,7 @@ const slotById = (definitions: ActionSlotDefinition[]) =>
 export function validateActionSubmission(
   input: unknown,
   definitions: ActionSlotDefinition[] = getActionSlotsForBloc(''),
+  blocName = '',
 ): ActionValidationResult {
   const definitionById = slotById(definitions);
   if (!input || typeof input !== 'object' || !('slots' in input)) {
@@ -150,10 +161,11 @@ export function validateActionSubmission(
   if (seen.size !== definitions.length) {
     return { valid: false, error: 'One or more required action slots are missing.' };
   }
-  if (totalPriority > PRIORITY_POINTS_PER_TURN) {
+  const priorityBudget = getPriorityPointsForBloc(blocName);
+  if (totalPriority > priorityBudget) {
     return {
       valid: false,
-      error: `You have ${PRIORITY_POINTS_PER_TURN} Priority Points total; your assignments currently use ${totalPriority}.`,
+      error: `Your bloc has ${priorityBudget} Priority Points this turn; your assignments currently use ${totalPriority}.`,
     };
   }
 
