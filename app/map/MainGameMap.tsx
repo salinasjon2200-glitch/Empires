@@ -57,7 +57,14 @@ export default function MainGameMap() {
     });
     const data = await response.json();
     setMessage(response.ok ? 'Influence updated.' : (data.error ?? 'Could not save influence.'));
-    if (response.ok && data.influence) setInfluence(data.influence);
+    if (response.ok && data.influence) {
+      setInfluence(data.influence);
+      const mapResponse = await fetch('/api/map/territories', { cache: 'no-store' });
+      if (mapResponse.ok) {
+        const mapData = await mapResponse.json();
+        setTerritories(mapData.territories ?? {});
+      }
+    }
     setSaving(false);
   }
 
