@@ -1519,10 +1519,13 @@ Rules:
               for (const country of WWII_1941_SCENARIO.neutralTerritories) {
                 const current = mapGenMap[country];
                 const extracted = parsed.territories[country] as { empire?: string; leader?: string; color?: string; status?: string } | undefined;
-                const explicitWarChange = !!extracted && (
-                  extracted.status === 'active' && extracted.empire !== 'Neutral' ||
-                  /occupied|annexed|invaded|joined the war|declared war|surrendered/i.test(saved.perfectKnowledge.slice(Math.max(0, saved.perfectKnowledge.indexOf(country) - 120), saved.perfectKnowledge.indexOf(country) + 300))
-                );
+                const countryIndex = saved.perfectKnowledge.toLowerCase().indexOf(country.toLowerCase());
+                const countryContext = countryIndex >= 0
+                  ? saved.perfectKnowledge.slice(Math.max(0, countryIndex - 160), countryIndex + country.length + 320)
+                  : '';
+                const explicitWarChange = !!extracted && extracted.status === 'active' &&
+                  extracted.empire !== 'Neutral' &&
+                  /occupied|annexed|invaded|joined the war|declared war|surrendered|transferred control/i.test(countryContext);
                 if (!explicitWarChange && current?.status === 'neutral') updatedMap[country] = current;
                 else if (!explicitWarChange && !current) updatedMap[country] = {
                   empire: 'Neutral', leader: 'Sovereign Government', color: WWII_1941_SCENARIO.neutralColor, status: 'neutral', since: 1941,
