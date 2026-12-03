@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import GameSelector from '@/components/GameSelector';
 
-type PublicGame = { id: string; name: string; scenarioId?: 'main' | 'cold-war-1949'; playersJoined: number; availableFactions?: string[] };
+type PublicGame = { id: string; name: string; scenarioId?: 'main' | 'cold-war-1949' | 'wwii-1941'; playersJoined: number; availableFactions?: string[] };
 export default function JoinPage() {
   const [name,setName]=useState(''), [password,setPassword]=useState(''), [email,setEmail]=useState(''), [joinCode,setJoinCode]=useState('');
   const [faction,setFaction]=useState<'USA'|'USSR'>('USA');
@@ -28,10 +28,10 @@ export default function JoinPage() {
 
   if(joined)return <div className="min-h-screen flex items-center justify-center p-8"><div className="max-w-md w-full text-center space-y-6"><div className="text-5xl">🏛️</div><h1 className="display-font text-3xl font-black" style={{color:'var(--accent)'}}>YOU HAVE JOINED</h1><p style={{color:'var(--text2)'}}>Your assigned faction is <strong style={{color:joined.color}}>{joined.empire}</strong>.</p>{joined.gameFull&&<p className="text-sm" style={{color:'var(--text2)'}}>All player slots are filled. The join code has expired.</p>}<div className="flex gap-3 justify-center"><Link href="/submit" className="btn-primary">Declare Actions →</Link><Link href="/results" className="btn-ghost">View World</Link></div></div></div>;
 
-  const coldWar=game?.scenarioId==='cold-war-1949', secondPlayer=!!coldWar&&(game?.playersJoined??0)>=1, limit=coldWar?2:5, full=!!game&&game.playersJoined>=limit;
+  const coldWar=game?.scenarioId==='cold-war-1949', wwii=game?.scenarioId==='wwii-1941', secondPlayer=!!coldWar&&(game?.playersJoined??0)>=1, limit=coldWar?2:wwii?6:5, full=!!game&&game.playersJoined>=limit;
   return <div className="min-h-screen flex items-center justify-center p-8"><div className="max-w-md w-full space-y-6"><div><h1 className="display-font text-3xl font-black" style={{color:'var(--accent)'}}>JOIN EMPIRES</h1><p className="text-sm mt-1" style={{color:'var(--text2)'}}>Enter your name and join code. Your faction is assigned when you join.</p></div>
     <GameSelector destination="/join"/>
-    {loadingGame?<p className="text-sm" style={{color:'var(--text2)'}}>Loading game details…</p>:game?<div className="card space-y-2"><p className="label">{game.name}</p><p className="text-sm" style={{color:'var(--text2)'}}>{coldWar?'Cold War: two players total.':'Main game: five players total, one per bloc.'} {game.playersJoined} / {limit} players joined.</p>
+    {loadingGame?<p className="text-sm" style={{color:'var(--text2)'}}>Loading game details…</p>:game?<div className="card space-y-2"><p className="label">{game.name}</p><p className="text-sm" style={{color:'var(--text2)'}}>{coldWar?'Cold War: two players total.':wwii?'WWII: six players total, assigned in order: USA, UK, USSR, Germany, Japan, Italy.':'Main game: five players total, one per bloc.'} {game.playersJoined} / {limit} players joined.</p>
       {coldWar&&!secondPlayer&&<label className="block space-y-1"><span className="label">Choose your faction</span><select className="input" value={faction} onChange={e=>setFaction(e.target.value as 'USA'|'USSR')}><option value="USA">United States (USA)</option><option value="USSR">Soviet Union (USSR)</option></select></label>}
       {secondPlayer&&<p className="text-sm" style={{color:'var(--accent)'}}>You will automatically receive {game.availableFactions?.[0] ?? 'the remaining faction'}.</p>}
       {full&&<p className="text-sm font-semibold" style={{color:'var(--danger)'}}>This game is full and cannot accept more players.</p>}</div>:<p className="text-sm" style={{color:'var(--text2)'}}>Choose an active game above to see its join details.</p>}
