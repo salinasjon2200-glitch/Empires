@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet } from '@/lib/db';
 import { extractGMToken } from '@/lib/auth';
 import { getGameId, gk } from '@/lib/game';
+import { Player, TerritoryMap } from '@/lib/types';
 import {
   getDominantNeutralInfluence,
   MAIN_NEUTRAL_STARTING_INFLUENCE,
@@ -47,5 +48,38 @@ export async function POST(req: NextRequest) {
   const dominance = Object.fromEntries(
     Object.entries(normalized).map(([nation, shares]) => [nation, getDominantNeutralInfluence(shares)]),
   );
+
+  const territoryMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+  const players = await dbGet<Player[]>(k('game:players')) ?? [];
+  const currentYear = (await dbGet<{ currentYear?: number }>(k('game:state')))?.currentYear ?? 2029;
+  for (const [nation, bloc] of Object.entries(dominance)) {
+    if (bloc) {
+      const owner = players.find(player => player.empire === bloc);
+      const existing = territoryMap[nation];
+      territoryMap[nation] = {
+        empire: bloc,
+        leader: owner?.name ?? existing?.leader ?? '',
+        color: existing?.color ?? (bloc === 'Pax Americana' ? '#2563eb' : bloc === 'Sino-Russian Axis' ? '#dc2626' : bloc === 'European Union' ? '#eab308' : bloc === 'Meridian Axis' ? '#16a34a' : '#9333ea'),
+        status: 'active',
+        since: existing?.empire === bloc ? existing.since : currentYear,
+      };
+    } else {
+      territoryMap[nation] = {
+        empire: 'Neutral Nation',
+        leader: 'Influence competition',
+        color: '#64748b',
+        status: 'ungoverned',
+        since: currentYear,
+      };
+    }
+  }
+  await dbSet(k('map:territories'), territoryMap);
+  const updatedPlayers = players.map(player => ({
+    ...player,
+    territories: Object.entries(territoryMap)
+      .filter(([, territory]) => territory.empire === player.empire && territory.status === 'active')
+      .map(([country]) => country),
+  }));
+  await dbSet(k('game:players'), updatedPlayers);
   return NextResponse.json({ ok: true, influence: normalized, dominance });
 }
