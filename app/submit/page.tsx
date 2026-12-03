@@ -16,6 +16,8 @@ export default function SubmitPage() {
   const [submittedNames, setSubmittedNames] = useState<Set<string>>(new Set());
   const [year, setYear] = useState(2032);
   const [scenarioId, setScenarioId] = useState('main');
+  const [currentSeason, setCurrentSeason] = useState<string | null>(null);
+  const turnIdRef = useRef<number | null>(null);
   type SlotDraft = { slotId: string; text: string; priority: number };
   const controlledTerritories = Object.entries(territories as Record<string, { empire?: string }>)
     .filter(([, territory]) => territory.empire === session?.empireName)
@@ -50,6 +52,8 @@ export default function SubmitPage() {
       const yr = state.currentYear ?? 2032;
       setYear(yr);
       setScenarioId(state.scenarioId ?? 'main');
+      setCurrentSeason(state.currentSeason ?? null);
+      turnIdRef.current = typeof state.lastCompletedTurnId === 'number' ? state.lastCompletedTurnId + 1 : null;
       yearRef.current = yr;
       if (state.lastTurnCompletedAt) setLastTurnAt(state.lastTurnCompletedAt);
 
@@ -68,7 +72,7 @@ export default function SubmitPage() {
         existing.get(definition.id) ?? { slotId: definition.id, text: '', priority: 0 }
       );
     });
-  }, [session?.empireName, territories, year]);
+  }, [session?.empireName, territories, year, currentSeason]);
 
   // Load war chest
   useEffect(() => {
@@ -83,10 +87,15 @@ export default function SubmitPage() {
         if (!d) return;
         setSubmittedNames(new Set(d.submitted ?? []));
         const serverYear: number = d.year ?? yearRef.current;
-        if (serverYear !== yearRef.current) {
+        const serverSeason = d.season ?? null;
+        const serverTurnId = typeof d.turnId === 'number' ? d.turnId : serverYear;
+        const turnChanged = turnIdRef.current !== null && serverTurnId !== turnIdRef.current;
+        if (serverYear !== yearRef.current || turnChanged) {
           // Year has advanced — new turn is open
           yearRef.current = serverYear;
+          turnIdRef.current = serverTurnId;
           setYear(serverYear);
+          setCurrentSeason(serverSeason);
           setJustSubmitted(false);
           setActionSlots(emptySlots());
           setLegacyActionText('');
@@ -199,7 +208,7 @@ export default function SubmitPage() {
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div>
             <h1 className="display-font text-2xl font-black" style={{ color: 'var(--accent)' }}>
-              DECLARE ACTIONS — YEAR {year}
+              DECLARE ACTIONS — {scenarioId === 'wwii-1941' ? `${currentSeason ?? 'Spring'} ${year}` : `YEAR ${year}`}
             </h1>
             {session && (
               <p className="text-sm mt-1" style={{ color: 'var(--text2)' }}>
@@ -223,9 +232,9 @@ export default function SubmitPage() {
             {/* World News Report link */}
             <Link href="/news" className="card flex items-center justify-between gap-4 hover:border-accent transition-colors" style={{ textDecoration: 'none' }}>
               <div>
-                <p className="label mb-1">🌍 World News Report — Year {year - 1}</p>
+                <p className="label mb-1">🌍 World News Report — {scenarioId === 'wwii-1941' ? (year === 1941 && currentSeason === 'Spring' ? 'Pre-game' : 'Previous season') : `Year ${year - 1}`}</p>
                 <p className="text-xs" style={{ color: 'var(--text2)' }}>
-                  Read the full public summary of last turn — what every empire knows heading into {year}.
+                  Read the full public summary of last turn — what every empire knows heading into {scenarioId === 'wwii-1941' ? `${currentSeason ?? 'Spring'} ${year}` : year}.
                 </p>
               </div>
               <span className="text-lg flex-shrink-0" style={{ color: 'var(--accent)' }}>→</span>
@@ -259,7 +268,7 @@ export default function SubmitPage() {
                     Your orders as <strong>{session.playerName}</strong> (weight: {session.leaderWeight}/100) have been logged.
                   </p>
                 )}
-                <p style={{ color: 'var(--text2)' }}>Your orders for Year {year} have been logged. Await the GM's processing.</p>
+                <p style={{ color: 'var(--text2)' }}>Your orders for {scenarioId === 'wwii-1941' ? `${currentSeason ?? 'Spring'} ${year}` : `Year ${year}`} have been logged. Await the GM's processing.</p>
                 <button className="btn-ghost text-sm" onClick={startEditing}>
                   ✏️ Edit Actions
                 </button>
@@ -282,7 +291,7 @@ export default function SubmitPage() {
                     </p>
                   </div>
                 )}
-                <p className="label">{editing ? `Edit Your Actions for Year ${year}` : `Declare Your Actions for Year ${year}`}</p>
+                <p className="label">{editing ? `Edit Your Actions for ${scenarioId === 'wwii-1941' ? `${currentSeason ?? 'Spring'} ${year}` : `Year ${year}`}` : `Declare Your Actions for ${scenarioId === 'wwii-1941' ? `${currentSeason ?? 'Spring'} ${year}` : `Year ${year}`}`}</p>
                 <p className="text-sm" style={{ color: 'var(--text2)' }}>
                   Submit every available action slot. Category-specific bonus slots appear when your bloc qualifies through faction abilities or control of neutral nations. Your bloc has {priorityBudget} Priority Points this turn. Higher priorities are evaluated first; equal priorities are ordered contextually by the AI.
                 </p>
