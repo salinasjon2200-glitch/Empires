@@ -1472,7 +1472,8 @@ Rules:
 - Include every country that has an empire owner
 - Use exact country names as referenced in the document
 - Contested or ungoverned: "empire": "Contested" or "Ungoverned", "color": "#6b7280" or "#374151"
-- status must be one of: "active", "eliminated", "contested", "ungoverned"
+- status must be one of: "active", "eliminated", "contested", "ungoverned", "neutral"
+- In WWII-1941, all listed sovereign neutral nations must remain status "neutral", empire "Neutral", leader "Sovereign Government", color "#c5a24a" unless the Perfect Knowledge explicitly describes a formal entry into the war, occupation, annexation, or transfer of control. Never label a functioning neutral sovereign state as ungoverned.
 - Output ONLY the JSON block. Nothing else.`;
 
           let mapGenText = '';
@@ -1511,6 +1512,22 @@ Rules:
             const updatedMap: TerritoryMap = { ...mapGenMap };
             for (const [country, data] of Object.entries(parsed.territories as Record<string, { empire: string; leader: string; color: string; status: string }>)) {
               updatedMap[country] = { empire: data.empire, leader: data.leader ?? '', color: data.color ?? '#6b7280', status: (data.status as TerritoryMap[string]['status']) ?? 'active', since: mapGenMap[country]?.since ?? year };
+            }
+            // Preserve the WWII neutral-state category unless the report explicitly
+            // records a real change in sovereignty or belligerent status.
+            if (state?.scenarioId === 'wwii-1941') {
+              for (const country of WWII_1941_SCENARIO.neutralTerritories) {
+                const current = mapGenMap[country];
+                const extracted = parsed.territories[country] as { empire?: string; leader?: string; color?: string; status?: string } | undefined;
+                const explicitWarChange = !!extracted && (
+                  extracted.status === 'active' && extracted.empire !== 'Neutral' ||
+                  /occupied|annexed|invaded|joined the war|declared war|surrendered/i.test(saved.perfectKnowledge.slice(Math.max(0, saved.perfectKnowledge.indexOf(country) - 120), saved.perfectKnowledge.indexOf(country) + 300))
+                );
+                if (!explicitWarChange && current?.status === 'neutral') updatedMap[country] = current;
+                else if (!explicitWarChange && !current) updatedMap[country] = {
+                  empire: 'Neutral', leader: 'Sovereign Government', color: WWII_1941_SCENARIO.neutralColor, status: 'neutral', since: 1941,
+                };
+              }
             }
             await dbSet(k('map:territories'), updatedMap);
             await dbSet(k(`map:history:${year}`), updatedMap);
