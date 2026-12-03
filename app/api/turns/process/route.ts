@@ -328,7 +328,7 @@ async function resolveStructuredTurnActions(
     const controlledTerritories = Object.entries(map)
       .filter(([, territory]) => territory.empire === player.empire)
       .map(([territory]) => territory);
-    const slotDefinitions = getActionSlotsForBloc(player.empire, controlledTerritories);
+    const slotDefinitions = getActionSlotsForBloc(player.empire, controlledTerritories, gameState?.scenarioId ?? 'main');
     const validation = validateActionSubmission(rawSubmission, slotDefinitions, player.empire);
     if (!validation.valid || !validation.submission) {
       throw new Error(`Stored structured actions for ${player.empire} are invalid: ${validation.error}`);
@@ -366,7 +366,7 @@ async function resolveStructuredTurnActions(
     })) ?? [],
   }));
 
-  const mainGame = gameState?.scenarioId !== 'cold-war-1949';
+  const mainGame = gameState?.scenarioId === 'main';
   const blocCapabilities = mainGame
     ? gameState?.blocCapabilities ?? getStartingCapabilities()
     : null;
@@ -397,7 +397,9 @@ async function resolveStructuredTurnActions(
     await dbSet(k('scenario:state'), coldWarState);
   }
 
-  const scenarioContext = gameState?.scenarioId === 'cold-war-1949'
+  const scenarioContext = gameState?.scenarioId === 'wwii-1941'
+    ? { config: await dbGet<Record<string, unknown>>(k('scenario:config')), state: await dbGet<Record<string, unknown>>(k('scenario:state')), rules: 'WWII Spring 1941. Allies: USA, UK, USSR. Axis: Germany, Japan, Italy. Victory requires destruction of all opposing nations or opposing-team surrender. Turns are seasonal. Baseline slots: 3 Military, 2 Economic, 1 Diplomatic/Aid, 1 Technology/Research; USA gets one extra Economic action; Germany gets one extra Military action. UK naval military operations receive improved success odds. USSR can rapidly increase one capability while suppressing another in the same category. China is not a player; Chinese territory and war effort are represented under USA, and Chinese guerrilla warfare mitigates losses against overwhelming enemy capability. Japanese forces and generals are exceptionally resistant to mutiny or refusal. Italy reduces insurgency risk in Mediterranean territories. Neutral countries can be influenced diplomatically. Vichy France belongs to Germany; French colonial territories belong to UK.' }
+    : gameState?.scenarioId === 'cold-war-1949'
     ? {
         config: await dbGet<Record<string, unknown>>(k('scenario:config')),
         stats: coldWarStats,
@@ -410,6 +412,7 @@ async function resolveStructuredTurnActions(
   const worldContext = JSON.stringify({
     year,
     scenarioId: gameState?.scenarioId ?? 'main',
+    season: gameState?.currentSeason ?? null,
     scenarioContext,
     crisesEnabled: gameState?.crisesEnabled ?? true,
     crisisDefinitions: CRISIS_DEFINITIONS,
