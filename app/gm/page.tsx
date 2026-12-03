@@ -470,15 +470,18 @@ export default function GMPage() {
       .then(r => r.json())
       .then(async s => {
         const serverYear = s.currentYear ?? 2032;
-        if (serverYear > year) {
-          // Year advanced — Phase 1 completed on the server
+        const completedId = typeof s.lastCompletedTurnId === 'number' ? s.lastCompletedTurnId : serverYear - 1;
+        if (typeof s.lastCompletedTurnId === 'number' && s.lastCompletedTurnId !== lastCompletedTurnId) {
+          // The server records the completed turn before streaming the long PK response.
           setYear(serverYear);
+          setCurrentSeason(s.currentSeason ?? null);
+          setLastCompletedTurnId(s.lastCompletedTurnId);
           setPhase1Done(true);
-          setProcessLog(l => [...l, `✓ Phase 1 confirmed complete in DB. Year advanced to ${serverYear}. Ready for Phase 2.`]);
+          setProcessLog(l => [...l, `✓ Phase 1 confirmed complete in DB for ${completedTurnLabel}. Ready for Phase 2.`]);
           loadAll();
         } else {
           // Check if a PK document exists for the current year
-          const pkR = await fetch(`/api/turns/${year}/perfect-knowledge`, { headers: headers() });
+          const pkR = await fetch(`/api/turns/${completedId}/perfect-knowledge`, { headers: headers() });
           if (pkR.ok) {
             setPhase1Done(true);
             setProcessLog(l => [...l, `✓ PK found in DB for Year ${year}. Phase 1 likely complete. Ready for Phase 2.`]);
@@ -1944,7 +1947,7 @@ https://github.com/salinasjon2200-glitch/Empires
                 </button>
               </div>
               <p className="text-xs" style={{ color: 'var(--text2)' }}>
-                <strong>Optional override</strong> for Year {year - 1}&apos;s PK only. The server automatically loads the full game history from the archive — you only need this if you want to correct an error in last turn&apos;s document before processing.
+                <strong>Optional override</strong> for {completedTurnLabel}&apos;s PK only. The server automatically loads the full game history from the archive — you only need this if you want to correct an error in last turn&apos;s document before processing.
                 Leave blank to use the archived version.
               </p>
               <p className="text-xs" style={{ color: 'var(--text2)' }}>
@@ -2111,7 +2114,7 @@ https://github.com/salinasjon2200-glitch/Empires
                       onClick={async () => {
                         const r = await fetch(`/api/turns/${completedTurnId}/summary`);
                         if (r.ok) { const d = await r.json(); if (d.publicSummary) { setPhase2Done(true); setProcessLog(l => [...l, '⚡ Phase 3 unlocked — World News confirmed in database.']); return; } }
-                        setProcessLog(l => [...l, `✗ No World News found for Year ${year - 1}. Run Phase 2 first.`]);
+                        setProcessLog(l => [...l, `✗ No World News found for ${completedTurnLabel}. Run Phase 2 first.`]);
                       }}>Force unlock</button>
                   )}
                 </div>
@@ -2177,7 +2180,7 @@ https://github.com/salinasjon2200-glitch/Empires
                   >
                     {processing && processPhase === 'pk-regen'
                       ? 'Regenerating PK… do not close'
-                      : `🔁 Regenerate Perfect Knowledge (Year ${year - 1})`}
+                      : `🔁 Regenerate Perfect Knowledge (${completedTurnLabel})`}
                   </button>
                   {/* Regen News */}
                   <button
@@ -2187,7 +2190,7 @@ https://github.com/salinasjon2200-glitch/Empires
                   >
                     {processing && processPhase === 'news'
                       ? 'Regenerating News… do not close'
-                      : `📰 Regenerate World News Report (Year ${year - 1})`}
+                      : `📰 Regenerate World News Report (${completedTurnLabel})`}
                   </button>
                   {/* Map Generator */}
                   <button
@@ -2197,7 +2200,7 @@ https://github.com/salinasjon2200-glitch/Empires
                   >
                     {processing && processPhase === 'map-gen'
                       ? 'Generating map… do not close'
-                      : `🗺️ Map Generator — extract territories from PK (Year ${year - 1})`}
+                      : `🗺️ Map Generator — extract territories from PK (${completedTurnLabel})`}
                   </button>
                   {/* Regen All Advisors */}
                   <button
@@ -2207,7 +2210,7 @@ https://github.com/salinasjon2200-glitch/Empires
                   >
                     {processing && processPhase === 'advisors'
                       ? 'Generating advisors… do not close'
-                      : `📋 Regenerate All Advisor Reports (Year ${year - 1})`}
+                      : `📋 Regenerate All Advisor Reports (${completedTurnLabel})`}
                   </button>
                 </div>
               </div>
