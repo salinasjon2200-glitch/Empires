@@ -32,9 +32,10 @@ export interface GameState {
   lastTurnCompletedAt?: number;
   contentMode?: 'unrestricted' | 'school';
   joinPassword?: string;
-  scenarioId?: 'main' | 'cold-war-1949';
+  scenarioId?: 'main' | 'cold-war-1949' | 'wwii-1941';
   crisesEnabled?: boolean;
   crisisConfig?: { initialAICompute?: number | null };
+  currentSeason?: 'Spring' | 'Summer' | 'Fall' | 'Winter';
   activeCrisis?: {
     id: string;
     startedYear: number;
@@ -67,7 +68,7 @@ export interface GameInstance {
   id: string;
   name: string;
   startYear: number;
-  scenarioId?: 'main' | 'cold-war-1949';
+  scenarioId?: 'main' | 'cold-war-1949' | 'wwii-1941';
   crisesEnabled?: boolean;
   contentMode: 'unrestricted' | 'school';
   setupMode: 'bidding' | 'random';
