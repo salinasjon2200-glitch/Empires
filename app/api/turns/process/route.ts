@@ -1269,7 +1269,7 @@ export async function POST(req: NextRequest) {
           const turnId = state ? getLastCompletedTurnStorageId(state) : 2032;
           const year = state?.scenarioId === 'wwii-1941' ? Math.floor(turnId / 10) : turnId;
           const season = state?.scenarioId === 'wwii-1941' ? ['Spring','Summer','Fall','Winter'][(turnId % 10) - 1] : null;
-          const turnLabel = season ? `${season} ${year}` : `${turnLabel}`;
+          const turnLabel = season ? `${season} ${year}` : `Year ${year}`;
           const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
           const activePlayers = players.filter(p => p.status === 'active');
           const playerCount = activePlayers.length;
@@ -1369,7 +1369,7 @@ export async function POST(req: NextRequest) {
           const turnId = state ? getLastCompletedTurnStorageId(state) : 2032;
           const year = state?.scenarioId === 'wwii-1941' ? Math.floor(turnId / 10) : turnId;
           const season = state?.scenarioId === 'wwii-1941' ? ['Spring','Summer','Fall','Winter'][(turnId % 10) - 1] : null;
-          const turnLabel = season ? `${season} ${year}` : `${turnLabel}`;
+          const turnLabel = season ? `${season} ${year}` : `Year ${year}`;
           const regenActions = await dbGet<Record<string, string>>(k(`turn:${turnId}:actions`)) ?? {};
           const savedRegenResolution = await dbGet<{ formatted?: string }>(k(`turn:${turnId}:action-resolution`));
           const regenResolutionText = savedRegenResolution?.formatted ?? '';
@@ -1449,7 +1449,7 @@ export async function POST(req: NextRequest) {
           const turnId = state ? getLastCompletedTurnStorageId(state) : 2032;
           const year = state?.scenarioId === 'wwii-1941' ? Math.floor(turnId / 10) : turnId;
           const season = state?.scenarioId === 'wwii-1941' ? ['Spring','Summer','Fall','Winter'][(turnId % 10) - 1] : null;
-          const turnLabel = season ? `${season} ${year}` : `${turnLabel}`;
+          const turnLabel = season ? `${season} ${year}` : `Year ${year}`;
           const saved = await dbGet<{ perfectKnowledge: string }>(k(`turn:${turnId}:summary`));
           if (!saved?.perfectKnowledge) {
             send({ type: 'error', message: `No Perfect Knowledge found for ${turnLabel}. Run Phase 1 first.` });
