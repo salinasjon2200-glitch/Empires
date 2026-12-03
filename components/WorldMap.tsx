@@ -36,7 +36,10 @@ const M49_TO_NAME: Record<number, string> = {
   470: 'Malta', 496: 'Mongolia', 334: 'Heard Island', 336: 'Vatican City',
   384: 'Ivory Coast', 51: 'Armenia', 268: 'Georgia', 148: 'Chad',
   834: 'Tanzania', 748: 'Eswatini', 158: 'Taiwan', 674: 'San Marino',
-  795: 'Turkmenistan',
+  795: 'Turkmenistan', 28: 'Antigua and Barbuda', 52: 'Barbados', 84: 'Belize', 188: 'Costa Rica',
+  212: 'Dominica', 214: 'Dominican Republic', 222: 'El Salvador', 308: 'Grenada', 320: 'Guatemala',
+  332: 'Haiti', 340: 'Honduras', 388: 'Jamaica', 558: 'Nicaragua', 659: 'Saint Kitts and Nevis',
+  662: 'Saint Lucia', 670: 'Saint Vincent and the Grenadines', 780: 'Trinidad and Tobago',
 };
 
 const COUNTRY_NAME_MAP: Record<string, string> = {
