@@ -1226,6 +1226,14 @@ async function runAlerts(targetYear: number) {
                     setAssignStatus((existing?.status as 'active' | 'neutral' | 'contested' | 'ungoverned') ?? 'active');
                   }}
                 />
+                {gamesList.find(game => game.id === currentGameId)?.scenarioId === 'wwii-1941' && (
+                  <div className="mt-2 flex flex-wrap gap-3 text-xs" style={{ color: 'var(--text2)' }}>
+                    <span><span className="inline-block w-3 h-3 rounded-sm mr-1 align-middle" style={{ background: '#c5a24a' }} /> Neutral sovereign state</span>
+                    <span><span className="inline-block w-3 h-3 rounded-sm mr-1 align-middle" style={{ background: '#2563eb' }} /> Allied / Axis-controlled territory (faction color)</span>
+                    <span><span className="inline-block w-3 h-3 rounded-sm mr-1 align-middle" style={{ background: '#6b7280' }} /> Contested</span>
+                    <span><span className="inline-block w-3 h-3 rounded-sm mr-1 align-middle" style={{ background: '#374151' }} /> Ungoverned</span>
+                  </div>
+                )}
                 {selectedCountry && (
                   <div className="mt-4 p-3 rounded space-y-3" style={{ background: 'var(--surface2)', border: '1px solid var(--accent)' }}>
                     <p className="label" style={{ color: 'var(--accent)' }}>Editing: {selectedCountry}</p>
