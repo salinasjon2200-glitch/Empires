@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
       .filter(([, territory]) => territory.empire === session.empireName)
       .map(([territory]) => territory);
     const slotDefinitions = getActionSlotsForBloc(session.empireName, controlledTerritories);
-    const validation = validateActionSubmission(body, slotDefinitions);
+    const validation = validateActionSubmission(body, slotDefinitions, session.empireName);
     if (!validation.valid || !validation.submission) {
       return NextResponse.json({ error: validation.error ?? 'Invalid action submission.' }, { status: 400 });
     }
