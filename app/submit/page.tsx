@@ -20,10 +20,11 @@ export default function SubmitPage() {
   const controlledTerritories = Object.entries(territories as Record<string, { empire?: string }>)
     .filter(([, territory]) => territory.empire === session?.empireName)
     .map(([name]) => name);
-  const slotDefinitions = getActionSlotsForBloc(session?.empireName ?? '', controlledTerritories);
+  const slotDefinitions = getActionSlotsForBloc(session?.empireName ?? '', controlledTerritories, scenarioId);
   const emptySlots = (definitions = slotDefinitions): SlotDraft[] =>
     definitions.map(slot => ({ slotId: slot.id, text: '', priority: 0 }));
   const [actionSlots, setActionSlots] = useState<SlotDraft[]>(emptySlots(getActionSlotsForBloc('')));
+  useEffect(() => { setActionSlots(emptySlots(slotDefinitions)); }, [session?.empireName, scenarioId, slotDefinitions.length]);
   const [legacyActionText, setLegacyActionText] = useState('');
   const [justSubmitted, setJustSubmitted] = useState(false); // optimistic flag for this session only
   const yearRef = useRef(2032);
