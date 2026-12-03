@@ -8,6 +8,7 @@ import { createStartingColdWarInfluence, reconcileColdWarInfluenceState } from '
 import { BLOC_FACTIONS } from '@/lib/game-data/factions';
 import { MAIN_NEUTRAL_STARTING_INFLUENCE, getDominantNeutralInfluence } from '@/lib/game-data/main-game-influence';
 import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
+import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,9 +54,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const normalizedScenario: 'main' | 'cold-war-1949' =
-    scenarioId === 'cold-war-1949' ? 'cold-war-1949' : 'main';
-  const effectiveStartYear = normalizedScenario === 'cold-war-1949' ? 1949 : (startYear ?? 2029);
+  const normalizedScenario: 'main' | 'cold-war-1949' | 'wwii-1941' =
+    scenarioId === 'cold-war-1949' ? 'cold-war-1949' : scenarioId === 'wwii-1941' ? 'wwii-1941' : 'main';
+  const effectiveStartYear = normalizedScenario === 'cold-war-1949' ? 1949 : normalizedScenario === 'wwii-1941' ? 1941 : (startYear ?? 2029);
   const effectiveCrisesEnabled = typeof crisesEnabled === 'boolean' ? crisesEnabled : true;
   if (
     initialAICompute !== undefined &&
@@ -85,11 +86,12 @@ export async function POST(req: NextRequest) {
     phase: 0,
     currentYear: effectiveStartYear,
     startYear: effectiveStartYear,
+    ...(normalizedScenario === 'wwii-1941' ? { currentSeason: 'Spring' as const } : {}),
     scenarioId: normalizedScenario,
     crisesEnabled: effectiveCrisesEnabled,
     crisisConfig: { initialAICompute: effectiveInitialAICompute },
     activeCrisis: null,
-    blocCapabilities: normalizedScenario === 'main' ? getStartingCapabilities() : undefined,
+    blocCapabilities: normalizedScenario === 'main' ? getStartingCapabilities() : normalizedScenario === 'wwii-1941' ? WWII_1941_SCENARIO.startingCapabilities : undefined,
     blocCapabilitySubstats: normalizedScenario === 'main' ? getStartingCapabilitySubstats() : undefined,
     theme: 'dark-military',
     biddingOpen: false,
@@ -148,6 +150,18 @@ export async function POST(req: NextRequest) {
     }
     await dbSet(`${id}:map:territories`, startingTerritories);
     await dbSet(`${id}:scenario:main-influence`, MAIN_NEUTRAL_STARTING_INFLUENCE);
+  }
+
+  if (normalizedScenario === 'wwii-1941') {
+    await dbSet(`${id}:scenario:config`, WWII_1941_SCENARIO);
+    const startingTerritories: TerritoryMap = {};
+    for (const [faction, countries] of Object.entries(WWII_1941_SCENARIO.startingTerritories)) {
+      for (const country of countries) startingTerritories[country] = { empire: faction, leader: '', color: WWII_1941_SCENARIO.colors[faction], status: 'active', since: 1941 };
+    }
+    const neutralCountries = ['Sweden','Switzerland','Spain','Portugal','Turkey','Saudi Arabia','Afghanistan','Iran','Thailand','Ireland','Finland','Brazil','Argentina','Chile','Bolivia','Peru','Colombia','Venezuela'];
+    for (const country of neutralCountries) startingTerritories[country] = { empire: 'Neutral Nation', leader: '', color: '#64748b', status: 'ungoverned', since: 1941 };
+    await dbSet(`${id}:map:territories`, startingTerritories);
+    await dbSet(`${id}:scenario:state`, { teams: WWII_1941_SCENARIO.teams, surrender: {}, neutralCountries, winner: null });
   }
 
   if (normalizedScenario === 'cold-war-1949') {
