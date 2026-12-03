@@ -89,7 +89,7 @@ export default function GMPage() {
   const [wcDeductReason, setWcDeductReason] = useState('');
   const [wcDeducting, setWcDeducting] = useState(false);
   const [newGameName, setNewGameName] = useState('');
-  const [newGameYear, setNewGameYear] = useState(2032);
+  const [newGameYear, setNewGameYear] = useState(2029);
   const [newGameScenario, setNewGameScenario] = useState<'main' | 'cold-war-1949'>('main');
   const [newGameCrisesEnabled, setNewGameCrisesEnabled] = useState(true);
   const [newGameInitialAICompute, setNewGameInitialAICompute] = useState('');
