@@ -51,7 +51,7 @@ export default function GMPage() {
   const [historySaved, setHistorySaved] = useState(false);
   const [selectedCountry, setSelectedCountry] = useState('');
   const [assignEmpire, setAssignEmpire] = useState('');
-  const [assignStatus, setAssignStatus] = useState<'active' | 'contested' | 'ungoverned' | 'remove'>('active');
+  const [assignStatus, setAssignStatus] = useState<'active' | 'neutral' | 'contested' | 'ungoverned' | 'remove'>('active');
   const [mapSaving, setMapSaving] = useState(false);
   const [mapUpdateDesc, setMapUpdateDesc] = useState('');
   const [mapUpdating, setMapUpdating] = useState(false);
@@ -1223,7 +1223,7 @@ async function runAlerts(targetYear: number) {
                     setSelectedCountry(name);
                     const existing = (territories as Record<string, { empire: string; status: string }>)[name];
                     setAssignEmpire(existing?.empire ?? '');
-                    setAssignStatus((existing?.status as 'active' | 'contested' | 'ungoverned') ?? 'active');
+                    setAssignStatus((existing?.status as 'active' | 'neutral' | 'contested' | 'ungoverned') ?? 'active');
                   }}
                 />
                 {selectedCountry && (
@@ -1234,6 +1234,7 @@ async function runAlerts(targetYear: number) {
                         <label className="label">Status</label>
                         <select className="input text-sm" value={assignStatus} onChange={e => setAssignStatus(e.target.value as typeof assignStatus)}>
                           <option value="active">Active (owned)</option>
+                          <option value="neutral">Neutral (sovereign state)</option>
                           <option value="contested">Contested</option>
                           <option value="ungoverned">Ungoverned</option>
                           <option value="remove">Remove from map</option>
