@@ -18,6 +18,9 @@ export default function GMPage() {
 
   const [tab, setTab] = useState<Tab>('overview');
   const [year, setYear] = useState(2032);
+  const [currentSeason, setCurrentSeason] = useState<'Spring' | 'Summer' | 'Fall' | 'Winter' | null>(null);
+  const [lastCompletedTurnId, setLastCompletedTurnId] = useState<number | null>(null);
+  const [currentScenarioId, setCurrentScenarioId] = useState('main');
   const [players, setPlayers] = useState<Player[]>([]);
   const [territories, setTerritories] = useState({});
   const [actions, setActions] = useState<Record<string, string>>({});
@@ -244,6 +247,9 @@ export default function GMPage() {
       const s = await stateR.json();
       currentYear = s.currentYear ?? 2032;
       setYear(currentYear);
+      setCurrentSeason(s.currentSeason ?? null);
+      setLastCompletedTurnId(typeof s.lastCompletedTurnId === 'number' ? s.lastCompletedTurnId : null);
+      setCurrentScenarioId(s.scenarioId ?? 'main');
       setTurnOpen(s.turnOpen !== false);
       setGameWinner(s.winner ? { name: s.winner, reason: s.victoryReason ?? '' } : null);
       setBlocCapabilities(s.blocCapabilities ?? {});
@@ -365,6 +371,12 @@ export default function GMPage() {
   }, [authed, headers]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
+
+  const completedTurnId = lastCompletedTurnId ?? year - 1;
+  const completedTurnLabel = currentScenarioId === 'wwii-1941' && completedTurnId >= 10000
+    ? `${['Spring', 'Summer', 'Fall', 'Winter'][(completedTurnId % 10) - 1]} ${Math.floor(completedTurnId / 10)}`
+    : `Year ${completedTurnId}`;
+  const currentTurnLabel = currentScenarioId === 'wwii-1941' ? `${currentSeason ?? 'Spring'} ${year}` : `Year ${year}`;
 
   // Load games list
   useEffect(() => {
@@ -1029,7 +1041,7 @@ async function runAlerts(targetYear: number) {
       <div className="max-w-7xl mx-auto space-y-4">
 
         <div className="flex items-center justify-between">
-          <h1 className="display-font text-xl font-black" style={{ color: 'var(--accent)' }}>GM DASHBOARD — YEAR {year}</h1>
+          <h1 className="display-font text-xl font-black" style={{ color: 'var(--accent)' }}>GM DASHBOARD — {currentTurnLabel}</h1>
           <div className="flex gap-2 items-center">
             <span className={`badge ${turnOpen ? 'badge-success' : 'badge-danger'}`}>
               {turnOpen ? 'TURN OPEN' : 'TURN CLOSED'}
@@ -1173,7 +1185,7 @@ async function runAlerts(targetYear: number) {
                   </div>
                 ) : (
                   <div className="flex items-baseline gap-2">
-                    <p className="text-2xl font-bold" style={{ color: 'var(--text)' }}>Year {year}</p>
+                    <p className="text-2xl font-bold" style={{ color: 'var(--text)' }}>{currentTurnLabel}</p>
                     <button
                       className="text-xs underline"
                       style={{ color: 'var(--text2)' }}
@@ -1262,7 +1274,7 @@ async function runAlerts(targetYear: number) {
         {[...archive].sort((a, b) => b - a).map(yr => (
           <option key={yr} value={yr}>{yr}</option>
         ))}
-        <option value={year - 1}>Year {year - 1} (latest)</option>
+        <option value={year - 1}>{completedTurnLabel} (latest)</option>
       </select>
 
       <button
@@ -1880,7 +1892,7 @@ https://github.com/salinasjon2200-glitch/Empires
             {/* World News Card */}
             <div className="card space-y-3">
               <div className="flex items-center justify-between">
-                <p className="label">World News Report — Year {worldNewsYear ?? year - 1}</p>
+                <p className="label">World News Report — Year {worldNewsYear ?? completedTurnId}</p>
                 <div className="flex items-center gap-2">
                   {worldNewsSaved && <span className="text-xs" style={{ color: 'var(--accent)' }}>✓ Saved</span>}
                   <button
@@ -1924,7 +1936,7 @@ https://github.com/salinasjon2200-glitch/Empires
                 <button
                   className="btn-ghost text-xs"
                   onClick={async () => {
-                    const r = await fetch(`/api/turns/${year - 1}/perfect-knowledge`, { headers: headers() });
+                    const r = await fetch(`/api/turns/${completedTurnId}/perfect-knowledge`, { headers: headers() });
                     if (r.ok) { const d = await r.json(); setPrevPK(d.perfectKnowledge ?? ''); }
                   }}
                 >
@@ -2097,7 +2109,7 @@ https://github.com/salinasjon2200-glitch/Empires
                     <button className="btn-ghost text-xs flex-shrink-0" style={{ fontSize: '0.65rem', padding: '0.25rem 0.6rem' }}
                       title="Use if Phase 2 completed but connection dropped"
                       onClick={async () => {
-                        const r = await fetch(`/api/turns/${year - 1}/summary`);
+                        const r = await fetch(`/api/turns/${completedTurnId}/summary`);
                         if (r.ok) { const d = await r.json(); if (d.publicSummary) { setPhase2Done(true); setProcessLog(l => [...l, '⚡ Phase 3 unlocked — World News confirmed in database.']); return; } }
                         setProcessLog(l => [...l, `✗ No World News found for Year ${year - 1}. Run Phase 2 first.`]);
                       }}>Force unlock</button>
@@ -2334,7 +2346,7 @@ https://github.com/salinasjon2200-glitch/Empires
 )}
             {!historyYear && prevPK && (
               <div className="card space-y-3">
-                <p className="label">Perfect Knowledge — Year {worldNewsYear ?? year - 1} (latest)</p>
+                <p className="label">Perfect Knowledge — {completedTurnLabel} (latest)</p>
                 <div className="text-sm font-mono leading-relaxed overflow-y-auto whitespace-pre-wrap" style={{ color: 'var(--text)', maxHeight: '70vh' }}>
                   {prevPK}
                 </div>
