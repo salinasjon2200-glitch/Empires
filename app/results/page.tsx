@@ -27,7 +27,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 function CapabilitySheet({ stats, empireName, year }: { stats: CapabilityRecord; empireName: string; year: number }) {
   return <div>
-    <p className="text-xs mb-3 display-font" style={{ color: 'var(--accent)', letterSpacing: '0.08em' }}>NATIONAL CAPABILITIES — {empireName} — YEAR {year}</p>
+    <p className="text-xs mb-3 display-font" style={{ color: 'var(--accent)', letterSpacing: '0.08em' }}>NATIONAL CAPABILITIES — {empireName} — {formatTurnId(year)}</p>
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <div className="card"><p className="font-bold text-lg">Military Capability <span className="font-mono">{stats.military.toFixed(1)}</span></p><Section title="Military sub-stats">{Object.entries(stats.militarySubstats).map(([key, value]) => <StatRow key={key} label={key.replace(/([A-Z])/g, ' $1')} value={value.toFixed(1)} />)}</Section></div>
       <div className="card"><p className="font-bold text-lg">Economic Vitality <span className="font-mono">{stats.economic.toFixed(1)}</span></p><Section title="Economic sub-stats">{Object.entries(stats.economicSubstats).map(([key, value]) => <StatRow key={key} label={key.replace(/([A-Z])/g, ' $1')} value={value.toFixed(1)} />)}</Section><p className="text-xs mt-3" style={{ color: 'var(--text2)' }}>Economic Vitality is the average of Industrial Productivity, Financial Productivity, and Natural Resources. All five economic sub-stats affect action outcomes.</p></div>
