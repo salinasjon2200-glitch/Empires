@@ -183,6 +183,7 @@ export default function WorldMap({ territories = {}, bids = {}, mode = 'territor
     const t = territories[key];
     if (!t) return `${geoName} — Unclaimed`;
     if (t.status === 'active') return `${geoName}\n${t.empire}\nLed by ${t.leader}`;
+    if (t.status === 'neutral') return `${geoName}\nNEUTRAL — sovereign government`;
     return `${geoName} — ${t.status}`;
   }
 
