@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet } from '@/lib/db';
 import { extractGMToken } from '@/lib/auth';
 import { GameState, Player, TerritoryMap, WarChest } from '@/lib/types';
-import { getGameId, gk } from '@/lib/game';
+import { getGameId, gk, getTurnStorageId, getLastCompletedTurnStorageId } from '@/lib/game';
 import Anthropic from '@anthropic-ai/sdk';
 import { getActionSlotsForBloc, validateActionSubmission } from '@/lib/engine/actions';
 import { resolveActionsInPriorityOrder } from '@/lib/engine/ai-resolution';
@@ -268,6 +268,7 @@ async function resolveStructuredTurnActions(
   actions: Record<string, string>,
   gameState: GameState | null,
   k: (key: string) => string,
+  storageTurnId: number,
 ): Promise<{ formatted: string; results: unknown[] } | null> {
   const existing = await dbGet<{
     formatted?: string;
@@ -282,7 +283,7 @@ async function resolveStructuredTurnActions(
       coldWarInfluence?: ColdWarInfluenceMap | null;
       coldWarStats?: ColdWarStats | null;
     };
-  }>(k(`turn:${year}:action-resolution`));
+  }>(k(`turn:${storageTurnId}:action-resolution`));
   if (existing?.formatted) {
     if (existing.finalState) {
       if (existing.finalState.coldWarState) {
@@ -318,7 +319,7 @@ async function resolveStructuredTurnActions(
   }
 
   const savedSubmissions =
-    await dbGet<Record<string, unknown>>(k(`turn:${year}:structured-actions`)) ?? {};
+    await dbGet<Record<string, unknown>>(k(`turn:${storageTurnId}:structured-actions`)) ?? {};
   const activePlayers = players.filter((player) => player.status === 'active');
   if (gameState?.scenarioId === 'wwii-1941' && players.length !== 6) {
     throw new Error(`The WWII scenario requires all six nations to be registered before a turn can be processed (currently ${players.length}/6).`);
@@ -1053,7 +1054,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     },
     resolvedAt: Date.now(),
   };
-  await dbSet(k(`turn:${year}:action-resolution`), finalRecord);
+  await dbSet(k(`turn:${storageTurnId}:action-resolution`), finalRecord);
 
   // Persist only after the authoritative resolution record exists. If a later
   // write fails, the retry path above restores this exact final state.
@@ -1159,10 +1160,11 @@ export async function POST(req: NextRequest) {
   if (phase === 'pk') {
     const gameState = await dbGet<GameState>(k('game:state'));
     const processingYear = gameState?.currentYear ?? 2032;
+    const processingTurnId = gameState ? getTurnStorageId(gameState) : processingYear;
     // If resolution was saved but the request failed before the year advance,
     // allow this same year to finish its PK. A later year has no matching record.
     const savedResolution = await dbGet<{ formatted?: string }>(
-      k(`turn:${processingYear}:action-resolution`),
+      k(`turn:${processingTurnId}:action-resolution`),
     );
     const resolutionPendingPK = Boolean(savedResolution?.formatted);
     if (gameState?.winner && !resolutionPendingPK) {
@@ -1201,8 +1203,11 @@ export async function POST(req: NextRequest) {
         // ── PHASE: NEWS ───────────────────────────────────────────────────────
         // Runs after 'pk' has advanced the year. Reads PK from Redis, writes publicSummary.
         if (phase === 'news') {
-          const year = (state?.currentYear ?? 2033) - 1;
-          const saved = await dbGet<{ perfectKnowledge: string }>(k(`turn:${year}:summary`));
+          const turnId = state ? getLastCompletedTurnStorageId(state) : (state?.currentYear ?? 2033) - 1;
+          const year = state?.scenarioId === 'wwii-1941' ? Math.floor(turnId / 10) : turnId;
+          const season = state?.scenarioId === 'wwii-1941' ? ['Spring','Summer','Fall','Winter'][(turnId % 10) - 1] : null;
+          const turnLabel = season ? `${season} ${year}` : `Year ${year}`;
+          const saved = await dbGet<{ perfectKnowledge: string }>(k(`turn:${turnId}:summary`));
           if (!saved?.perfectKnowledge) {
             send({ type: 'error', message: `No Perfect Knowledge found for Year ${year}. Run Phase 1 first.` });
             controller.close();
@@ -1243,7 +1248,7 @@ export async function POST(req: NextRequest) {
             return;
           }
 
-          await dbSet(k(`turn:${year}:summary`), { perfectKnowledge, publicSummary });
+          await dbSet(k(`turn:${turnId}:summary`), { perfectKnowledge, publicSummary });
 
           // Archive now — results page polling will detect the new year
           const archiveList = await dbGet<number[]>(k('turn:archive')) ?? [];
@@ -1265,7 +1270,7 @@ export async function POST(req: NextRequest) {
           const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
           const activePlayers = players.filter(p => p.status === 'active');
           const playerCount = activePlayers.length;
-          const summary = await dbGet<{ perfectKnowledge: string }>(k(`turn:${year}:summary`));
+          const summary = await dbGet<{ perfectKnowledge: string }>(k(`turn:${turnId}:summary`));
 
           if (!summary?.perfectKnowledge) {
             send({ type: 'error', message: `No Perfect Knowledge found for Year ${year}. Run Phase 1 first.` });
@@ -1274,16 +1279,16 @@ export async function POST(req: NextRequest) {
           }
 
           const { perfectKnowledge } = summary;
-          const actions = await dbGet<Record<string, string>>(k(`turn:${year}:actions`)) ?? {};
+          const actions = await dbGet<Record<string, string>>(k(`turn:${turnId}:actions`)) ?? {};
           const effectiveAdvisorSystem = contentMode === 'school' ? ADVISOR_SYSTEM + SCHOOL_ADVISOR_MODIFIER : ADVISOR_SYSTEM;
 
           // If retryOnly, filter to players that don't yet have a good saved report
           let playersToRun = activePlayers;
           if (retryOnly) {
             // Check both the canonical advisors object and per-player keys
-            const canonicalAdvisors = await dbGet<Record<string, string>>(k(`turn:${year}:advisors`)) ?? {};
+            const canonicalAdvisors = await dbGet<Record<string, string>>(k(`turn:${turnId}:advisors`)) ?? {};
             const perPlayerChecks = await Promise.all(
-              activePlayers.map(async p => ({ p, perKey: await dbGet<string>(k(`turn:${year}:advisor:${p.name}`)) }))
+              activePlayers.map(async p => ({ p, perKey: await dbGet<string>(k(`turn:${turnId}:advisor:${p.name}`)) }))
             );
             const FAIL_PLACEHOLDER = '[Generation failed – retry from GM dashboard]';
             playersToRun = perPlayerChecks
@@ -1327,7 +1332,7 @@ export async function POST(req: NextRequest) {
               const report = msg.content[0].type === 'text' ? msg.content[0].text : '';
               haikusTokenAccumulator.input += msg.usage.input_tokens;
               haikusTokenAccumulator.output += msg.usage.output_tokens;
-              await dbSet(k(`turn:${year}:advisor:${p.name}`), report);
+              await dbSet(k(`turn:${turnId}:advisor:${p.name}`), report);
               advisorsDone++;
               send({ type: 'advisor_done', name: p.name, empire: p.empire, index: advisorsDone, total: playersToRun.length });
             } catch (e) {
@@ -1340,15 +1345,15 @@ export async function POST(req: NextRequest) {
 
           // Merge per-player keys into canonical advisors object
           // Start from existing canonical set so retryOnly doesn't wipe good reports
-          const existingAdvisors = await dbGet<Record<string, string>>(k(`turn:${year}:advisors`)) ?? {};
+          const existingAdvisors = await dbGet<Record<string, string>>(k(`turn:${turnId}:advisors`)) ?? {};
           const advisorResults: Record<string, string> = { ...existingAdvisors };
           for (const p of activePlayers) {
-            const report = await dbGet<string>(k(`turn:${year}:advisor:${p.name}`));
+            const report = await dbGet<string>(k(`turn:${turnId}:advisor:${p.name}`));
             if (report) advisorResults[p.name] = report;
             else if (!advisorResults[p.name]) advisorResults[p.name] = '[Generation failed – retry from GM dashboard]';
           }
-          await dbSet(k(`turn:${year}:advisors`), advisorResults);
-          await dbSet(k(`turn:${year}:processing`), { step: 'done', completedAt: Date.now() });
+          await dbSet(k(`turn:${turnId}:advisors`), advisorResults);
+          await dbSet(k(`turn:${turnId}:processing`), { step: 'done', completedAt: Date.now() });
 
           send({ type: 'done', success: true, year, nextYear: year + 1, advisorErrors, phase: 'advisors' });
           controller.close();
@@ -1359,8 +1364,8 @@ export async function POST(req: NextRequest) {
         // Re-generates the PK for the already-processed year WITHOUT advancing year or deducting war chest.
         if (phase === 'pk-regen') {
           const year = (state?.currentYear ?? 2033) - 1;
-          const regenActions = await dbGet<Record<string, string>>(k(`turn:${year}:actions`)) ?? {};
-          const savedRegenResolution = await dbGet<{ formatted?: string }>(k(`turn:${year}:action-resolution`));
+          const regenActions = await dbGet<Record<string, string>>(k(`turn:${turnId}:actions`)) ?? {};
+          const savedRegenResolution = await dbGet<{ formatted?: string }>(k(`turn:${turnId}:action-resolution`));
           const regenResolutionText = savedRegenResolution?.formatted ?? '';
           const regenMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
           const activePlayers = players.filter(p => p.status === 'active');
@@ -1385,7 +1390,7 @@ export async function POST(req: NextRequest) {
               system: effectivePKSystem,
               messages: [{
                 role: 'user',
-                content: `YEAR BEING PROCESSED: ${year}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${regenPKHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering Year ${year}):\n${buildTerritoryContext(regenMap)}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year)}\n\nPLAYER ACTIONS FOR YEAR ${year}:\n${actionLines}\n\nAUTHORITATIVE SERVER-ROLLED ACTION RESOLUTION:\n${regenResolutionText || '[No structured d100 actions were recorded for this year.]'}\n\nUsing the full game history above for continuity and memory, regenerate the exhaustive Perfect Knowledge document for Year ${year}, then the territory JSON block.`,
+                content: `TURN BEING PROCESSED: ${turnLabel}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${regenPKHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering ${turnLabel}):\n${buildTerritoryContext(regenMap)}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year)}\n\nPLAYER ACTIONS FOR ${turnLabel}:\n${actionLines}\n\nAUTHORITATIVE SERVER-ROLLED ACTION RESOLUTION:\n${regenResolutionText || '[No structured d100 actions were recorded for this year.]'}\n\nUsing the full game history above for continuity and memory, regenerate the exhaustive Perfect Knowledge document for ${turnLabel}, then the territory JSON block.`,
               }],
             });
             for await (const chunk of pkStream) {
@@ -1411,12 +1416,12 @@ export async function POST(req: NextRequest) {
             }
 
             const perfectKnowledge = pkFullText.replace(/```json[\s\S]*?```/g, '').trim();
-            const existingSummary = await dbGet<{ publicSummary: string }>(k(`turn:${year}:summary`));
-            await dbSet(k(`turn:${year}:summary`), { perfectKnowledge, publicSummary: existingSummary?.publicSummary ?? '' });
+            const existingSummary = await dbGet<{ publicSummary: string }>(k(`turn:${turnId}:summary`));
+            await dbSet(k(`turn:${turnId}:summary`), { perfectKnowledge, publicSummary: existingSummary?.publicSummary ?? '' });
 
             if (newTerritories) {
               await dbSet(k('map:territories'), newTerritories);
-              await dbSet(k(`map:history:${year}`), newTerritories);
+              await dbSet(k(`map:history:${turnId}`), newTerritories);
               const updatedPlayers = players.map(p => ({ ...p, territories: Object.entries(newTerritories!).filter(([, t]) => t.empire === p.empire).map(([c]) => c) }));
               await dbSet(k('game:players'), updatedPlayers);
             }
@@ -1436,7 +1441,7 @@ export async function POST(req: NextRequest) {
         // Uses PK from Redis + Sonnet to extract and apply territory ownership.
         if (phase === 'map-gen') {
           const year = (state?.currentYear ?? 2033) - 1;
-          const saved = await dbGet<{ perfectKnowledge: string }>(k(`turn:${year}:summary`));
+          const saved = await dbGet<{ perfectKnowledge: string }>(k(`turn:${turnId}:summary`));
           if (!saved?.perfectKnowledge) {
             send({ type: 'error', message: `No Perfect Knowledge found for Year ${year}. Run Phase 1 first.` });
             controller.close();
@@ -1518,7 +1523,7 @@ Rules:
         // Year advance and war chest deduction happen BEFORE the stream starts so
         // they are committed even if Vercel times out mid-generation.
         const year = state?.currentYear ?? 2032;
-        const actions = await dbGet<Record<string, string>>(k(`turn:${year}:actions`)) ?? {};
+        const actions = await dbGet<Record<string, string>>(k(`turn:${turnId}:actions`)) ?? {};
         const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
         const activePlayers = players.filter(p => p.status === 'active');
         const playerCount = activePlayers.length;
@@ -1558,7 +1563,7 @@ Rules:
         let structuredResolutionText = '';
         try {
           send({ type: 'progress', step: 1, message: 'Evaluating structured actions, resolving priority ties, and rolling d100 outcomes...' });
-          const structuredResolution = await resolveStructuredTurnActions(year, players, map, actions, state, k);
+          const structuredResolution = await resolveStructuredTurnActions(year, players, map, actions, state, k, turnId);
           structuredResolutionText = structuredResolution?.formatted ?? '';
           // Reload the state persisted by the action engine so the year advance cannot overwrite capability changes or a recorded winner.
           state = await dbGet<GameState>(k('game:state')) ?? state;
@@ -1587,14 +1592,14 @@ Rules:
           chest.lastUpdated = completedAt;
           await dbSet(k('war:chest'), chest);
         }
-        await dbSet(k('game:state'), { ...state, processingComplete: false, currentYear: year + 1, lastTurnCompletedAt: completedAt });
+        await dbSet(k('game:state'), { ...state, processingComplete: false, currentYear: season === 'Winter' ? year + 1 : year, currentSeason: season ? (season === 'Spring' ? 'Summer' : season === 'Summer' ? 'Fall' : season === 'Fall' ? 'Winter' : 'Spring') : state.currentSeason, lastCompletedTurnId: turnId, lastTurnCompletedAt: completedAt });
 
-        send({ type: 'progress', step: 1, message: `Generating Perfect Knowledge document for Year ${year}...` });
-        await dbSet(k(`turn:${year}:processing`), { step: 1, startedAt: Date.now() });
+        send({ type: 'progress', step: 1, message: `Generating Perfect Knowledge document for ${turnLabel}...` });
+        await dbSet(k(`turn:${turnId}:processing`), { step: 1, startedAt: Date.now() });
 
         // Load full game history from archive so the AI has complete institutional memory
         const archiveForPK = await dbGet<number[]>(k('turn:archive')) ?? [];
-        const pkHistory = await buildPKHistory(archiveForPK, year, k, previousPerfectKnowledge);
+        const pkHistory = await buildPKHistory(archiveForPK, turnId, k, previousPerfectKnowledge);
 
         let pkFullText = '';
         let newTerritories: TerritoryMap | null = null;
@@ -1656,8 +1661,8 @@ Rules:
           }
 
           // Save PK — publicSummary added by the 'news' phase
-          await dbSet(k(`turn:${year}:summary`), { perfectKnowledge, publicSummary: '' });
-          await dbSet(k(`turn:${year}:processing`), { step: 'pk-done', completedAt });
+          await dbSet(k(`turn:${turnId}:summary`), { perfectKnowledge, publicSummary: '' });
+          await dbSet(k(`turn:${turnId}:processing`), { step: 'pk-done', completedAt });
 
           send({ type: 'step_done', step: 1, message: '✓ Perfect Knowledge complete.' });
           send({ type: 'done', success: true, year, nextYear: year + 1, actualCost: turnCost, phase: 'pk' });
@@ -1692,6 +1697,6 @@ export async function GET(req: NextRequest) {
   const k = gk(gameId);
   const state = await dbGet<GameState>(k('game:state'));
   const year = state?.currentYear ?? 2032;
-  const status = await dbGet(k(`turn:${year}:processing`));
+  const status = await dbGet(k(`turn:${turnId}:processing`));
   return NextResponse.json({ status, year });
 }
