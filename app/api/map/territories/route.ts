@@ -29,6 +29,14 @@ export async function POST(req: NextRequest) {
 
   if (status === 'remove') {
     delete territories[country];
+  } else if (status === 'neutral') {
+    territories[country] = {
+      empire: 'Neutral',
+      leader: 'Sovereign Government',
+      color: '#c5a24a',
+      status: 'neutral',
+      since: new Date().getFullYear(),
+    };
   } else {
     territories[country] = { empire: empire ?? '', leader: leader ?? '', color: color ?? '#6b7280', status: status ?? 'active', since: new Date().getFullYear() };
   }
