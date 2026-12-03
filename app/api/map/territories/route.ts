@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet } from '@/lib/db';
-import { TerritoryMap, Player } from '@/lib/types';
+import { TerritoryMap, Player, GameState } from '@/lib/types';
+import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
 import { getGameId, gk } from '@/lib/game';
 
 export const dynamic = 'force-dynamic';
@@ -10,6 +11,26 @@ export async function GET(req: NextRequest) {
   const k = gk(gameId);
 
   const territories = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+  const state = await dbGet<GameState>(k('game:state'));
+  // One-time-compatible migration for WWII games created before Neutral was
+  // represented as its own territory category.
+  if (state?.scenarioId === 'wwii-1941') {
+    let changed = false;
+    for (const country of WWII_1941_SCENARIO.neutralTerritories) {
+      const current = territories[country];
+      if (!current || current.status === 'ungoverned' || current.empire === 'Neutral Nation') {
+        territories[country] = {
+          empire: 'Neutral',
+          leader: 'Sovereign Government',
+          color: WWII_1941_SCENARIO.neutralColor,
+          status: 'neutral',
+          since: current?.since ?? 1941,
+        };
+        changed = true;
+      }
+    }
+    if (changed) await dbSet(k('map:territories'), territories);
+  }
   return NextResponse.json({ territories });
 }
 
