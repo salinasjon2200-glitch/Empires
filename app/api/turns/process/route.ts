@@ -329,7 +329,7 @@ async function resolveStructuredTurnActions(
       .filter(([, territory]) => territory.empire === player.empire)
       .map(([territory]) => territory);
     const slotDefinitions = getActionSlotsForBloc(player.empire, controlledTerritories);
-    const validation = validateActionSubmission(rawSubmission, slotDefinitions);
+    const validation = validateActionSubmission(rawSubmission, slotDefinitions, player.empire);
     if (!validation.valid || !validation.submission) {
       throw new Error(`Stored structured actions for ${player.empire} are invalid: ${validation.error}`);
     }
