@@ -76,6 +76,7 @@ export const COLD_WAR_1949_SCENARIO = {
     "Philippines": { USA: 45, USSR: 0, native: 55 },
   },
   territoryPoints: {
+    default: 3,
     "Finland": 1,
     "Sweden": 1,
     "Norway": 1,
