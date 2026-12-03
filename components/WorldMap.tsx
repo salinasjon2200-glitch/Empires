@@ -143,6 +143,7 @@ export default function WorldMap({ territories = {}, bids = {}, mode = 'territor
     switch (t.status) {
       case 'active': return t.color + 'b3';
       case 'contested': return '#6b7280b3';
+      case 'neutral': return '#c5a24ab3';
       case 'ungoverned': return '#374151b3';
       case 'eliminated': return '#1f2937b3';
       default: return '#1a2a3a';
@@ -163,6 +164,7 @@ export default function WorldMap({ territories = {}, bids = {}, mode = 'territor
     const t = territories[key];
     if (t?.status === 'active') return t.color;
     if (t?.status === 'contested') return '#6b7280';
+    if (t?.status === 'neutral') return '#c5a24a';
     return '#374151';
   }
 
