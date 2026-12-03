@@ -1122,7 +1122,7 @@ async function buildPKHistory(
   if (valid.length === 0) return '[No prior perfect knowledge documents found in archive.]';
 
   return valid
-    .map(h => `${'═'.repeat(48)}\nYEAR ${h.year} — PERFECT KNOWLEDGE\n${'═'.repeat(48)}\n${h.pk}`)
+    .map(h => { const label = h.year >= 10000 ? `${['Spring','Summer','Fall','Winter'][(h.year % 10) - 1]} ${Math.floor(h.year / 10)}` : `Year ${h.year}`; return `${'═'.repeat(48)}\n${label.toUpperCase()} — PERFECT KNOWLEDGE\n${'═'.repeat(48)}\n${h.pk}`; })
     .join('\n\n');
 }
 
@@ -1252,8 +1252,8 @@ export async function POST(req: NextRequest) {
 
           // Archive now — results page polling will detect the new year
           const archiveList = await dbGet<number[]>(k('turn:archive')) ?? [];
-          if (!archiveList.includes(year)) {
-            archiveList.push(year);
+          if (!archiveList.includes(turnId)) {
+            archiveList.push(turnId);
             await dbSet(k('turn:archive'), archiveList);
           }
 
@@ -1266,7 +1266,9 @@ export async function POST(req: NextRequest) {
         // ── PHASE: ADVISORS ────────────────────────────────────────────────────
         // Runs after 'news'. Reads PK only from Redis — advisors are PK-only, not news-dependent.
         if (phase === 'advisors') {
-          const year = (state?.currentYear ?? 2033) - 1;
+          const turnId = state ? getLastCompletedTurnStorageId(state) : (state?.currentYear ?? 2033) - 1;
+          const year = state?.scenarioId === 'wwii-1941' ? Math.floor(turnId / 10) : turnId;
+          const season = state?.scenarioId === 'wwii-1941' ? ['Spring','Summer','Fall','Winter'][(turnId % 10) - 1] : null;
           const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
           const activePlayers = players.filter(p => p.status === 'active');
           const playerCount = activePlayers.length;
@@ -1363,7 +1365,9 @@ export async function POST(req: NextRequest) {
         // ── PHASE: PK-REGEN ───────────────────────────────────────────────────
         // Re-generates the PK for the already-processed year WITHOUT advancing year or deducting war chest.
         if (phase === 'pk-regen') {
-          const year = (state?.currentYear ?? 2033) - 1;
+          const turnId = state ? getLastCompletedTurnStorageId(state) : (state?.currentYear ?? 2033) - 1;
+          const year = state?.scenarioId === 'wwii-1941' ? Math.floor(turnId / 10) : turnId;
+          const season = state?.scenarioId === 'wwii-1941' ? ['Spring','Summer','Fall','Winter'][(turnId % 10) - 1] : null;
           const regenActions = await dbGet<Record<string, string>>(k(`turn:${turnId}:actions`)) ?? {};
           const savedRegenResolution = await dbGet<{ formatted?: string }>(k(`turn:${turnId}:action-resolution`));
           const regenResolutionText = savedRegenResolution?.formatted ?? '';
@@ -1440,7 +1444,9 @@ export async function POST(req: NextRequest) {
         // ── PHASE: MAP-GEN ────────────────────────────────────────────────────
         // Uses PK from Redis + Sonnet to extract and apply territory ownership.
         if (phase === 'map-gen') {
-          const year = (state?.currentYear ?? 2033) - 1;
+          const turnId = state ? getLastCompletedTurnStorageId(state) : (state?.currentYear ?? 2033) - 1;
+          const year = state?.scenarioId === 'wwii-1941' ? Math.floor(turnId / 10) : turnId;
+          const season = state?.scenarioId === 'wwii-1941' ? ['Spring','Summer','Fall','Winter'][(turnId % 10) - 1] : null;
           const saved = await dbGet<{ perfectKnowledge: string }>(k(`turn:${turnId}:summary`));
           if (!saved?.perfectKnowledge) {
             send({ type: 'error', message: `No Perfect Knowledge found for Year ${year}. Run Phase 1 first.` });
@@ -1523,6 +1529,9 @@ Rules:
         // Year advance and war chest deduction happen BEFORE the stream starts so
         // they are committed even if Vercel times out mid-generation.
         const year = state?.currentYear ?? 2032;
+        const turnId = state ? getTurnStorageId(state) : year;
+        const season = state?.scenarioId === 'wwii-1941' ? (state.currentSeason ?? 'Spring') : null;
+        const turnLabel = season ? `${season} ${year}` : `Year ${year}`;
         const actions = await dbGet<Record<string, string>>(k(`turn:${turnId}:actions`)) ?? {};
         const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
         const activePlayers = players.filter(p => p.status === 'active');
@@ -1697,6 +1706,7 @@ export async function GET(req: NextRequest) {
   const k = gk(gameId);
   const state = await dbGet<GameState>(k('game:state'));
   const year = state?.currentYear ?? 2032;
+  const turnId = state ? getTurnStorageId(state) : year;
   const status = await dbGet(k(`turn:${turnId}:processing`));
-  return NextResponse.json({ status, year });
+  return NextResponse.json({ status, year, turnId, season: state?.currentSeason ?? null });
 }
