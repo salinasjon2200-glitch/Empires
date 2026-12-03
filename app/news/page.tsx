@@ -4,6 +4,11 @@ import Link from 'next/link';
 
 const POLL_INTERVAL = 30_000; // 30 seconds
 
+function formatTurnId(id: number): string {
+  if (id >= 10000) return `${['Spring', 'Summer', 'Fall', 'Winter'][(id % 10) - 1]} ${Math.floor(id / 10)}`;
+  return `Year ${id}`;
+}
+
 // ── Inline markdown renderer (no external deps) ──────────────────────────────
 function renderInline(text: string): React.ReactNode {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
@@ -112,7 +117,9 @@ function MarkdownBlock({ text }: { text: string }) {
 // ── Page ─────────────────────────────────────────────────────────────────────
 export default function NewsPage() {
   const [displayYear, setDisplayYear] = useState<number | null>(null);
-  const [currentYear, setCurrentYear] = useState<number | null>(null); // open/processing turn
+  const [currentYear, setCurrentYear] = useState<number | null>(null); // current calendar year
+  const [scenarioId, setScenarioId] = useState('main');
+  const [currentSeason, setCurrentSeason] = useState<string | null>(null);
   const [news, setNews] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [awaitingResults, setAwaitingResults] = useState(false);
@@ -146,8 +153,10 @@ export default function NewsPage() {
       const latest = archYears[0] ?? null;
 
       setCurrentYear(yr);
+      setScenarioId(stateR.scenarioId ?? 'main');
+      setCurrentSeason(stateR.currentSeason ?? null);
 
-      const isAwaiting = latest === null || latest < yr - 1;
+      const isAwaiting = latest === null || (stateR.scenarioId === 'wwii-1941' ? latest !== stateR.lastCompletedTurnId : latest < yr - 1);
       setAwaitingResults(isAwaiting);
 
       if (latest !== null) {
@@ -191,7 +200,7 @@ export default function NewsPage() {
             </span>
             {displayYear && (
               <h1 className="display-font text-2xl font-black mt-0.5" style={{ color: 'var(--text)' }}>
-                Year {displayYear}
+                {formatTurnId(displayYear)}
               </h1>
             )}
           </div>
@@ -215,7 +224,7 @@ export default function NewsPage() {
             <div className="flex items-center gap-2">
               <span>🎯</span>
               <p className="font-semibold text-sm display-font" style={{ color: '#22c55e', letterSpacing: '0.05em' }}>
-                NEW WORLD REPORT — YEAR {displayYear} IS LIVE
+                NEW WORLD REPORT — {formatTurnId(displayYear)} IS LIVE
               </p>
             </div>
             <button onClick={() => setNewResultBanner(false)} style={{ color: 'var(--text2)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '1rem' }}>✕</button>
@@ -228,7 +237,7 @@ export default function NewsPage() {
             <span style={{ fontSize: '1.2rem' }}>⏳</span>
             <div>
               <p className="font-semibold text-sm display-font" style={{ color: 'var(--accent)', letterSpacing: '0.05em' }}>
-                AWAITING YEAR {currentYear} WORLD REPORT
+                AWAITING {scenarioId === 'wwii-1941' ? `${currentSeason ?? 'Spring'} ${currentYear}` : `YEAR ${currentYear}`} WORLD REPORT
               </p>
               <p className="text-xs mt-0.5" style={{ color: 'var(--text2)' }}>
                 Results will appear here automatically once the GM publishes them.
@@ -250,7 +259,7 @@ export default function NewsPage() {
         )}
 
         {!loading && displayYear !== null && !news && !awaitingResults && (
-          <p style={{ color: 'var(--text2)' }}>No world report has been published for Year {displayYear} yet.</p>
+          <p style={{ color: 'var(--text2)' }}>No world report has been published for {formatTurnId(displayYear)} yet.</p>
         )}
 
         {!loading && displayYear === null && !awaitingResults && (
@@ -260,7 +269,7 @@ export default function NewsPage() {
         {/* Live indicator */}
         <div className="flex items-center gap-2 text-xs pt-2" style={{ color: 'var(--text2)' }}>
           <span className="inline-block w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: awaitingResults ? '#f59e0b' : '#22c55e' }} />
-          {awaitingResults ? `Awaiting Year ${currentYear} results…` : 'Live — updates every 30 seconds'}
+          {awaitingResults ? `Awaiting ${scenarioId === 'wwii-1941' ? `${currentSeason ?? 'Spring'} ${currentYear}` : `Year ${currentYear}`} results…` : 'Live — updates every 30 seconds'}
         </div>
       </div>
     </div>
