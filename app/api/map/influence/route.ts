@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
       territoryMap[nation] = {
         empire: bloc,
         leader: owner?.name ?? existing?.leader ?? '',
-        color: existing?.color ?? (bloc === 'Pax Americana' ? '#2563eb' : bloc === 'Sino-Russian Axis' ? '#dc2626' : bloc === 'European Union' ? '#eab308' : bloc === 'Meridian Axis' ? '#16a34a' : '#9333ea'),
+        color: bloc === 'Pax Americana' ? '#2563eb' : bloc === 'Sino-Russian Axis' ? '#dc2626' : bloc === 'European Union' ? '#eab308' : bloc === 'Meridian Axis' ? '#16a34a' : '#9333ea',
         status: 'active',
         since: existing?.empire === bloc ? existing.since : currentYear,
       };
