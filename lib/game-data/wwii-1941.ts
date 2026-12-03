@@ -6,11 +6,33 @@ export const WWII_1941_SCENARIO = {
   factions: ['USA', 'UK', 'USSR', 'Germany', 'Japan', 'Italy'],
   colors: { USA: '#2563eb', UK: '#38bdf8', USSR: '#dc2626', Germany: '#475569', Japan: '#b91c1c', Italy: '#16a34a' } as Record<string,string>,
   startingTerritories: {
-    USA: ['USA','China','Mexico','Philippines','Puerto Rico','Alaska','Hawaii'],
-    UK: ['United Kingdom','Great Britain','Canada','Australia','New Zealand','South Africa','India','Egypt','Sudan','Kenya','Uganda','Tanzania','Nigeria','Ghana','Sierra Leone','Gambia','Somalia','British Somaliland','Iraq','Kuwait','Palestine','Jordan','Cyprus','Malta','Gibraltar','Hong Kong','Malaya','Singapore','Brunei','Fiji','Jamaica','Bahamas','Barbados','Trinidad and Tobago','Algeria','Morocco','Tunisia','Senegal','Mali','Niger','Chad','Ivory Coast','Benin','Burkina Faso','Guinea','Gabon','Republic of the Congo','Central African Republic','Madagascar','Djibouti','Lebanon','Syria','Vietnam','Cambodia','Laos','French Guiana','Martinique','Guadeloupe','Reunion','Comoros','New Caledonia','French Polynesia','Wallis and Futuna'],
-    USSR: ['Russia','Ukraine','Belarus','Estonia','Latvia','Lithuania','Georgia','Armenia','Azerbaijan','Kazakhstan','Uzbekistan','Turkmenistan','Kyrgyzstan','Tajikistan','Moldova','Mongolia'],
-    Germany: ['Germany','Austria','Czechia','Slovakia','Poland','Denmark','Norway','Netherlands','Belgium','Luxembourg','France','Vichy France','Alsace-Lorraine','Bohemia','Moravia','Yugoslavia','Greece'],
-    Japan: ['Japan','Korea','North Korea','South Korea','Taiwan','Manchuria','Inner Mongolia','Sakhalin','Kuril Islands'],
+    // Country-level names are aligned with the WorldMap atlas. The scenario
+    // assigns aligned dominions/colonies to the UK and China to the USA per
+    // the scenario's player/faction rules; sub-national regions are not
+    // represented as separate map polygons.
+    USA: ['United States','China','Mexico','Philippines','Puerto Rico'],
+    UK: [
+      'United Kingdom','Canada','Australia','New Zealand','South Africa','India','Myanmar',
+      'Egypt','Sudan','Kenya','Uganda','Tanzania','Nigeria','Ghana','Sierra Leone','Gambia',
+      'Somalia','Iraq','Kuwait','Palestine','Jordan','Cyprus','Malta','Gibraltar','Hong Kong',
+      'Malaysia','Singapore','Brunei','Fiji','Jamaica','Bahamas','Barbados','Trinidad and Tobago',
+      // French colonial possessions are assigned to the UK/Allied bloc by this scenario rule.
+      'Algeria','Morocco','Tunisia','Mauritania','Senegal','Mali','Niger','Chad','Ivory Coast',
+      'Benin','Burkina Faso','Guinea','Cameroon','Gabon','Republic of Congo',
+      'Central African Republic','Madagascar','Djibouti','Lebanon','Syria','Vietnam','Cambodia',
+      'Laos','French Guiana','Martinique','Guadeloupe','Reunion','Comoros','New Caledonia',
+      'French Polynesia','Wallis and Futuna',
+    ],
+    USSR: [
+      'Russia','Ukraine','Belarus','Estonia','Latvia','Lithuania','Georgia','Armenia','Azerbaijan',
+      'Kazakhstan','Uzbekistan','Turkmenistan','Kyrgyzstan','Tajikistan','Moldova','Mongolia',
+    ],
+    Germany: [
+      'Germany','Austria','Czechia','Slovakia','Poland','Denmark','Norway','Netherlands','Belgium',
+      'Luxembourg','France','Hungary','Romania','Bulgaria','Serbia','Croatia','Bosnia','Slovenia',
+      'Montenegro','North Macedonia','Greece',
+    ],
+    Japan: ['Japan','North Korea','South Korea','Taiwan','Manchuria','Inner Mongolia','Sakhalin','Kuril Islands'],
     Italy: ['Italy','Albania','Libya','Ethiopia','Eritrea','Dodecanese Islands'],
   } as Record<string,string[]>,
   abilities: {
