@@ -51,7 +51,7 @@ export const BLOC_FACTIONS: Record<string, BlocStats> = {
       'Kyrgyzstan', 'Tajikistan', 'Mongolia',
     ],
   },
-  'European Union':
+  'European Union': {
     military: 68, economic: 85,
     militarySubstats: { groundStrength: 70, navalCapability: 72, airCapability: 80, nuclearCapability: 40, spaceCapability: 78 },
     economicSubstats: { currencyStability: 95, wages: 100, industrialProductivity: 82, financialProductivity: 93, naturalResources: 55 },
