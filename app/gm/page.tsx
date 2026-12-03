@@ -1274,7 +1274,7 @@ async function runAlerts(targetYear: number) {
         {[...archive].sort((a, b) => b - a).map(yr => (
           <option key={yr} value={yr}>{yr}</option>
         ))}
-        <option value={year - 1}>{completedTurnLabel} (latest)</option>
+        <option value={completedTurnId}>{completedTurnLabel} (latest)</option>
       </select>
 
       <button
@@ -1900,7 +1900,7 @@ https://github.com/salinasjon2200-glitch/Empires
                     style={{ padding: '0.35rem 0.85rem' }}
                     disabled={worldNewsSaving}
                     onClick={async () => {
-                      const yr = worldNewsYear ?? year - 1;
+                      const yr = worldNewsYear ?? completedTurnId;
                       setWorldNewsSaving(true);
                       setWorldNewsSaved(false);
                       await fetch(`/api/turns/${yr}/summary`, {
@@ -1940,7 +1940,7 @@ https://github.com/salinasjon2200-glitch/Empires
                     if (r.ok) { const d = await r.json(); setPrevPK(d.perfectKnowledge ?? ''); }
                   }}
                 >
-                  ↺ Reset to Year {year - 1}
+                  ↺ Reset to {completedTurnLabel}
                 </button>
               </div>
               <p className="text-xs" style={{ color: 'var(--text2)' }}>
@@ -2075,9 +2075,9 @@ https://github.com/salinasjon2200-glitch/Empires
                     <button className="btn-ghost text-xs flex-shrink-0" style={{ fontSize: '0.65rem', padding: '0.25rem 0.6rem' }}
                       title="Use if Phase 1 completed but connection dropped"
                       onClick={async () => {
-                        const r = await fetch(`/api/turns/${year - 1}/perfect-knowledge`, { headers: headers() });
+                        const r = await fetch(`/api/turns/${completedTurnId}/perfect-knowledge`, { headers: headers() });
                         if (r.ok) { setPhase1Done(true); setProcessLog(l => [...l, '⚡ Phase 2 unlocked — PK confirmed in database.']); }
-                        else setProcessLog(l => [...l, `✗ No PK found for Year ${year - 1}. Run Phase 1 first.`]);
+                        else setProcessLog(l => [...l, `✗ No PK found for ${completedTurnLabel}. Run Phase 1 first.`]);
                       }}>Force unlock</button>
                   )}
                 </div>
@@ -2139,7 +2139,7 @@ https://github.com/salinasjon2200-glitch/Empires
                   REGENERATION TOOLS
                 </p>
                 <p className="text-xs" style={{ color: 'var(--text2)' }}>
-                  No cooldown. Operates on the last processed year ({year - 1}). Does not advance year or deduct war chest.
+                  No cooldown. Operates on the last processed turn ({completedTurnLabel}). Does not advance year or deduct war chest.
                 </p>
                 {/* Emergency year controls — for when the year counter gets stuck or overshoots */}
                 <div className="flex gap-2">
