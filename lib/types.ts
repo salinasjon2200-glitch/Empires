@@ -36,6 +36,8 @@ export interface GameState {
   crisesEnabled?: boolean;
   crisisConfig?: { initialAICompute?: number | null };
   currentSeason?: 'Spring' | 'Summer' | 'Fall' | 'Winter';
+  /** Unique archive/storage key of the most recently completed turn. */
+  lastCompletedTurnId?: number;
   activeCrisis?: {
     id: string;
     startedYear: number;
