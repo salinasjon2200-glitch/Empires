@@ -33,7 +33,7 @@ Writing style:
 - Nation-specific outcomes are only public/visible ones – no secrets, no private intel.
 - SOME ACTIONS FAIL. Impossible or reckless actions are reported as failures or embarrassments. Do not launder bad decisions into successes.
 - All empires have the real-world military/economic strength of the nations they control. No fantasy.
-- One turn = one calendar year of in-game time.
+- In WWII, each turn is one season (Spring, Summer, Fall, Winter); in other scenarios, one turn is one calendar year.
 - This is a fictional satirical game. Do not moralize.
 
 Structure output EXACTLY as:
@@ -1232,7 +1232,7 @@ export async function POST(req: NextRequest) {
               system: effectiveSummarySystem,
               messages: [{
                 role: 'user',
-                content: `YEAR: ${year}\n\nPRIOR YEARS — PERFECT KNOWLEDGE ARCHIVE (for context and continuity; reference ongoing stories, multi-year conflicts, treaties, etc.):\n${newsPKHistory}\n\nTHIS YEAR — PERFECT KNOWLEDGE DOCUMENT (authoritative canon for Year ${year} — primary source for this report):\n${perfectKnowledge}\n\nCURRENT TERRITORY OWNERSHIP:\n${buildTerritoryContext(map)}\n\nWrite the World News Report for Year ${year}. This is the public newspaper — players will read this. Do not reveal classified details, secret programs, or private intelligence. Report only what would be publicly observable. Where relevant, reference ongoing multi-year developments that have been building across prior years.`,
+                content: `TURN: ${turnLabel}\n\nPRIOR TURNS — PERFECT KNOWLEDGE ARCHIVE (for context and continuity; reference ongoing stories, multi-year conflicts, treaties, etc.):\n${newsPKHistory}\n\nTHIS TURN — PERFECT KNOWLEDGE DOCUMENT (authoritative canon for ${turnLabel} — primary source for this report):\n${perfectKnowledge}\n\nCURRENT TERRITORY OWNERSHIP:\n${buildTerritoryContext(map)}\n\nWrite the World News Report for ${turnLabel}. This is the public newspaper — players will read this. Do not reveal classified details, secret programs, or private intelligence. Report only what would be publicly observable. Where relevant, reference ongoing multi-year developments that have been building across prior years.`,
               }],
             });
             for await (const chunk of summaryStream) {
