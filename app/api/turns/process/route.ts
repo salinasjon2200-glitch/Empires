@@ -1604,7 +1604,7 @@ Rules:
           chest.lastUpdated = completedAt;
           await dbSet(k('war:chest'), chest);
         }
-        await dbSet(k('game:state'), { ...state, processingComplete: false, currentYear: season === 'Winter' ? year + 1 : year, currentSeason: season ? (season === 'Spring' ? 'Summer' : season === 'Summer' ? 'Fall' : season === 'Fall' ? 'Winter' : 'Spring') : state.currentSeason, lastCompletedTurnId: turnId, lastTurnCompletedAt: completedAt });
+        await dbSet(k('game:state'), { ...state, processingComplete: false, currentYear: season === 'Winter' ? year + 1 : year, currentSeason: season ? (season === 'Spring' ? 'Summer' : season === 'Summer' ? 'Fall' : season === 'Fall' ? 'Winter' : 'Spring') : state?.currentSeason, lastCompletedTurnId: turnId, lastTurnCompletedAt: completedAt });
 
         send({ type: 'progress', step: 1, message: `Generating Perfect Knowledge document for ${turnLabel}...` });
         await dbSet(k(`turn:${turnId}:processing`), { step: 1, startedAt: Date.now() });
