@@ -5,6 +5,7 @@ import { hashPassword, createSession } from '@/lib/auth';
 import { Player, GameState, TerritoryMap } from '@/lib/types';
 import { PLAYER_COLORS } from '@/lib/constants';
 import { BLOC_FACTIONS } from '@/lib/game-data/factions';
+import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
 import { getGameId, gk } from '@/lib/game';
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +27,8 @@ export async function POST(req: NextRequest) {
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
   const assignedPlayers = players;
   const coldWar = state.scenarioId === 'cold-war-1949';
-  const limit = coldWar ? 2 : 5;
+  const wwii = state.scenarioId === 'wwii-1941';
+  const limit = coldWar ? 2 : wwii ? 6 : 5;
   if (players.length >= limit) {
     await dbSet(k('game:state'), { ...state, joinPassword: undefined });
     return NextResponse.json({ error: `This game is full. The maximum is ${limit} players.` }, { status: 409 });
@@ -36,7 +38,11 @@ export async function POST(req: NextRequest) {
   }
 
   let empire: string;
-  if (coldWar) {
+  if (wwii) {
+    const remaining = WWII_1941_SCENARIO.factions.filter(faction => !assignedPlayers.some(player => player.empire === faction));
+    if (!remaining.length) return NextResponse.json({ error: 'All six WWII nations have been assigned.' }, { status: 409 });
+    empire = remaining[0];
+  } else if (coldWar) {
     const remaining = (['USA', 'USSR'] as const).filter(faction => !assignedPlayers.some(player => player.empire === faction));
     if (players.length === 0) {
       if (requestedFaction !== 'USA' && requestedFaction !== 'USSR') return NextResponse.json({ error: 'Choose USA or USSR to join the Cold War scenario.' }, { status: 400 });
@@ -49,9 +55,9 @@ export async function POST(req: NextRequest) {
   }
 
   const existingMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
-  const factionTerritories = coldWar ? [empire] : Array.from(new Set([...(BLOC_FACTIONS[empire]?.memberStates ?? []), ...Object.entries(existingMap).filter(([, territory]) => territory.empire === empire && territory.status === 'active').map(([country]) => country)]));
+  const factionTerritories = coldWar ? [empire] : wwii ? (WWII_1941_SCENARIO.startingTerritories[empire as keyof typeof WWII_1941_SCENARIO.startingTerritories] ?? []) : Array.from(new Set([...(BLOC_FACTIONS[empire]?.memberStates ?? []), ...Object.entries(existingMap).filter(([, territory]) => territory.empire === empire && territory.status === 'active').map(([country]) => country)]));
   const factionColor = factionTerritories.map(country => existingMap[country]?.color).find(Boolean);
-  const color = factionColor ?? PLAYER_COLORS[players.length % PLAYER_COLORS.length];
+  const color = (wwii ? WWII_1941_SCENARIO.colors[empire] : factionColor) ?? PLAYER_COLORS[players.length % PLAYER_COLORS.length];
   const player: Player = { name: name.trim(), empire, email: typeof email === 'string' && email.trim() ? email.trim() : undefined, passwordHash: await hashPassword(password), color, status: 'active', joinedYear: state.currentYear ?? (coldWar ? 1949 : 2029), territories: factionTerritories };
   players.push(player);
   await dbSet(k('game:players'), players);
