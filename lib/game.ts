@@ -30,3 +30,32 @@ export function gk(gameId: string): (key: string) => string {
       ? key
       : `${gameId}:${key}`;
 }
+
+
+// WWII stores each season under a unique numeric turn key while keeping the
+// calendar year separate for historical rules and display.
+export function getTurnStorageId(state: { scenarioId?: string; currentYear?: number; currentSeason?: string }): number {
+  const year = state.currentYear ?? 2032;
+  if (state.scenarioId !== 'wwii-1941') return year;
+  const seasonIndex = (['Spring', 'Summer', 'Fall', 'Winter'] as const).indexOf(
+    (state.currentSeason ?? 'Spring') as 'Spring' | 'Summer' | 'Fall' | 'Winter',
+  );
+  return year * 10 + (seasonIndex < 0 ? 1 : seasonIndex + 1);
+}
+
+export function getLastCompletedTurnStorageId(state: { scenarioId?: string; currentYear?: number; currentSeason?: string; lastCompletedTurnId?: number }): number {
+  if (typeof state.lastCompletedTurnId === 'number') return state.lastCompletedTurnId;
+  const year = state.currentYear ?? 2032;
+  if (state.scenarioId !== 'wwii-1941') return year - 1;
+  const seasonIndex = (['Spring', 'Summer', 'Fall', 'Winter'] as const).indexOf(
+    (state.currentSeason ?? 'Spring') as 'Spring' | 'Summer' | 'Fall' | 'Winter',
+  );
+  if (seasonIndex > 0) return year * 10 + seasonIndex;
+  return (year - 1) * 10 + 4;
+}
+
+export function getTurnLabel(state: { scenarioId?: string; currentYear?: number; currentSeason?: string }): string {
+  return state.scenarioId === 'wwii-1941'
+    ? `${state.currentSeason ?? 'Spring'} ${state.currentYear ?? 1941}`
+    : String(state.currentYear ?? 2032);
+}
