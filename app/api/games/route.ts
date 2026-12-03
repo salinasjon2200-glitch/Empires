@@ -159,8 +159,14 @@ export async function POST(req: NextRequest) {
     for (const [faction, countries] of Object.entries(WWII_1941_SCENARIO.startingTerritories)) {
       for (const country of countries) startingTerritories[country] = { empire: faction, leader: '', color: WWII_1941_SCENARIO.colors[faction], status: 'active', since: 1941 };
     }
-    const neutralCountries = ['Sweden','Switzerland','Spain','Portugal','Turkey','Saudi Arabia','Afghanistan','Iran','Thailand','Ireland','Finland','Brazil','Argentina','Chile','Bolivia','Peru','Colombia','Venezuela'];
-    for (const country of neutralCountries) startingTerritories[country] = { empire: 'Neutral Nation', leader: '', color: '#64748b', status: 'ungoverned', since: 1941 };
+    const neutralCountries = [...WWII_1941_SCENARIO.neutralTerritories];
+    for (const country of neutralCountries) startingTerritories[country] = {
+      empire: 'Neutral',
+      leader: 'Sovereign Government',
+      color: WWII_1941_SCENARIO.neutralColor,
+      status: 'neutral',
+      since: 1941,
+    };
     await dbSet(`${id}:map:territories`, startingTerritories);
     await dbSet(`${id}:scenario:state`, { teams: WWII_1941_SCENARIO.teams, surrender: {}, neutralCountries, winner: null });
   }
