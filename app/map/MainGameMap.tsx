@@ -61,6 +61,15 @@ export default function MainGameMap() {
     setSaving(false);
   }
 
+  const neutralTerritories = Object.fromEntries(
+    Object.keys(MAIN_NEUTRAL_STARTING_INFLUENCE).map(nation => [nation, {
+      empire: 'Neutral Nation',
+      leader: 'Influence competition',
+      color: '#64748b',
+      status: 'active' as const,
+    }]),
+  );
+  const displayTerritories = { ...territories, ...neutralTerritories };
   const current = influence[selected] ?? MAIN_NEUTRAL_STARTING_INFLUENCE[selected];
   const total = BLOCS.reduce((sum, bloc) => sum + (current?.[bloc] ?? 0), 0);
 
@@ -75,7 +84,7 @@ export default function MainGameMap() {
         <a href="/gm" className="text-sm underline">GM Dashboard</a>
       </header>
       <section className="rounded-xl p-3 md:p-5" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-        <WorldMap territories={territories} height={520} />
+        <WorldMap territories={displayTerritories} height={520} />
         <div className="flex flex-wrap gap-3 mt-3">
           {BLOCS.map(bloc => <span key={bloc} className="flex items-center gap-2 text-xs"><i className="inline-block w-3 h-3 rounded-sm" style={{ background: COLORS[bloc] }} />{bloc}</span>)}
         </div>
