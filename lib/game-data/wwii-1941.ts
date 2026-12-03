@@ -31,7 +31,7 @@ export const WWII_1941_SCENARIO = {
     ],
     Germany: [
       'Germany','Austria','Czechia','Slovakia','Poland','Denmark','Norway','Netherlands','Belgium',
-      'Luxembourg','France','Hungary','Romania','Bulgaria','Serbia','Croatia','Bosnia','Slovenia',
+      'Luxembourg','France','Vichy France','Hungary','Romania','Bulgaria','Serbia','Croatia','Bosnia','Slovenia',
       'Montenegro','North Macedonia','Greece',
     ],
     Japan: ['Japan','North Korea','South Korea','Taiwan','Manchuria','Inner Mongolia','Sakhalin','Kuril Islands'],
