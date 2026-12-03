@@ -224,7 +224,7 @@ export default function NewsPage() {
             <div className="flex items-center gap-2">
               <span>🎯</span>
               <p className="font-semibold text-sm display-font" style={{ color: '#22c55e', letterSpacing: '0.05em' }}>
-                NEW WORLD REPORT — {formatTurnId(displayYear)} IS LIVE
+                NEW WORLD REPORT — {formatTurnId(displayYear ?? 0)} IS LIVE
               </p>
             </div>
             <button onClick={() => setNewResultBanner(false)} style={{ color: 'var(--text2)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '1rem' }}>✕</button>
