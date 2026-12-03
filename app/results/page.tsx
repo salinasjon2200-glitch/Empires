@@ -38,13 +38,21 @@ function CapabilitySheet({ stats, empireName, year }: { stats: CapabilityRecord;
 
 const POLL_INTERVAL = 20_000; // 20 seconds
 
+function formatTurnId(id: number): string {
+  if (id >= 10000) return `${['Spring', 'Summer', 'Fall', 'Winter'][(id % 10) - 1]} ${Math.floor(id / 10)}`;
+  return `Year ${id}`;
+}
+
 export default function ResultsPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [territories, setTerritories] = useState({});
   const [summary, setSummary] = useState('');
   const [advisorReport, setAdvisorReport] = useState('');
   const [archive, setArchive] = useState<number[]>([]);
-  const [year, setYear] = useState(2032);           // currentYear (open turn)
+  const [year, setYear] = useState(2032);           // current calendar year
+  const [scenarioId, setScenarioId] = useState('main');
+  const [currentSeason, setCurrentSeason] = useState<string | null>(null);
+  const [lastCompletedTurnId, setLastCompletedTurnId] = useState<number | null>(null);
   const [viewYear, setViewYear] = useState<number | null>(null);
   const [players, setPlayers] = useState<{ name: string; empire: string; color: string; status: string }[]>([]);
   const [loadingAdvisors, setLoadingAdvisors] = useState(false);
@@ -189,6 +197,9 @@ export default function ResultsPage() {
       setTerritories(map.territories ?? {});
       const yr: number = state.currentYear ?? 2032;
       setYear(yr);
+      setScenarioId(state.scenarioId ?? 'main');
+      setCurrentSeason(state.currentSeason ?? null);
+      setLastCompletedTurnId(typeof state.lastCompletedTurnId === 'number' ? state.lastCompletedTurnId : null);
       setPlayers(playerData.players ?? []);
 
       const archYears: number[] = (arch.archive ?? []).sort((a: number, b: number) => b - a);
@@ -198,7 +209,7 @@ export default function ResultsPage() {
       latestKnownYear.current = latest;
 
       // Awaiting if no turns archived yet, or current turn not yet processed
-      const isAwaiting = latest === null || latest < yr - 1;
+      const isAwaiting = latest === null || (state.scenarioId === 'wwii-1941' ? latest !== state.lastCompletedTurnId : latest < yr - 1);
       setAwaitingResults(isAwaiting);
 
       if (latest !== null) {
@@ -222,13 +233,16 @@ export default function ResultsPage() {
         ]);
         const archYears: number[] = (archR.archive ?? []).sort((a: number, b: number) => b - a);
         const yr: number = stateR.currentYear ?? 2032;
+        setScenarioId(stateR.scenarioId ?? 'main');
+        setCurrentSeason(stateR.currentSeason ?? null);
+        setLastCompletedTurnId(typeof stateR.lastCompletedTurnId === 'number' ? stateR.lastCompletedTurnId : null);
         const newLatest = archYears[0] ?? null;
 
         setYear(yr);
         setArchive(archYears);
         setTerritories(mapR.territories ?? {});
 
-        const isAwaiting = newLatest === null || newLatest < yr - 1;
+        const isAwaiting = newLatest === null || (stateR.scenarioId === 'wwii-1941' ? newLatest !== stateR.lastCompletedTurnId : newLatest < yr - 1);
         setAwaitingResults(isAwaiting);
 
         if (newLatest !== null && newLatest !== latestKnownYear.current) {
@@ -239,7 +253,6 @@ export default function ResultsPage() {
           const currentlyViewing = viewYearRef.current;
           const wasViewingLatest =
             currentlyViewing === null ||
-            currentlyViewing === newLatest - 1 ||
             currentlyViewing === newLatest;
 
           if (wasViewingLatest) {
@@ -288,7 +301,7 @@ export default function ResultsPage() {
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div>
             <h1 className="display-font text-2xl font-black" style={{ color: 'var(--accent)' }}>
-              RESULTS{viewYear ? ` — YEAR ${viewYear}` : ''}
+              RESULTS{viewYear ? ` — ${formatTurnId(viewYear)}` : ''}
             </h1>
             {lastUpdated && (
               <p className="text-xs mt-0.5" style={{ color: 'var(--text2)' }}>
@@ -307,7 +320,7 @@ export default function ResultsPage() {
             <span style={{ fontSize: '1.2rem' }}>⏳</span>
             <div>
               <p className="font-semibold text-sm display-font" style={{ color: 'var(--accent)', letterSpacing: '0.05em' }}>
-                AWAITING YEAR {year} RESULTS
+                AWAITING {scenarioId === 'wwii-1941' ? `${currentSeason ?? 'Spring'} ${year}` : `YEAR ${year}`} RESULTS
               </p>
               <p className="text-xs mt-0.5" style={{ color: 'var(--text2)' }}>
                 The GM is processing this turn. This page will update automatically when results are published.
@@ -386,7 +399,7 @@ export default function ResultsPage() {
                     })}
                   </div>
                 ) : (
-                  <p style={{ color: 'var(--text2)' }}>No summary available for Year {viewYear}.</p>
+                  <p style={{ color: 'var(--text2)' }}>No summary available for {formatTurnId(viewYear)}.</p>
                 )}
               </div>
             )}
@@ -426,7 +439,7 @@ export default function ResultsPage() {
                 ) : advisorReport ? (
                   <div style={{ color: 'var(--text)', lineHeight: 1.7 }}>
                     <p className="text-xs mb-4 display-font" style={{ color: 'var(--accent)', letterSpacing: '0.08em' }}>
-                      CLASSIFIED — {session.empireName} — YEAR {viewYear}
+                      CLASSIFIED — {session.empireName} — {formatTurnId(viewYear)}
                     </p>
                     {advisorReport.split('\n').map((line, i) => {
                       if (line.startsWith('### ')) return <h3 key={i} className="display-font text-sm font-bold mt-6 mb-2" style={{ color: 'var(--accent)' }}>{line.slice(4)}</h3>;
@@ -487,7 +500,7 @@ export default function ResultsPage() {
                     }}
                     onClick={() => { switchToYear(yr); setActiveTab('summary'); }}
                   >
-                    Year {yr}
+                    {formatTurnId(yr)}
                     {yr === archive[0] && (
                       <span className="ml-2 text-xs" style={{ color: 'var(--accent)' }}>● latest</span>
                     )}
@@ -506,7 +519,7 @@ export default function ResultsPage() {
               </section>
             ) : capabilityStats?.scenarioId !== 'cold-war-1949' ? (
               <div className="card">
-                <p className="label mb-3">World Map{viewYear ? ` — Year ${viewYear}` : ''}</p>
+                <p className="label mb-3">World Map{viewYear ? ` — ${formatTurnId(viewYear)}` : ''}</p>
                 <WorldMap territories={territories} mode="territories" height={250} />
               </div>
             ) : null}
