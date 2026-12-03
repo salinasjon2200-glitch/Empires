@@ -12,16 +12,18 @@ export const WWII_1941_SCENARIO = {
     // represented as separate map polygons.
     USA: ['United States','China','Mexico','Philippines','Puerto Rico'],
     UK: [
-      'United Kingdom','Canada','Australia','New Zealand','South Africa','India','Myanmar',
+      'United Kingdom','Canada','Australia','New Zealand','South Africa','India','Pakistan','Bangladesh','Sri Lanka','Myanmar',
       'Egypt','Sudan','Kenya','Uganda','Tanzania','Nigeria','Ghana','Sierra Leone','Gambia',
       'Somalia','Iraq','Kuwait','Palestine','Jordan','Cyprus','Malta','Gibraltar','Hong Kong',
-      'Malaysia','Singapore','Brunei','Fiji','Jamaica','Bahamas','Barbados','Trinidad and Tobago',
+      'Malaysia','Singapore','Brunei','Fiji','Jamaica','Bahamas','Barbados','Trinidad and Tobago','Belize','Guyana',
       // French colonial possessions are assigned to the UK/Allied bloc by this scenario rule.
       'Algeria','Morocco','Tunisia','Mauritania','Senegal','Mali','Niger','Chad','Ivory Coast',
       'Benin','Burkina Faso','Guinea','Cameroon','Gabon','Republic of Congo',
       'Central African Republic','Madagascar','Djibouti','Lebanon','Syria','Vietnam','Cambodia',
       'Laos','French Guiana','Martinique','Guadeloupe','Reunion','Comoros','New Caledonia',
       'French Polynesia','Wallis and Futuna',
+      // Other British imperial possessions and protectorates in 1941.
+      'Botswana','Lesotho','Eswatini','Malawi','Zambia','Zimbabwe','Bahrain','Qatar','United Arab Emirates','Oman',
     ],
     USSR: [
       'Russia','Ukraine','Belarus','Estonia','Latvia','Lithuania','Georgia','Armenia','Azerbaijan',
