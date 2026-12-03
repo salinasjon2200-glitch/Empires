@@ -301,7 +301,7 @@ export default function ResultsPage() {
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div>
             <h1 className="display-font text-2xl font-black" style={{ color: 'var(--accent)' }}>
-              RESULTS{viewYear ? ` — ${formatTurnId(viewYear)}` : ''}
+              RESULTS{viewYear ? ` — ${formatTurnId(viewYear ?? 0)}` : ''}
             </h1>
             {lastUpdated && (
               <p className="text-xs mt-0.5" style={{ color: 'var(--text2)' }}>
@@ -399,7 +399,7 @@ export default function ResultsPage() {
                     })}
                   </div>
                 ) : (
-                  <p style={{ color: 'var(--text2)' }}>No summary available for {formatTurnId(viewYear)}.</p>
+                  <p style={{ color: 'var(--text2)' }}>No summary available for {formatTurnId(viewYear ?? 0)}.</p>
                 )}
               </div>
             )}
@@ -439,7 +439,7 @@ export default function ResultsPage() {
                 ) : advisorReport ? (
                   <div style={{ color: 'var(--text)', lineHeight: 1.7 }}>
                     <p className="text-xs mb-4 display-font" style={{ color: 'var(--accent)', letterSpacing: '0.08em' }}>
-                      CLASSIFIED — {session.empireName} — {formatTurnId(viewYear)}
+                      CLASSIFIED — {session.empireName} — {formatTurnId(viewYear ?? 0)}
                     </p>
                     {advisorReport.split('\n').map((line, i) => {
                       if (line.startsWith('### ')) return <h3 key={i} className="display-font text-sm font-bold mt-6 mb-2" style={{ color: 'var(--accent)' }}>{line.slice(4)}</h3>;
@@ -519,7 +519,7 @@ export default function ResultsPage() {
               </section>
             ) : capabilityStats?.scenarioId !== 'cold-war-1949' ? (
               <div className="card">
-                <p className="label mb-3">World Map{viewYear ? ` — ${formatTurnId(viewYear)}` : ''}</p>
+                <p className="label mb-3">World Map{viewYear ? ` — ${formatTurnId(viewYear ?? 0)}` : ''}</p>
                 <WorldMap territories={territories} mode="territories" height={250} />
               </div>
             ) : null}
