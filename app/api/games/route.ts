@@ -6,7 +6,8 @@ import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-w
 import { getStartingCapabilities, getStartingCapabilitySubstats } from '@/lib/game-data/victory';
 import { createStartingColdWarInfluence, reconcileColdWarInfluenceState } from '@/lib/engine/cold-war';
 import { BLOC_FACTIONS } from '@/lib/game-data/factions';
-import { MAIN_NEUTRAL_STARTING_INFLUENCE } from '@/lib/game-data/main-game-influence';
+import { MAIN_NEUTRAL_STARTING_INFLUENCE, getDominantNeutralInfluence } from '@/lib/game-data/main-game-influence';
+import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
 
 export const dynamic = 'force-dynamic';
 
@@ -128,6 +129,23 @@ export async function POST(req: NextRequest) {
         }]),
       ),
     );
+    for (const nation of NEUTRAL_NATIONS) {
+      const dominant = getDominantNeutralInfluence(MAIN_NEUTRAL_STARTING_INFLUENCE[nation.name]);
+      const neutralColor: Record<string, string> = {
+        'Pax Americana': '#2563eb',
+        'Sino-Russian Axis': '#dc2626',
+        'European Union': '#eab308',
+        'Meridian Axis': '#16a34a',
+        'Monsoon Pact': '#9333ea',
+      };
+      startingTerritories[nation.name] = {
+        empire: dominant ?? 'Neutral Nation',
+        leader: '',
+        color: dominant ? neutralColor[dominant] : '#64748b',
+        status: dominant ? 'active' : 'ungoverned',
+        since: effectiveStartYear,
+      };
+    }
     await dbSet(`${id}:map:territories`, startingTerritories);
     await dbSet(`${id}:scenario:main-influence`, MAIN_NEUTRAL_STARTING_INFLUENCE);
   }
