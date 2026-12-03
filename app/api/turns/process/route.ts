@@ -549,7 +549,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
             leader.endYear >= year &&
             !!leader.territory &&
             action.text.toLowerCase().includes(leader.name.toLowerCase()) &&
-            /\\b(play|appoint|deploy|activate|place)\\b/i.test(action.text),
+            /\b(play|appoint|deploy|activate|place)\b/i.test(action.text),
           )
         : undefined;
       if (requestedLeader) {
