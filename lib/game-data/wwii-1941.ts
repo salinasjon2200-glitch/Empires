@@ -4,6 +4,11 @@ export const WWII_1941_SCENARIO = {
   victoryCondition: 'Destroy all opposing nations or secure the opposing-team surrender.',
   teams: { Allies: ['USA', 'UK', 'USSR'], Axis: ['Germany', 'Japan', 'Italy'] },
   factions: ['USA', 'UK', 'USSR', 'Germany', 'Japan', 'Italy'],
+  neutralColor: '#c5a24a',
+  neutralTerritories: [
+    'Sweden','Switzerland','Spain','Portugal','Turkey','Saudi Arabia','Afghanistan','Iran',
+    'Thailand','Ireland','Finland','Brazil','Argentina','Chile','Bolivia','Peru','Colombia','Venezuela',
+  ],
   colors: { USA: '#2563eb', UK: '#38bdf8', USSR: '#dc2626', Germany: '#475569', Japan: '#b91c1c', Italy: '#16a34a' } as Record<string,string>,
   startingTerritories: {
     // Country-level names are aligned with the WorldMap atlas. The scenario
