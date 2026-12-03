@@ -4,6 +4,7 @@ import { getSession, extractToken, extractGMToken } from '@/lib/auth';
 import { GameState, Player, TerritoryMap } from '@/lib/types';
 import { getGameId, gk } from '@/lib/game';
 import { ACTION_MAX_LENGTH, formatStructuredActions, getActionSlotsForBloc, validateActionSubmission } from '@/lib/engine/actions';
+import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
 
 export const dynamic = 'force-dynamic';
 
@@ -116,6 +117,20 @@ export async function POST(req: NextRequest) {
       await dbGet<Record<string, unknown>>(k(`turn:${year}:structured-actions`)) ?? {};
     structuredActions[session.empireName] = validation.submission;
     await dbSet(k(`turn:${year}:structured-actions`), structuredActions);
+
+    if (state?.scenarioId === 'wwii-1941') {
+      const diplomaticDeclaration = validation.submission.slots.find((slot) => slot.slotId === 'diplomatic-1')?.text ?? '';
+      if (/^(?:we|i|our nation)\\s+(?:unconditionally\\s+)?surrender\\b/i.test(diplomaticDeclaration)) {
+        const scenarioState = await dbGet<{ surrenderedEmpires?: string[] }>(k('scenario:state')) ?? {};
+        const surrenderedEmpires = Array.from(new Set([...(scenarioState.surrenderedEmpires ?? []), session.empireName]));
+        await dbSet(k('scenario:state'), { ...scenarioState, surrenderedEmpires });
+        const surrenderedTeam = Object.entries(WWII_1941_SCENARIO.teams).find(([, members]) => members.every((member) => surrenderedEmpires.includes(member)));
+        if (surrenderedTeam) {
+          const winningTeam = Object.keys(WWII_1941_SCENARIO.teams).find((team) => team !== surrenderedTeam[0])!;
+          await dbSet(k('game:state'), { ...state, winner: winningTeam, victoryReason: `Every nation in the ${surrenderedTeam[0]} team has surrendered.` });
+        }
+      }
+    }
 
     const actions = await dbGet<Record<string, string>>(k(`turn:${year}:actions`)) ?? {};
     const formatted = formatStructuredActions(validation.submission, slotDefinitions);
