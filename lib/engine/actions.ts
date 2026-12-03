@@ -35,7 +35,9 @@ export type ActionSlotId =
   | 'bonus-israel-diplomatic'
   | 'bonus-iraq-military'
   | 'bonus-usa-economic'
-  | 'bonus-germany-military';
+  | 'bonus-germany-military'
+  | 'military-3'
+  | 'technology-1';
 export type ActionCategory = 'military' | 'economic' | 'diplomatic' | 'technology' | 'wildcard';
 
 export interface ActionSlotDefinition {
