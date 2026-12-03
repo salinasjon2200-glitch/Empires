@@ -90,7 +90,7 @@ export default function GMPage() {
   const [wcDeducting, setWcDeducting] = useState(false);
   const [newGameName, setNewGameName] = useState('');
   const [newGameYear, setNewGameYear] = useState(2029);
-  const [newGameScenario, setNewGameScenario] = useState<'main' | 'cold-war-1949'>('main');
+  const [newGameScenario, setNewGameScenario] = useState<'main' | 'cold-war-1949' | 'wwii-1941'>('main');
   const [newGameCrisesEnabled, setNewGameCrisesEnabled] = useState(true);
   const [newGameInitialAICompute, setNewGameInitialAICompute] = useState('');
   const [newGameContent, setNewGameContent] = useState<'unrestricted' | 'school'>('unrestricted');
@@ -1624,13 +1624,14 @@ async function runAlerts(targetYear: number) {
         className="input text-sm"
         value={newGameScenario}
         onChange={e => {
-          const scenario = e.target.value as 'main' | 'cold-war-1949';
+          const scenario = e.target.value as 'main' | 'cold-war-1949' | 'wwii-1941';
           setNewGameScenario(scenario);
-          setNewGameYear(scenario === 'cold-war-1949' ? 1949 : 2032);
+          setNewGameYear(scenario === 'cold-war-1949' ? 1949 : scenario === 'wwii-1941' ? 1941 : 2032);
         }}
       >
         <option value="main">Main Game</option>
         <option value="cold-war-1949">Cold War (1949)</option>
+        <option value="wwii-1941">World War II (Spring 1941)</option>
       </select>
     </div>
     {newGameScenario === 'cold-war-1949' && (
@@ -1643,8 +1644,8 @@ async function runAlerts(targetYear: number) {
       <input
         className="input text-sm"
         type="number"
-        value={newGameScenario === 'cold-war-1949' ? 1949 : newGameYear}
-        disabled={newGameScenario === 'cold-war-1949'}
+        value={newGameScenario === 'cold-war-1949' ? 1949 : newGameScenario === 'wwii-1941' ? 1941 : newGameYear}
+        disabled={newGameScenario !== 'main'}
         onChange={e => setNewGameYear(Number(e.target.value))}
       />
     </div>
