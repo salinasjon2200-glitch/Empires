@@ -92,6 +92,7 @@ export async function POST(req: NextRequest) {
     crisisConfig: { initialAICompute: effectiveInitialAICompute },
     activeCrisis: null,
     blocCapabilities: normalizedScenario === 'main' ? getStartingCapabilities() : normalizedScenario === 'wwii-1941' ? WWII_1941_SCENARIO.startingCapabilities : undefined,
+    blocCapabilitySubstats: normalizedScenario === 'wwii-1941' ? WWII_1941_SCENARIO.startingCapabilitySubstats : normalizedScenario === 'main' ? getStartingCapabilitySubstats() : undefined,
     blocCapabilitySubstats: normalizedScenario === 'main' ? getStartingCapabilitySubstats() : undefined,
     theme: 'dark-military',
     biddingOpen: false,
