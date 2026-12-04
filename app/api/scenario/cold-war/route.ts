@@ -4,7 +4,7 @@ import { extractGMToken, extractToken, getSession } from '@/lib/auth';
 import { GameState } from '@/lib/types';
 import { getGameId, gk } from '@/lib/game';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
-import { normalizeColdWarInfluenceMap, normalizeColdWarStats, reconcileColdWarInfluenceState } from '@/lib/engine/cold-war';
+import { getAvailableColdWarLeaders, normalizeColdWarInfluenceMap, normalizeColdWarStats, reconcileColdWarInfluenceState } from '@/lib/engine/cold-war';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +13,7 @@ export async function GET(req: NextRequest) {
   const gameId = getGameId(req);
   const k = gk(gameId);
   const isGM = !!extractGMToken(req);
+  let playerFaction: 'USA' | 'USSR' | null = null;
 
   if (!isGM) {
     const token = extractToken(req);
@@ -22,6 +23,7 @@ export async function GET(req: NextRequest) {
     if (session.gameId && session.gameId !== gameId) {
       return NextResponse.json({ error: 'Session belongs to another game' }, { status: 403 });
     }
+    if (session.empireName === 'USA' || session.empireName === 'USSR') playerFaction = session.empireName;
   }
 
   const gameState = await dbGet<GameState>(k('game:state'));
@@ -54,5 +56,8 @@ export async function GET(req: NextRequest) {
     influence: effectiveInfluence,
     stats: effectiveStats,
     leaders: leaders ?? COLD_WAR_LEADERS,
+    // Players receive only their own side's currently playable leaders; the GM can inspect both rosters.
+    availableLeaders: (isGM ? COLD_WAR_LEADERS : playerFaction ? getAvailableColdWarLeaders(playerFaction, gameState.currentYear) : [])
+      .filter(leader => leader.territory),
   });
 }
