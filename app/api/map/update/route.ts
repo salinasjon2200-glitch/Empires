@@ -17,8 +17,9 @@ export async function POST(req: NextRequest) {
   const gameId = getGameId(req);
   const k = gk(gameId);
 
-  const { description } = await req.json();
-  if (!description?.trim()) {
+  const body = await req.json().catch(() => null);
+  const description = body?.description;
+  if (typeof description !== 'string' || !description.trim()) {
     return NextResponse.json({ error: 'Missing description' }, { status: 400 });
   }
 
@@ -121,13 +122,18 @@ Rules:
   // Merge AI changes into the existing map. A partial/truncated AI response
   // must never erase countries that were not included in its output.
   const mergedTerritories: TerritoryMap = { ...currentTerritories };
+  const allowedEmpires = new Set([
+    ...players.map(player => player.empire),
+    ...Object.values(currentTerritories).map(territory => territory.empire),
+    'Neutral', 'Neutral Nation', 'Contested', 'Ungoverned',
+  ]);
   const allowedStatuses = new Set(['active', 'neutral', 'contested', 'ungoverned', 'eliminated']);
   for (const [country, rawTerritory] of Object.entries(parsed.territories)) {
     if (!country.trim() || !rawTerritory || typeof rawTerritory !== 'object' || Array.isArray(rawTerritory)) {
       return NextResponse.json({ error: `Invalid territory entry for "${country}". No map changes were saved.` }, { status: 400 });
     }
     const territory = rawTerritory as Partial<TerritoryMap[string]>;
-    if (typeof territory.empire !== 'string' || typeof territory.leader !== 'string' ||
+    if (typeof territory.empire !== 'string' || !allowedEmpires.has(territory.empire) || typeof territory.leader !== 'string' ||
         typeof territory.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(territory.color) ||
         typeof territory.status !== 'string' || !allowedStatuses.has(territory.status)) {
       return NextResponse.json({ error: `Invalid territory data for "${country}". No map changes were saved.` }, { status: 400 });
@@ -135,7 +141,7 @@ Rules:
     const previous = currentTerritories[country];
     const countryMentioned = description.toLowerCase().includes(country.toLowerCase());
     const explicitSovereigntyInstruction = countryMentioned &&
-      /(transfer|assign|control|occup|annex|invad|conquer|liberat|independ|neutral|sovereignty|join the war)/i.test(description);
+      /(transfer|assign|control|occup|annex|invad|conquer|liberat|independ|neutral|active|sovereignty|join the war|under|belong|owned by)/i.test(description);
     // A broad color/map instruction must not accidentally turn neutral
     // countries into owned territory just because the model rewrote the map.
     if (previous?.status === 'neutral' && territory.status !== 'neutral' && !explicitSovereigntyInstruction) {
