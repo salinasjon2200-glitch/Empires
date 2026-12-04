@@ -8,11 +8,9 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
 export interface AlertAction {
-  type: 'eliminate' | 'rename' | 'merge' | 'reset_password' | 'other';
+  type: 'eliminate' | 'reset_password' | 'other';
   empire?: string;          // primary empire name (as it appears in the system)
-  empires?: string[];       // for merges
-  newEmpireName?: string;   // for merges / renames
-  newLeaderName?: string;   // for renames / resets
+  newLeaderName?: string;   // for leadership/password resets
   details: string;          // human-readable reason
 }
 
@@ -54,7 +52,7 @@ export async function POST(req: NextRequest) {
           system: `You are an assistant to a game master running a grand strategy game. Your job is to read the Perfect Knowledge document and identify specific GM panel actions that need to be taken. Be concrete and direct — name the exact empires and what to do. Format your response as a clear bulleted list grouped by action type.`,
           messages: [{
             role: 'user',
-            content: `CURRENT ACTIVE EMPIRES IN THE SYSTEM:\n${empireList}\n\nPERFECT KNOWLEDGE — YEAR ${targetYear}:\n${perfectKnowledge}\n\nAnalyze this and list every GM action needed. Focus on these categories:\n\n**🔴 ELIMINATE** — Empires that were destroyed, collapsed, conquered, or ceased to exist this turn. List which empire to eliminate and why. IMPORTANT: Only list empires that are currently in the "Active Empires" list above.\n\n**⚔️ MERGE** — Empires that unified, formed a union, or merged governments. List which empires to merge, suggested new empire name, and recommended action weights for each leader.\n\n**✏️ RENAME** — Empires or leaders that changed their name, rebranded, or were officially renamed in the lore. List old name → new name.\n\n**🔑 RESET PASSWORD** — Only flag if a player's identity/leadership changed and their login may need updating.\n\n**⚠️ OTHER ALERTS** — Anything else the GM should act on (contested territories, ungoverned regions, unusual situations requiring GM judgment).\n\nIf there is nothing to act on in a category, write "None this turn." Be specific about which empires are involved in each action.`,
+            content: `CURRENT ACTIVE EMPIRES IN THE SYSTEM:\n${empireList}\n\nPERFECT KNOWLEDGE — YEAR ${targetYear}:\n${perfectKnowledge}\n\nAnalyze this and list every GM action needed. Focus on these categories:\n\n**🔴 ELIMINATE** — Empires that were destroyed, collapsed, conquered, or ceased to exist this turn. List which empire to eliminate and why. IMPORTANT: Only list empires that are currently in the "Active Empires" list above.\n\n**🔑 RESET PASSWORD** — Only flag if a player's identity/leadership changed and their login may need updating.\n\n**⚠️ OTHER ALERTS** — Anything else the GM should act on (contested territories, ungoverned regions, unusual situations requiring GM judgment).\n\nIf there is nothing to act on in a category, write "None this turn." Be specific about which empires are involved in each action.`,
           }],
         });
 
@@ -78,7 +76,7 @@ export async function POST(req: NextRequest) {
           system: `You extract structured GM actions from a game master analysis. Return ONLY valid JSON — no markdown, no explanation, no code fences.`,
           messages: [{
             role: 'user',
-            content: `Active empires in the system: ${JSON.stringify(activeEmpireNames)}\n\nGM Analysis:\n${fullText}\n\nExtract every actionable item from this analysis as a JSON array. Each item must exactly match one of the active empire names listed above.\n\nReturn this exact format:\n{"actions":[{"type":"eliminate","empire":"ExactEmpireName","details":"brief reason"},{"type":"rename","empire":"OldExactName","newEmpireName":"NewName","newLeaderName":"NewLeaderOptional","details":"brief reason"},{"type":"merge","empires":["Empire1","Empire2"],"newEmpireName":"MergedName","details":"brief reason"},{"type":"reset_password","empire":"ExactEmpireName","newLeaderName":"NewLeaderName","details":"brief reason"},{"type":"other","empire":"ExactEmpireNameOrNull","details":"description"}]}\n\nRules:\n- Only include actions where there is something concrete to do (skip "None this turn" categories)\n- Empire names MUST exactly match the active empires list\n- If no actions detected, return {"actions":[]}\n- Return only JSON`,
+            content: `Active empires in the system: ${JSON.stringify(activeEmpireNames)}\n\nGM Analysis:\n${fullText}\n\nExtract every actionable item from this analysis as a JSON array. Each item must exactly match one of the active empire names listed above.\n\nReturn this exact format:\n{"actions":[{"type":"eliminate","empire":"ExactEmpireName","details":"brief reason"},{"type":"reset_password","empire":"ExactEmpireName","newLeaderName":"NewLeaderName","details":"brief reason"},{"type":"other","empire":"ExactEmpireNameOrNull","details":"description"}]}\n\nRules:\n- Only include actions where there is something concrete to do (skip "None this turn" categories)\n- Empire names MUST exactly match the active empires list\n- If no actions detected, return {"actions":[]}\n- Return only JSON`,
           }],
         });
 
