@@ -62,14 +62,6 @@ export default function GMPage() {
   const [colorSaving, setColorSaving] = useState(false);
   const [colorLog, setColorLog] = useState('');
 
-  // Merge empires
-  const [mergeSelected, setMergeSelected] = useState<string[]>([]);
-  const [mergeEmpireName, setMergeEmpireName] = useState('');
-  const [mergeColor, setMergeColor] = useState('#8b5cf6');
-  const [mergeLeaders, setMergeLeaders] = useState<{ name: string; originalEmpire: string; weight: number; password: string }[]>([]);
-  const [mergeSaving, setMergeSaving] = useState(false);
-  const [mergeLog, setMergeLog] = useState('');
-
   // New states
   const [currentGameId, setCurrentGameId] = useState('s2');
 
@@ -128,21 +120,11 @@ export default function GMPage() {
   const [alertsExtracting, setAlertsExtracting] = useState(false);
   const [alertsError, setAlertsError] = useState('');
   const [alertsActions, setAlertsActions] = useState<Array<{
-    type: 'eliminate' | 'rename' | 'merge' | 'reset_password' | 'other';
+    type: 'eliminate' | 'reset_password' | 'other';
     empire?: string;
-    empires?: string[];
-    newEmpireName?: string;
-    newLeaderName?: string;
     details: string;
   }>>([]);
   const [alertsActionStatus, setAlertsActionStatus] = useState<Record<number, 'pending' | 'running' | 'done' | 'error'>>({});
-
-  // Empire Rename
-  const [renameOldEmpire, setRenameOldEmpire] = useState('');
-  const [renameNewName, setRenameNewName] = useState('');
-  const [renameNewLeader, setRenameNewLeader] = useState('');
-  const [renameSaving, setRenameSaving] = useState(false);
-  const [renameLog, setRenameLog] = useState('');
 
   // Change Leader
   const [leaderEmpire, setLeaderEmpire] = useState('');
@@ -941,24 +923,6 @@ async function runAlerts(targetYear: number) {
         if (!r.ok) throw new Error((await r.json()).error ?? 'Failed');
         setAlertsActionStatus(prev => ({ ...prev, [idx]: 'done' }));
         loadAll();
-      } else if (action.type === 'rename' && action.empire) {
-        // Pre-fill the rename form and switch to players tab
-        setRenameOldEmpire(action.empire);
-        setRenameNewName(action.newEmpireName ?? '');
-        setRenameNewLeader(action.newLeaderName ?? '');
-        setTab('players');
-        setAlertsActionStatus(prev => ({ ...prev, [idx]: 'done' }));
-      } else if (action.type === 'merge' && action.empires?.length) {
-        // Pre-fill the merge form and switch to players tab
-        setMergeSelected(action.empires);
-        setMergeEmpireName(action.newEmpireName ?? '');
-        const nextLeaders = action.empires.map(empName => {
-          const pl = players.find(pl2 => pl2.empire === empName);
-          return { name: pl?.name ?? empName, originalEmpire: empName, weight: 0, password: '' };
-        });
-        setMergeLeaders(nextLeaders);
-        setTab('players');
-        setAlertsActionStatus(prev => ({ ...prev, [idx]: 'done' }));
       } else if (action.type === 'reset_password' && action.empire) {
         setResetPasswordTarget(action.empire);
         setTab('players');
@@ -969,32 +933,6 @@ async function runAlerts(targetYear: number) {
     } catch {
       setAlertsActionStatus(prev => ({ ...prev, [idx]: 'error' }));
     }
-  }
-
-  async function renameEmpire() {
-    if (!renameOldEmpire || !renameNewName.trim()) return;
-    setRenameSaving(true);
-    setRenameLog('');
-    const r = await fetch('/api/game/rename', {
-      method: 'POST',
-      headers: headers(),
-      body: JSON.stringify({
-        oldEmpireName: renameOldEmpire,
-        newEmpireName: renameNewName.trim(),
-        newLeaderName: renameNewLeader.trim() || undefined,
-      }),
-    });
-    const d = await r.json();
-    if (r.ok) {
-      setRenameLog(`✓ Renamed "${d.oldEmpireName}" → "${d.newEmpireName}"${d.oldLeaderName !== d.newLeaderName ? ` | Leader: "${d.oldLeaderName}" → "${d.newLeaderName}"` : ''} (${d.territoriesUpdated} territories updated)`);
-      setRenameOldEmpire('');
-      setRenameNewName('');
-      setRenameNewLeader('');
-      loadAll();
-    } else {
-      setRenameLog(`Error: ${d.error ?? 'Unknown error'}`);
-    }
-    setRenameSaving(false);
   }
 
   async function runMapUpdate() {
@@ -2749,211 +2687,6 @@ async function runAlerts(targetYear: number) {
                   Eliminate Empire
                 </button>
               </div>
-            </div>
-
-            {/* Merge Empires */}
-            <div className="card space-y-4">
-              <p className="label" style={{ color: 'var(--accent)' }}>⚔️ Merge Empires</p>
-              <p className="text-xs" style={{ color: 'var(--text2)' }}>
-                Combine two or more empires into one. Each leader gets their own password and action weight.
-                Weights must sum to 100. Higher-weighted leader wins contradictions.
-              </p>
-
-              {/* Step 1: Select empires */}
-              <div className="space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text2)' }}>1. Select empires to merge</p>
-                <div className="flex flex-wrap gap-2">
-                  {activePlayers.map(p => (
-                    <button
-                      key={p.name}
-                      type="button"
-                      onClick={() => {
-                        const already = mergeSelected.includes(p.empire);
-                        const next = already ? mergeSelected.filter(e => e !== p.empire) : [...mergeSelected, p.empire];
-                        setMergeSelected(next);
-                        // Sync leaders list to selected empires
-                        const nextLeaders = next.map(empName => {
-                          const existing = mergeLeaders.find(l => l.originalEmpire === empName);
-                          if (existing) return existing;
-                          const pl = activePlayers.find(pl2 => pl2.empire === empName);
-                          return { name: pl?.name ?? empName, originalEmpire: empName, weight: 0, password: '' };
-                        });
-                        setMergeLeaders(nextLeaders);
-                      }}
-                      className="text-xs px-3 py-1 rounded-full border transition-colors"
-                      style={{
-                        background: mergeSelected.includes(p.empire) ? 'var(--accent)' : 'var(--surface2)',
-                        borderColor: mergeSelected.includes(p.empire) ? 'var(--accent)' : 'var(--border)',
-                        color: mergeSelected.includes(p.empire) ? 'var(--bg)' : 'var(--text)',
-                      }}
-                    >
-                      <span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: p.color }} />
-                      {p.empire}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Step 2: Merged empire name + color */}
-              {mergeSelected.length >= 2 && (
-                <div className="space-y-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text2)' }}>2. Merged empire details</p>
-                  <div className="flex gap-3">
-                    <input
-                      className="input text-sm flex-1"
-                      placeholder="New empire name..."
-                      value={mergeEmpireName}
-                      onChange={e => setMergeEmpireName(e.target.value)}
-                    />
-                    <input type="color" value={mergeColor} onChange={e => setMergeColor(e.target.value)}
-                      style={{ width: 40, height: 36, border: 'none', borderRadius: 6, cursor: 'pointer', background: 'none' }} />
-                    <input className="input text-sm font-mono" style={{ width: 90 }} value={mergeColor}
-                      onChange={e => setMergeColor(e.target.value)} />
-                  </div>
-
-                  {/* Step 3: Leader weights + passwords */}
-                  <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text2)' }}>
-                    3. Leader weights &amp; passwords
-                    <span className="ml-2 font-normal" style={{ color: mergeLeaders.reduce((s, l) => s + l.weight, 0) === 100 ? 'var(--success)' : 'var(--danger)' }}>
-                      ({mergeLeaders.reduce((s, l) => s + l.weight, 0)}/100)
-                    </span>
-                  </p>
-                  <div className="space-y-3">
-                    {mergeLeaders.map((leader, i) => (
-                      <div key={leader.originalEmpire} className="p-3 rounded space-y-2" style={{ background: 'var(--surface2)', border: '1px solid var(--border)' }}>
-                        <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 rounded-full" style={{ background: activePlayers.find(p => p.empire === leader.originalEmpire)?.color }} />
-                          <span className="text-sm font-semibold">{leader.originalEmpire}</span>
-                        </div>
-                        <div className="flex gap-2">
-                          <div className="flex-1 space-y-1">
-                            <label className="text-xs" style={{ color: 'var(--text2)' }}>Leader name</label>
-                            <input className="input text-sm w-full" value={leader.name}
-                              onChange={e => setMergeLeaders(prev => prev.map((l, j) => j === i ? { ...l, name: e.target.value } : l))} />
-                          </div>
-                          <div className="space-y-1" style={{ width: 80 }}>
-                            <label className="text-xs" style={{ color: 'var(--text2)' }}>Weight</label>
-                            <input type="number" className="input text-sm w-full" min={0} max={100} value={leader.weight}
-                              onChange={e => setMergeLeaders(prev => prev.map((l, j) => j === i ? { ...l, weight: parseInt(e.target.value) || 0 } : l))} />
-                          </div>
-                          <div className="flex-1 space-y-1">
-                            <label className="text-xs" style={{ color: 'var(--text2)' }}>Password</label>
-                            <input className="input text-sm w-full" type="text" placeholder="leader password..."
-                              value={leader.password}
-                              onChange={e => setMergeLeaders(prev => prev.map((l, j) => j === i ? { ...l, password: e.target.value } : l))} />
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <button
-                    className="btn-primary w-full"
-                    disabled={
-                      mergeSaving ||
-                      !mergeEmpireName.trim() ||
-                      mergeLeaders.some(l => !l.password.trim() || !l.name.trim()) ||
-                      mergeLeaders.reduce((s, l) => s + l.weight, 0) !== 100
-                    }
-                    onClick={async () => {
-                      setMergeSaving(true);
-                      setMergeLog('');
-                      const r = await fetch('/api/game/merge', {
-                        method: 'POST',
-                        headers: headers(),
-                        body: JSON.stringify({
-                          empireNames: mergeSelected,
-                          newEmpireName: mergeEmpireName.trim(),
-                          newColor: mergeColor,
-                          leaders: mergeLeaders,
-                        }),
-                      });
-                      const d = await r.json();
-                      if (r.ok) {
-                        setMergeLog(`✓ Created merged empire: ${mergeEmpireName}`);
-                        setMergeSelected([]);
-                        setMergeLeaders([]);
-                        setMergeEmpireName('');
-                        loadAll();
-                      } else {
-                        setMergeLog(`Error: ${d.error ?? 'Unknown error'}`);
-                      }
-                      setMergeSaving(false);
-                    }}
-                  >
-                    {mergeSaving ? 'Merging…' : `⚔️ Merge into "${mergeEmpireName || '…'}"`}
-                  </button>
-                  {mergeLog && (
-                    <p className="text-sm" style={{ color: mergeLog.startsWith('Error') ? 'var(--danger)' : 'var(--success)' }}>
-                      {mergeLog}
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Rename Empire */}
-            <div className="card space-y-4">
-              <p className="label" style={{ color: 'var(--accent)' }}>✏️ Rename Empire</p>
-              <p className="text-xs" style={{ color: 'var(--text2)' }}>
-                Updates the empire name and optionally the leader name across all territories, player records, and current turn actions.
-              </p>
-              <div className="space-y-3">
-                <div>
-                  <label className="label">Empire to rename</label>
-                  <select
-                    className="input text-sm"
-                    value={renameOldEmpire}
-                    onChange={e => {
-                      setRenameOldEmpire(e.target.value);
-                      setRenameLog('');
-                      const p = players.find(pl => pl.empire === e.target.value);
-                      setRenameNewLeader(p?.name ?? '');
-                    }}
-                  >
-                    <option value="">— Select empire —</option>
-                    {activePlayers.map(p => (
-                      <option key={p.name} value={p.empire}>{p.empire} ({p.name})</option>
-                    ))}
-                  </select>
-                </div>
-                {renameOldEmpire && (
-                  <>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="label">New empire name</label>
-                        <input
-                          className="input text-sm"
-                          placeholder="New empire name..."
-                          value={renameNewName}
-                          onChange={e => setRenameNewName(e.target.value)}
-                        />
-                      </div>
-                      <div>
-                        <label className="label">New leader name <span style={{ color: 'var(--text2)', fontWeight: 'normal' }}>(optional)</span></label>
-                        <input
-                          className="input text-sm"
-                          placeholder="Leave blank to keep current..."
-                          value={renameNewLeader}
-                          onChange={e => setRenameNewLeader(e.target.value)}
-                        />
-                      </div>
-                    </div>
-                    <button
-                      className="btn-primary"
-                      disabled={renameSaving || !renameNewName.trim()}
-                      onClick={renameEmpire}
-                    >
-                      {renameSaving ? 'Renaming…' : `✏️ Rename to "${renameNewName || '…'}"`}
-                    </button>
-                  </>
-                )}
-              </div>
-              {renameLog && (
-                <p className="text-sm" style={{ color: renameLog.startsWith('Error') ? 'var(--danger)' : 'var(--success)' }}>
-                  {renameLog}
-                </p>
-              )}
             </div>
 
             {/* Change Leader */}
