@@ -15,7 +15,26 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: NextRequest) {
   if (!extractGMToken(req)) return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
   const index = await dbGet<GameInstance[]>('games:index') ?? [];
-  return NextResponse.json({ games: index });
+  // S2 is the original unprefixed game. Include it in the same management list
+  // as newer games while its legacy state still exists.
+  const legacyState = await dbGet<GameState>('game:state');
+  const legacyGame: GameInstance | null = legacyState ? {
+    id: 's2',
+    name: 'S2 — Legacy Game',
+    startYear: legacyState.startYear ?? legacyState.currentYear ?? 2032,
+    scenarioId: legacyState.scenarioId ?? 'main',
+    crisesEnabled: legacyState.crisesEnabled,
+    contentMode: legacyState.contentMode ?? 'unrestricted',
+    setupMode: 'random',
+    warChestPerPlayer: 0.25,
+    createdAt: 0,
+    status: 'active',
+  } : null;
+  const games = [
+    ...index.filter((game) => game.id !== 's2'),
+    ...(legacyGame ? [legacyGame] : []),
+  ];
+  return NextResponse.json({ games });
 }
 
 export async function POST(req: NextRequest) {
@@ -274,102 +293,105 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
   }
 
-  const { id, confirm } = await req.json();
+  let body: { id?: unknown; confirm?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+  }
 
-  if (confirm !== 'DELETE') {
+  const id = typeof body.id === 'string' ? body.id : '';
+  if (!id || !/^[a-zA-Z0-9_-]{1,64}$/.test(id)) {
+    return NextResponse.json({ error: 'A valid game ID is required.' }, { status: 400 });
+  }
+  if (body.confirm !== 'DELETE') {
     return NextResponse.json(
       { error: 'Confirmation string must be exactly "DELETE"' },
       { status: 400 }
     );
   }
 
-  // S2 is the original legacy game and uses unprefixed database keys.
-  if (!id || id === 's2') {
-    return NextResponse.json(
-      {
-        error:
-          'The legacy S2 game cannot be deleted here. Use Full Game Reset for S2.'
-      },
-      { status: 400 }
-    );
-  }
-
   const index = await dbGet<GameInstance[]>('games:index') ?? [];
-  const game = index.find(g => g.id === id);
+  const game = id === 's2'
+    ? (await dbGet<GameState>('game:state') ? {
+        id: 's2',
+        name: 'S2 — Legacy Game',
+      } : null)
+    : index.find((entry) => entry.id === id);
 
   if (!game) {
+    return NextResponse.json({ error: 'Game not found' }, { status: 404 });
+  }
+
+  // Never leave the application with no game to select. S2 is included in
+  // this count only while its legacy state still exists.
+  const legacyStateExists = id === 's2'
+    ? false
+    : !!(await dbGet<GameState>('game:state'));
+  const remainingGames = index.filter((entry) => entry.id !== id).length +
+    (legacyStateExists ? 1 : 0);
+  if (remainingGames === 0) {
     return NextResponse.json(
-      { error: 'Game not found' },
-      { status: 404 }
+      { error: 'Create another game before deleting the last remaining game.' },
+      { status: 409 }
     );
   }
 
-  // Every normal game stores its data under:
-  // gameId:...
-  //
-  // Delete every key belonging to that game.
   let gameKeys: string[] = [];
-
   try {
-    gameKeys = await dbKeys(`${id}:*`);
-  } catch (error) {
+    if (id === 's2') {
+      // S2 uses unprefixed keys. Preserve the shared index, player sessions
+      // (handled separately), and every other game's ID-prefixed namespace.
+      const allKeys = await dbKeys('*');
+      const otherGameIds = index.map((entry) => entry.id).filter((otherId) => otherId !== 's2');
+      gameKeys = allKeys.filter((key) =>
+        key !== 'games:index' &&
+        !key.startsWith('session:') &&
+        !otherGameIds.some((otherId) => key.startsWith(`${otherId}:`))
+      );
+    } else {
+      gameKeys = await dbKeys(`${id}:*`);
+    }
+  } catch {
     return NextResponse.json(
-      {
-        error: 'Could not safely inspect the game data. The game was NOT deleted.',
-      },
+      { error: 'Could not safely inspect the game data. The game was NOT deleted.' },
       { status: 500 }
     );
   }
 
-  // Sessions are stored separately from the game namespace.
-  // Delete sessions belonging to this game too.
   let sessionKeys: string[] = [];
-
   try {
     const allSessionKeys = await dbKeys('session:*');
     const matchingSessions: string[] = [];
-
     for (const key of allSessionKeys) {
       const session = await dbGet<{ gameId?: string }>(key);
-
-      if (session?.gameId === id) {
+      // Sessions created before multi-game support have no gameId and belong
+      // to the legacy S2 game. Newer sessions always carry their gameId.
+      if (session?.gameId === id || (id === 's2' && !session?.gameId)) {
         matchingSessions.push(key);
       }
     }
-
     sessionKeys = matchingSessions;
   } catch {
     return NextResponse.json(
-      {
-        error: 'Could not safely inspect player sessions. The game was NOT deleted.',
-      },
+      { error: 'Could not safely inspect player sessions. The game was NOT deleted.' },
       { status: 500 }
     );
   }
 
-  const keysToDelete = Array.from(
-    new Set([
-      ...gameKeys,
-      ...sessionKeys,
-    ])
-  );
-
+  const keysToDelete = Array.from(new Set([...gameKeys, ...sessionKeys]));
   try {
-    await Promise.all(
-      keysToDelete.map(key => dbDel(key))
-    );
-  } catch (error) {
+    await Promise.all(keysToDelete.map((key) => dbDel(key)));
+  } catch {
     return NextResponse.json(
-      {
-        error: 'Some game data could not be deleted. The game was not removed from the game list.',
-      },
+      { error: 'Some game data could not be deleted. The game remains listed so the incomplete deletion can be investigated.' },
       { status: 500 }
     );
   }
 
-  // Remove the game itself from the game index.
-  const newIndex = index.filter(g => g.id !== id);
-  await dbSet('games:index', newIndex);
+  if (id !== 's2') {
+    await dbSet('games:index', index.filter((entry) => entry.id !== id));
+  }
 
   return NextResponse.json({
     ok: true,
