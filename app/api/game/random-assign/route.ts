@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   }
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
-  const territories: TerritoryMap = {};
+  const territories: TerritoryMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
 
   for (const a of assignments) {
     const player = players.find(p => p.name === a.playerName);
@@ -45,9 +45,12 @@ export async function POST(req: NextRequest) {
   // Update player territory lists
   const updatedPlayers = players.map(p => ({
     ...p,
-    territories: assignments
-      .filter(a => a.playerName === p.name)
-      .map(a => a.country),
+    // Derive the full territory list from the resulting map. The randomizer
+    // assigns only selected countries; it must not erase the player's other
+    // territories or neutral/unselected countries from the game.
+    territories: Object.entries(territories)
+      .filter(([, territory]) => territory.empire === p.empire)
+      .map(([country]) => country),
   }));
   await dbSet(k('game:players'), updatedPlayers);
 
