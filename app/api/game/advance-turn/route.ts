@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet } from '@/lib/db';
 import { extractGMToken } from '@/lib/auth';
 import { GameState } from '@/lib/types';
-import { getGameId, gk } from '@/lib/game';
+import { getGameId, gk, getTurnStorageId } from '@/lib/game';
 
 export async function POST(req: NextRequest) {
   const gameId = getGameId(req);
@@ -17,22 +17,39 @@ export async function POST(req: NextRequest) {
     biddingOpen: false, turnOpen: false, processingComplete: false,
   } as GameState;
 
-  const newYear = state.currentYear + 1;
+  const completedTurnId = getTurnStorageId(state);
+  const archive = await dbGet<number[]>(k('turn:archive')) ?? [];
+  if (!archive.includes(completedTurnId)) {
+    archive.push(completedTurnId);
+    await dbSet(k('turn:archive'), archive);
+  }
+
+  let newYear = state.currentYear;
+  let newSeason = state.currentSeason;
+  if (state.scenarioId === 'wwii-1941') {
+    const seasons = ['Spring', 'Summer', 'Fall', 'Winter'] as const;
+    const currentIndex = seasons.indexOf((state.currentSeason ?? 'Spring') as typeof seasons[number]);
+    const nextIndex = (currentIndex + 1) % seasons.length;
+    newSeason = seasons[nextIndex];
+    if (nextIndex === 0) newYear += 1;
+  } else {
+    newYear += 1;
+  }
+
   const newState: GameState = {
     ...state,
     currentYear: newYear,
+    ...(state.scenarioId === 'wwii-1941' ? { currentSeason: newSeason } : {}),
+    lastCompletedTurnId: completedTurnId,
     turnOpen: true,
     processingComplete: false,
   };
 
   await dbSet(k('game:state'), newState);
-
-  // Track archive
-  const archive = await dbGet<number[]>(k('turn:archive')) ?? [];
-  if (!archive.includes(newYear)) {
-    archive.push(newYear);
-    await dbSet(k('turn:archive'), archive);
-  }
-
-  return NextResponse.json({ success: true, year: newYear });
+  return NextResponse.json({
+    success: true,
+    year: newYear,
+    season: newSeason ?? null,
+    completedTurnId,
+  });
 }
