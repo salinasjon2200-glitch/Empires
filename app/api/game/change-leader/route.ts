@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { dbGet, dbSet } from '@/lib/db';
+import { dbGet, dbSet, dbKeys } from '@/lib/db';
 import { extractGMToken, hashPassword } from '@/lib/auth';
 import { getGameId, gk, getTurnStorageId } from '@/lib/game';
 import { GameState, Player, TerritoryMap } from '@/lib/types';
@@ -47,6 +47,17 @@ export async function POST(req: NextRequest) {
       }
     }
     await dbSet(k('map:territories'), territories);
+
+    // Keep active, non-merged login sessions in sync with the changed leader
+    // name so subsequent submissions are attributed to the current player.
+    const sessionKeys = await dbKeys('session:*');
+    for (const sessionKey of sessionKeys) {
+      const session = await dbGet<{ playerName: string; empireName: string; gameId?: string; isMergedLeader?: boolean }>(sessionKey);
+      const belongsToGame = session?.gameId === gameId || (gameId === 's2' && !session?.gameId);
+      if (session && belongsToGame && session.empireName === oldEmpireName && !session.isMergedLeader) {
+        await dbSet(sessionKey, { ...session, playerName: newLeaderName });
+      }
+    }
 
     // Legacy free-text submissions are keyed by leader name. Preserve a
     // submission already made this turn when the GM changes the leader.
