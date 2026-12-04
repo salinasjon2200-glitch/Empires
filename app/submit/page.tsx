@@ -8,6 +8,7 @@ const WorldMap = dynamic(() => import('@/components/WorldMap'), { ssr: false });
 
 interface Session { playerName: string; empireName: string; color: string; sessionToken: string; status: string; eliminatedYear?: number; isMergedLeader?: boolean; leaderWeight?: number; allLeaders?: { name: string; weight: number }[]; }
 interface Player { name: string; empire: string; color: string; status: string; }
+interface ColdWarLeaderCard { faction: 'USA' | 'USSR'; name: string; startYear: number; endYear: number; territory?: string; }
 
 export default function SubmitPage() {
   const [session, setSession] = useState<Session | null>(null);
@@ -16,6 +17,7 @@ export default function SubmitPage() {
   const [submittedNames, setSubmittedNames] = useState<Set<string>>(new Set());
   const [year, setYear] = useState(2032);
   const [scenarioId, setScenarioId] = useState('main');
+  const [availableColdWarLeaders, setAvailableColdWarLeaders] = useState<ColdWarLeaderCard[]>([]);
   const [currentSeason, setCurrentSeason] = useState<string | null>(null);
   const turnIdRef = useRef<number | null>(null);
   type SlotDraft = { slotId: string; text: string; priority: number };
@@ -73,6 +75,22 @@ export default function SubmitPage() {
       );
     });
   }, [session?.empireName, territories, year, currentSeason]);
+
+  // Load the current-year historical leader cards for this player's own Cold War faction.
+  useEffect(() => {
+    if (!session || scenarioId !== 'cold-war-1949') {
+      setAvailableColdWarLeaders([]);
+      return;
+    }
+    fetch('/api/scenario/cold-war', {
+      headers: { Authorization: 'Bearer ' + session.sessionToken },
+      cache: 'no-store',
+    }).then(async response => {
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Could not load available leaders.');
+      setAvailableColdWarLeaders(Array.isArray(payload.availableLeaders) ? payload.availableLeaders : []);
+    }).catch(() => setAvailableColdWarLeaders([]));
+  }, [session?.sessionToken, session?.empireName, scenarioId, year]);
 
   // Load war chest
   useEffect(() => {
@@ -301,6 +319,22 @@ export default function SubmitPage() {
                       <span className="text-sm font-semibold">Priority Points assigned</span>
                       <span className="font-bold" style={{ color: priorityTotal > priorityBudget ? 'var(--danger)' : 'var(--accent)' }}>{priorityTotal}/{priorityBudget}</span>
                     </div>
+                    {scenarioId === 'cold-war-1949' && availableColdWarLeaders.length > 0 && (
+                      <div className="rounded p-3 space-y-2" style={{ border: '1px solid var(--border)', background: 'var(--surface2)' }}>
+                        <div>
+                          <p className="font-semibold text-sm">Available {session.empireName} leader cards</p>
+                          <p className="text-xs" style={{ color: 'var(--text2)' }}>Drag a card onto the Diplomatic action to add a guaranteed historical appointment to that order.</p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {availableColdWarLeaders.map(leader => (
+                            <div key={leader.name} draggable onDragStart={event => event.dataTransfer.setData('text/plain', leader.name)} className="rounded p-2 cursor-grab active:cursor-grabbing" style={{ border: '1px solid var(--accent)', background: 'var(--surface)' }}>
+                              <p className="text-sm font-semibold">{leader.name}</p>
+                              <p className="text-xs" style={{ color: 'var(--text2)' }}>{leader.territory || 'No assigned territory'} · {leader.startYear}–{leader.endYear}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div className="space-y-3">
                       {slotDefinitions.map(slot => {
                         const draft = actionSlots.find(item => item.slotId === slot.id)!;
@@ -310,10 +344,21 @@ export default function SubmitPage() {
                               <label className="font-semibold text-sm">{slot.label} <span className="text-xs font-normal" style={{ color: 'var(--text2)' }}>({slot.category})</span></label>
                               <select className="input" style={{ width: 110 }} value={draft.priority} onChange={e => updateSlot(slot.id, { priority: Number(e.target.value) })}>
                                 <option value={0}>Skip (0)</option>
-                                {Array.from({ length: 91 }, (_, i) => i + 10).map(value => <option key={value} value={value}>{value} PP</option>)}
+                                {Array.from({ length: Math.max(0, priorityBudget - 9) }, (_, i) => i + 10).map(value => <option key={value} value={value}>{value} PP</option>)}
                               </select>
                             </div>
-                            <textarea className="input" style={{ minHeight: 72 }} placeholder={draft.priority === 0 ? 'Set priority above 0 to use this slot…' : 'Describe this action (100 characters maximum)…'} value={draft.text} maxLength={100} disabled={draft.priority === 0} onChange={e => updateSlot(slot.id, { text: e.target.value })} />
+                            <div onDragOver={event => { if (scenarioId === 'cold-war-1949' && slot.category === 'diplomatic') event.preventDefault(); }} onDrop={event => {
+                              if (scenarioId !== 'cold-war-1949' || slot.category !== 'diplomatic') return;
+                              event.preventDefault();
+                              const leaderName = event.dataTransfer.getData('text/plain');
+                              if (!availableColdWarLeaders.some(leader => leader.name === leaderName)) return;
+                              const nextText = [draft.text.trim(), `Play ${leaderName}`].filter(Boolean).join('; ');
+                              if (nextText.length > 100) { setError('There is not enough room in the Diplomatic action for that leader card. Shorten the existing order first.'); return; }
+                              setError('');
+                              updateSlot(slot.id, { text: nextText });
+                            }}>
+                              <textarea className="input" style={{ minHeight: 72, outline: scenarioId === 'cold-war-1949' && slot.category === 'diplomatic' ? '1px dashed var(--accent)' : undefined }} placeholder={scenarioId === 'cold-war-1949' && slot.category === 'diplomatic' ? 'Drop an available leader card here, then add any other diplomatic instructions…' : draft.priority === 0 ? 'Set priority above 0 to use this slot…' : 'Describe this action (100 characters maximum)…'} value={draft.text} maxLength={100} disabled={draft.priority === 0} onChange={e => updateSlot(slot.id, { text: e.target.value })} />
+                            </div>
                             <p className="text-xs text-right" style={{ color: draft.text.length >= 100 ? 'var(--danger)' : 'var(--text2)' }}>{draft.text.length}/100 characters</p>
                           </div>
                         );
