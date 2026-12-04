@@ -350,7 +350,7 @@ export default function SubmitPage() {
                           <div key={slot.id} className="rounded p-3 space-y-2" style={{ border: '1px solid var(--border)', background: 'var(--surface2)' }}>
                             <div className="flex items-center justify-between gap-3">
                               <label className="font-semibold text-sm">{slot.label} <span className="text-xs font-normal" style={{ color: 'var(--text2)' }}>({slot.category})</span></label>
-                              <select className="input" style={{ width: 110 }} value={draft.priority} onChange={e => updateSlot(slot.id, { priority: Number(e.target.value) })}>
+                              <select className="input" style={{ width: 110 }} value={draft.priority} onChange={e => { const priority = Number(e.target.value); updateSlot(slot.id, { priority, ...(priority === 0 ? { text: '' } : {}) }); }}>
                                 <option value={0}>Skip (0)</option>
                                 {Array.from({ length: Math.max(0, priorityBudget - 9) }, (_, i) => i + 10).map(value => <option key={value} value={value}>{value} PP</option>)}
                               </select>
