@@ -13,6 +13,7 @@ type ColdWarPayload = {
     historical1991Benchmark?: { year: number; usaInfluencePoints: number };
   };
   stats: Record<string, { military: number; economic: number; militarySubstats: Record<string, number>; economicSubstats: Record<string, number> }>;
+  availableLeaders?: Array<{ faction: 'USA' | 'USSR'; name: string; startYear: number; endYear: number; territory?: string }>;
   year: number;
   state: {
     defcon: number;
@@ -495,6 +496,20 @@ export default function ColdWarPage() {
             ))}
           </div>
           <p className="text-xs opacity-70">Starting stats top out at 100; actions can raise them above 100. Economic Vitality is calculated from Industrial Productivity, Financial Productivity, and Natural Resources.</p>
+        </section>
+
+        <section className="card space-y-3">
+          <h2 className="text-xl font-bold">Leaders Available This Year</h2>
+          {!data.availableLeaders?.length ? <p className="text-sm opacity-70">No unplayed leaders are currently available to this account's faction.</p> : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {data.availableLeaders.map(leader => (
+                <div key={leader.faction + leader.name} className="rounded p-3" style={{ background: 'var(--surface2)' }}>
+                  <strong>{leader.name}</strong>
+                  <p className="text-xs opacity-70">{leader.faction} · {leader.territory} · Available {leader.startYear}–{leader.endYear}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="card space-y-3">
