@@ -133,6 +133,15 @@ Rules:
       return NextResponse.json({ error: `Invalid territory data for "${country}". No map changes were saved.` }, { status: 400 });
     }
     const previous = currentTerritories[country];
+    const countryMentioned = description.toLowerCase().includes(country.toLowerCase());
+    const explicitSovereigntyInstruction = countryMentioned &&
+      /(transfer|assign|control|occup|annex|invad|conquer|liberat|independ|neutral|sovereignty|join the war)/i.test(description);
+    // A broad color/map instruction must not accidentally turn neutral
+    // countries into owned territory just because the model rewrote the map.
+    if (previous?.status === 'neutral' && territory.status !== 'neutral' && !explicitSovereigntyInstruction) {
+      mergedTerritories[country] = previous;
+      continue;
+    }
     mergedTerritories[country] = {
       empire: territory.empire,
       leader: territory.leader,
