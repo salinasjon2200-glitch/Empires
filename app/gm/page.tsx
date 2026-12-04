@@ -697,13 +697,6 @@ async function deleteGame(
   gameId: string,
   gameName: string
 ) {
-  if (gameId === 's2') {
-    alert(
-      'S2 is the legacy game and cannot be permanently deleted from this screen. Use Full Game Reset for S2.'
-    );
-    return;
-  }
-
   // FIRST CONFIRMATION
   const confirmed = window.confirm(
     `PERMANENTLY DELETE "${gameName}"?\n\n` +
@@ -746,15 +739,14 @@ async function deleteGame(
     return;
   }
 
-  setGamesList(prev =>
-    prev.filter(g => g.id !== gameId)
-  );
+  const nextGameId = gamesList.find(g => g.id !== gameId)?.id ?? '';
+  setGamesList(prev => prev.filter(g => g.id !== gameId));
 
   if (currentGameId === gameId) {
-    document.cookie =
-      'empires-game=s2; path=/; max-age=31536000; samesite=lax';
-
-    setCurrentGameId('s2');
+    document.cookie = nextGameId
+      ? `empires-game=${encodeURIComponent(nextGameId)}; path=/; max-age=31536000; samesite=lax`
+      : 'empires-game=; path=/; max-age=0; samesite=lax';
+    setCurrentGameId(nextGameId);
   }
 
   setPlayers([]);
@@ -1129,7 +1121,6 @@ async function runAlerts(targetYear: number) {
 
   setCurrentGameId(gameId);
 }}>
-              <option value="s2">S2 — Current Game</option>
               {gamesList.map(g => <option key={g.id} value={g.id}>{g.name} ({g.id})</option>)}
             </select>
           </div>
@@ -1799,9 +1790,7 @@ async function runAlerts(targetYear: number) {
   </p>
 
   <div className="space-y-2">
-    {gamesList
-      .filter(g => g.id !== 's2')
-      .map(g => (
+    {gamesList.map(g => (
         <div
           key={g.id}
           className="flex items-center gap-3 p-3 rounded"
@@ -1823,53 +1812,30 @@ async function runAlerts(targetYear: number) {
             </p>
           </div>
 
+          {g.id !== 's2' && (
+            <button
+              className="btn-ghost text-xs"
+              onClick={() => renameGame(g.id, g.name)}
+            >
+              ✏ Rename
+            </button>
+          )}
+
           <button
             className="btn-ghost text-xs"
-            onClick={() => renameGame(g.id, g.name)}
+            style={{ color: 'var(--danger)' }}
+            onClick={() => deleteGame(g.id, g.name)}
           >
-            ✏ Rename
+            🗑 Delete
           </button>
-
-https://github.com/salinasjon2200-glitch/Empires
         </div>
       ))}
 
-    {gamesList.filter(g => g.id !== 's2').length === 0 && (
-      <p
-        className="text-xs"
-        style={{ color: 'var(--text2)' }}
-      >
-        No additional game instances exist yet.
+    {gamesList.length === 0 && (
+      <p className="text-xs" style={{ color: 'var(--text2)' }}>
+        No games exist yet. Create a game before deleting the final remaining game.
       </p>
     )}
-
-    <div
-      className="flex items-center gap-3 p-3 rounded"
-      style={{
-        background: 'var(--surface2)',
-        border: '1px solid var(--border)',
-      }}
-    >
-      <div className="flex-1">
-        <p className="font-semibold">
-          S2 — Current Game
-        </p>
-
-        <p
-          className="text-xs"
-          style={{ color: 'var(--text2)' }}
-        >
-          ID: s2 · Legacy game
-        </p>
-      </div>
-
-      <span
-        className="text-xs"
-        style={{ color: 'var(--text2)' }}
-      >
-        Reset only
-      </span>
-    </div>
   </div>
 </div>
         </div>
