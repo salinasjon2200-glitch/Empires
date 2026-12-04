@@ -40,6 +40,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   if (!extractGMToken(req)) return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
 
+  let createdGameId: string | null = null;
   try {
   let body;
 
@@ -88,6 +89,7 @@ export async function POST(req: NextRequest) {
   const effectiveInitialAICompute =
     typeof initialAICompute === 'number' ? initialAICompute : null;
   const id = uuidv4().slice(0, 8);
+  createdGameId = id;
 
   const instance: GameInstance = {
     id,
@@ -221,6 +223,24 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ ok: true, id, instance });
   } catch (error) {
     console.error('Game creation failed:', error);
+
+    // Game setup writes many namespace records before publishing the game in
+    // games:index. If one write fails, clean up the partial namespace so it
+    // cannot become an invisible orphan that cannot be selected or deleted.
+    if (createdGameId) {
+      try {
+        const partialKeys = await dbKeys(`${createdGameId}:*`);
+        await Promise.all(partialKeys.map((key) => dbDel(key)));
+        const currentIndex = await dbGet<GameInstance[]>('games:index') ?? [];
+        const published = currentIndex.some((entry) => entry.id === createdGameId);
+        if (published) {
+          await dbSet('games:index', currentIndex.filter((entry) => entry.id !== createdGameId));
+        }
+      } catch (cleanupError) {
+        console.error('Partial game creation cleanup failed:', cleanupError);
+      }
+    }
+
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Unknown game creation error.' },
       { status: 500 },
