@@ -1331,37 +1331,21 @@ async function runAlerts(targetYear: number) {
                   btnText: 'Eliminate Now',
                   empire: action.empire,
                 }
-              : action.type === 'rename'
+              : action.type === 'reset_password'
                 ? {
-                    icon: '✏️',
-                    color: 'var(--accent)',
-                    label: 'RENAME',
-                    btnText: 'Pre-fill Rename Form',
+                    icon: '🔑',
+                    color: '#a78bfa',
+                    label: 'RESET PASSWORD',
+                    btnText: 'Go to Password Reset',
                     empire: action.empire,
                   }
-                : action.type === 'merge'
-                  ? {
-                      icon: '⚔️',
-                      color: '#f59e0b',
-                      label: 'MERGE',
-                      btnText: 'Pre-fill Merge Form',
-                      empire: action.empires?.join(' + '),
-                    }
-                  : action.type === 'reset_password'
-                    ? {
-                        icon: '🔑',
-                        color: '#a78bfa',
-                        label: 'RESET PASSWORD',
-                        btnText: 'Go to Password Reset',
-                        empire: action.empire,
-                      }
-                    : {
-                        icon: '⚠️',
-                        color: 'var(--text2)',
-                        label: 'NOTE',
-                        btnText: 'Acknowledge',
-                        empire: action.empire ?? '',
-                      };
+                : {
+                    icon: '⚠️',
+                    color: 'var(--text2)',
+                    label: 'NOTE',
+                    btnText: 'Acknowledge',
+                    empire: action.empire ?? '',
+                  };
 
           return (
             <div
