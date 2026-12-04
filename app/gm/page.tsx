@@ -2750,7 +2750,7 @@ async function runAlerts(targetYear: number) {
                       onClick={async () => {
                         setLeaderSaving(true);
                         setLeaderLog('');
-                        const r = await fetch('/api/game/rename', {
+                        const r = await fetch('/api/game/change-leader', {
                           method: 'POST',
                           headers: headers(),
                           body: JSON.stringify({
