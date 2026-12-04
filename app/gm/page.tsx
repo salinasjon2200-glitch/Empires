@@ -1382,14 +1382,6 @@ async function runAlerts(targetYear: number) {
                     </span>
                   )}
 
-                  {action.newEmpireName && (
-                    <span
-                      className="text-sm"
-                      style={{ color: 'var(--text2)' }}
-                    >
-                      → {action.newEmpireName}
-                    </span>
-                  )}
                 </div>
 
                 <p
