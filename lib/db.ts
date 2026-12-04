@@ -115,9 +115,9 @@ export async function dbKeys(pattern: string): Promise<string[]> {
   // File mode stores keys through safeKey(), which replaces colons and other
   // punctuation with underscores. Normalize fixed pattern characters while
   // preserving wildcard characters so scans work in both database backends.
-  const safePattern = pattern.replace(/[^a-zA-Z0-9_*\\-]/g, '_');
-  const regex = new RegExp('^' + safePattern.replace(/\\*/g, '.*') + '\\.json$');
+  const safePattern = pattern.replace(/[^a-zA-Z0-9_*-]/g, '_');
+  const regex = new RegExp('^' + safePattern.replace(/\*/g, '.*') + '\\.json$');
   return files
     .filter(f => regex.test(f))
-    .map(f => f.replace(/\\.json$/, ''));
+    .map(f => f.replace(/\.json$/, ''));
 }
