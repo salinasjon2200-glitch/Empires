@@ -128,6 +128,7 @@ export function validateActionSubmission(
     };
   }
 
+  const priorityBudget = getPriorityPointsForBloc(blocName);
   const seen = new Set<string>();
   const slots: ActionSlotSubmission[] = [];
   let totalPriority = 0;
@@ -157,9 +158,9 @@ export function validateActionSubmission(
     if (
       typeof candidate.priority !== 'number' ||
       !Number.isInteger(candidate.priority) ||
-      (candidate.priority !== 0 && (candidate.priority < 10 || candidate.priority > 100))
+      (candidate.priority !== 0 && (candidate.priority < 10 || candidate.priority > priorityBudget))
     ) {
-      return { valid: false, error: 'Priority must be 0 or a whole number from 10 to 100.' };
+      return { valid: false, error: `Priority must be 0 or a whole number from 10 to ${priorityBudget}.` };
     }
 
     if (candidate.priority === 0 && text.length > 0) {
@@ -180,7 +181,6 @@ export function validateActionSubmission(
   if (seen.size !== definitions.length) {
     return { valid: false, error: 'One or more required action slots are missing.' };
   }
-  const priorityBudget = getPriorityPointsForBloc(blocName);
   if (totalPriority > priorityBudget) {
     return {
       valid: false,
@@ -203,16 +203,18 @@ export function validateActionSubmission(
 export function formatStructuredActions(
   submission: StructuredActionSubmission,
   definitions: ActionSlotDefinition[] = getActionSlotsForBloc(''),
+  blocName = '',
 ): string {
   const definitionById = slotById(definitions);
+  const priorityBudget = getPriorityPointsForBloc(blocName);
   const active = submission.slots.filter((slot) => slot.priority > 0);
   const priorities = [...new Set(active.map((slot) => slot.priority))].sort((a, b) => b - a);
 
   return priorities.map((priority) => {
     const tied = active.filter((slot) => slot.priority === priority);
     const heading = tied.length > 1
-      ? `[PRIORITY ${priority}/100 — TIED GROUP; AI MUST CHOOSE CONTEXTUAL ORDER]`
-      : `[PRIORITY ${priority}/100]`;
+      ? `[PRIORITY ${priority}/${priorityBudget} — TIED GROUP; AI MUST CHOOSE CONTEXTUAL ORDER]`
+      : `[PRIORITY ${priority}/${priorityBudget}]`;
 
     const lines = tied.map((slot) => {
       const category = definitionById.get(slot.slotId)!.category.toUpperCase();
