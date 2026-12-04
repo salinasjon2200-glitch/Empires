@@ -347,6 +347,11 @@ export async function DELETE(req: NextRequest) {
       gameKeys = allKeys.filter((key) =>
         key !== 'games:index' &&
         !key.startsWith('session:') &&
+        // Generated game IDs are the first eight hex characters of a UUID.
+        // Exclude every such namespace, not just games currently in the index:
+        // a failed game-creation request can leave an orphaned namespace, and
+        // deleting legacy S2 must never erase that other game's data.
+        !/^[a-f0-9]{8}:/i.test(key) &&
         !otherGameIds.some((otherId) => key.startsWith(`${otherId}:`))
       );
     } else {
