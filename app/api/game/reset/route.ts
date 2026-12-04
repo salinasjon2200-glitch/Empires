@@ -116,8 +116,19 @@ export async function POST(req: NextRequest) {
       dbKeys(k('map:history:*')),
       dbKeys(k('chat:private:*')),
       dbKeys(k('chat:group:*')),
+      dbKeys('session:*'),
     ]);
-    for (const keys of results) rawWildcardKeys.push(...keys);
+    for (const keys of results.slice(0, -1)) rawWildcardKeys.push(...keys);
+
+    // A reset must invalidate the old players' login tokens too. Otherwise,
+    // a player whose empire was removed by the reset can remain authenticated
+    // and potentially act in the freshly initialized game.
+    for (const sessionKey of results[results.length - 1]) {
+      const session = await dbGet<{ gameId?: string }>(sessionKey);
+      if (session?.gameId === gameId || (gameId === 's2' && !session?.gameId)) {
+        rawWildcardKeys.push(sessionKey);
+      }
+    }
   } catch (error) {
     console.error('Game reset could not enumerate all turn history keys:', error);
     return NextResponse.json({ error: 'Could not safely inspect all turn history. Nothing was reset; please try again.' }, { status: 500 });
