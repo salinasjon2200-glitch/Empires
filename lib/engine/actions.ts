@@ -5,7 +5,8 @@
  * validation can be reused by player submission, GM tools, and turn processing.
  */
 
-export const ACTION_MAX_LENGTH = 100;
+export const ACTION_MAX_LENGTH = 1000;
+export const ACTION_TOTAL_MAX_LENGTH = 1000;
 export const PRIORITY_POINTS_PER_TURN = 100;
 export const PRIORITY_POINTS_BY_BLOC: Record<string, number> = {
   'Pax Americana': 100,
@@ -132,6 +133,7 @@ export function validateActionSubmission(
   const seen = new Set<string>();
   const slots: ActionSlotSubmission[] = [];
   let totalPriority = 0;
+  let totalCharacters = 0;
 
   for (const raw of rawSlots) {
     if (!raw || typeof raw !== 'object') {
@@ -171,6 +173,7 @@ export function validateActionSubmission(
     }
 
     totalPriority += candidate.priority;
+    totalCharacters += text.length;
     slots.push({
       slotId: candidate.slotId as ActionSlotId,
       text,
@@ -180,6 +183,12 @@ export function validateActionSubmission(
 
   if (seen.size !== definitions.length) {
     return { valid: false, error: 'One or more required action slots are missing.' };
+  }
+  if (totalCharacters > ACTION_TOTAL_MAX_LENGTH) {
+    return {
+      valid: false,
+      error: `Your entire submission is limited to ${ACTION_TOTAL_MAX_LENGTH} characters across all action slots (currently ${totalCharacters}).`,
+    };
   }
   if (totalPriority > priorityBudget) {
     return {
