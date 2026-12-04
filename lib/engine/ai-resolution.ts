@@ -8,6 +8,8 @@ import {
 export interface EngineAction {
   id: string;
   priority: number;
+  /** Maximum allowed priority for this action's submitting bloc. */
+  priorityLimit?: number;
 }
 
 export interface ResolvedEngineAction<TAction, TResult> {
@@ -62,7 +64,7 @@ function assertValidTieOrder<TAction extends EngineAction>(
 }
 
 /**
- * Resolves all supplied actions in priority order. The caller validates each bloc's separate 100-point budget before combining them. Equal-priority order is
+ * Resolves all supplied actions in priority order. The caller validates each bloc's total budget; each action carries its bloc's priority ceiling. Equal-priority order is
  * delegated to the contextual evaluator; no submission-order fallback exists.
  *
  * Each action's probabilities are calculated after earlier actions have been
@@ -88,9 +90,9 @@ export async function resolveActionsInPriorityOrder<
   }
   if (actions.some(action =>
     !Number.isInteger(action.priority) ||
-    (action.priority !== 0 && (action.priority < 10 || action.priority > 100))
+    (action.priority !== 0 && (action.priority < 10 || action.priority > (action.priorityLimit ?? 100)))
   )) {
-    throw new Error('Action priorities must be 0 or whole numbers from 10 to 100.');
+    throw new Error('Each action priority must be 0 or a whole number from 10 up to its bloc\'s priority ceiling.');
   }
 
   const active = actions.filter(action => action.priority > 0);
