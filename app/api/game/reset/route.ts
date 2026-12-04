@@ -166,7 +166,7 @@ export async function POST(req: NextRequest) {
 
   // Restore scenario starting data as well as deleting the previous turn.
   // Without this, a reset left the game with an empty map and WWII without a season.
-  let startingTerritories: TerritoryMap = {};
+  const startingTerritories: TerritoryMap = {};
   if (scenarioId === 'main') {
     const blocColors: Record<string, string> = {
       'Pax Americana': '#2563eb',
