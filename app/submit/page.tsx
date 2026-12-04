@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
-import { getActionSlotsForBloc, getPriorityPointsForBloc } from '@/lib/engine/actions';
+import { ACTION_MAX_LENGTH, ACTION_TOTAL_MAX_LENGTH, getActionSlotsForBloc, getPriorityPointsForBloc } from '@/lib/engine/actions';
 import Link from 'next/link';
 
 const WorldMap = dynamic(() => import('@/components/WorldMap'), { ssr: false });
@@ -147,9 +147,17 @@ export default function SubmitPage() {
   const priorityBudget = getPriorityPointsForBloc(session?.empireName ?? '');
   const priorityTotal = actionSlots.reduce((sum, slot) => sum + slot.priority, 0);
   const activeActionCount = actionSlots.filter(slot => slot.priority > 0).length;
+  const totalActionCharacters = actionSlots.reduce((sum, slot) => sum + slot.text.length, 0);
 
   function updateSlot(slotId: string, changes: Partial<SlotDraft>) {
-    setActionSlots(current => current.map(slot => slot.slotId === slotId ? { ...slot, ...changes } : slot));
+    const next = actionSlots.map(slot => slot.slotId === slotId ? { ...slot, ...changes } : slot);
+    const nextCharacterCount = next.reduce((sum, slot) => sum + slot.text.length, 0);
+    if (nextCharacterCount > ACTION_TOTAL_MAX_LENGTH) {
+      setError(`All action slots share a ${ACTION_TOTAL_MAX_LENGTH}-character limit. Remove ${nextCharacterCount - ACTION_TOTAL_MAX_LENGTH} characters before adding more.`);
+      return;
+    }
+    setError('');
+    setActionSlots(next);
   }
 
   async function submitAction() {
@@ -353,18 +361,18 @@ export default function SubmitPage() {
                               const leaderName = event.dataTransfer.getData('text/plain');
                               if (!availableColdWarLeaders.some(leader => leader.name === leaderName)) return;
                               const nextText = [draft.text.trim(), `Play ${leaderName}`].filter(Boolean).join('; ');
-                              if (nextText.length > 100) { setError('There is not enough room in the Diplomatic action for that leader card. Shorten the existing order first.'); return; }
+                              if (nextText.length > ACTION_MAX_LENGTH || totalActionCharacters - draft.text.length + nextText.length > ACTION_TOTAL_MAX_LENGTH) { setError(`There is not enough room for that leader card within the ${ACTION_TOTAL_MAX_LENGTH}-character total action limit. Shorten another order first.`); return; }
                               setError('');
                               updateSlot(slot.id, { text: nextText });
                             }}>
-                              <textarea className="input" style={{ minHeight: 72, outline: scenarioId === 'cold-war-1949' && slot.category === 'diplomatic' ? '1px dashed var(--accent)' : undefined }} placeholder={scenarioId === 'cold-war-1949' && slot.category === 'diplomatic' ? 'Drop an available leader card here, then add any other diplomatic instructions…' : draft.priority === 0 ? 'Set priority above 0 to use this slot…' : 'Describe this action (100 characters maximum)…'} value={draft.text} maxLength={100} disabled={draft.priority === 0} onChange={e => updateSlot(slot.id, { text: e.target.value })} />
+                              <textarea className="input" style={{ minHeight: 72, outline: scenarioId === 'cold-war-1949' && slot.category === 'diplomatic' ? '1px dashed var(--accent)' : undefined }} placeholder={scenarioId === 'cold-war-1949' && slot.category === 'diplomatic' ? 'Drop an available leader card here, then add any other diplomatic instructions…' : draft.priority === 0 ? 'Set priority above 0 to use this slot…' : 'Describe this action… (1000 characters total across all orders)'} value={draft.text} maxLength={ACTION_MAX_LENGTH} disabled={draft.priority === 0} onChange={e => updateSlot(slot.id, { text: e.target.value })} />
                             </div>
                             <p className="text-xs text-right" style={{ color: draft.text.length >= 100 ? 'var(--danger)' : 'var(--text2)' }}>{draft.text.length}/100 characters</p>
                           </div>
                         );
                       })}
                     </div>
-                    <p className="text-xs" style={{ color: 'var(--text2)' }}>{activeActionCount} active orders. Unused slots cost no Priority Points.</p>
+                    <p className="text-xs" style={{ color: 'var(--text2)' }}>{activeActionCount} active orders. {totalActionCharacters}/{ACTION_TOTAL_MAX_LENGTH} characters used across all orders. Unused slots cost no Priority Points.</p>
                   </>
                 )}
                 {session.isMergedLeader && <>
