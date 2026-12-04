@@ -729,13 +729,15 @@ async function deleteGame(
       ? `empires-game=${encodeURIComponent(nextGameId)}; path=/; max-age=31536000; samesite=lax`
       : 'empires-game=; path=/; max-age=0; samesite=lax';
     setCurrentGameId(nextGameId);
-  }
 
-  setPlayers([]);
-  setTerritories({});
-  setActions({});
-  setArchive([]);
-  setWarChest(null);
+    // Clear the deleted game's data only when it was the game currently
+    // displayed. Deleting a different game must not blank the active GM view.
+    setPlayers([]);
+    setTerritories({});
+    setActions({});
+    setArchive([]);
+    setWarChest(null);
+  }
 
   alert(`"${gameName}" has been permanently deleted.`);
 }
