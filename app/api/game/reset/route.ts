@@ -2,9 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet, dbDel, dbKeys } from '@/lib/db';
 import { extractGMToken } from '@/lib/auth';
 import { getGameId, gk } from '@/lib/game';
-import { GameState, Group, Player } from '@/lib/types';
+import { GameState, Group, Player, TerritoryMap, WarChest } from '@/lib/types';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
 import { getStartingCapabilities, getStartingCapabilitySubstats } from '@/lib/game-data/victory';
+import { BLOC_FACTIONS } from '@/lib/game-data/factions';
+import { MAIN_NEUTRAL_STARTING_INFLUENCE, getDominantNeutralInfluence } from '@/lib/game-data/main-game-influence';
+import { NEUTRAL_NATIONS } from '@/lib/game-data/neutral-nations';
+import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
+import { createStartingColdWarInfluence, reconcileColdWarInfluenceState } from '@/lib/engine/cold-war';
+import { getTurnStorageId } from '@/lib/game';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,24 +57,26 @@ export async function POST(req: NextRequest) {
     'scenario:influence',
     'scenario:leaders',
     'scenario:stats',
+    'scenario:main-influence',
   ];
 
   const archiveYears = (archive ?? []) as number[];
   const playerList = (players ?? []) as Player[];
   const currentYear = currentState?.currentYear ?? startYear;
+  const currentTurnId = currentState ? getTurnStorageId(currentState) : currentYear;
   knownKeys.push(
-    `turn:${currentYear}:actions`,
-    `turn:${currentYear}:structured-actions`,
-    `turn:${currentYear}:action-resolution`,
-    `turn:${currentYear}:summary`,
-    `turn:${currentYear}:advisors`,
-    `turn:${currentYear}:processing`,
-    `turn:${currentYear}:codes`,
-    `turn:${currentYear}:stats`,
+    `turn:${currentTurnId}:actions`,
+    `turn:${currentTurnId}:structured-actions`,
+    `turn:${currentTurnId}:action-resolution`,
+    `turn:${currentTurnId}:summary`,
+    `turn:${currentTurnId}:advisors`,
+    `turn:${currentTurnId}:processing`,
+    `turn:${currentTurnId}:codes`,
+    `turn:${currentTurnId}:stats`,
   );
   for (const player of playerList) {
     if (player.isMerged || player.leaders) {
-      knownKeys.push(`turn:${currentYear}:leader-actions:${player.empire}`);
+      knownKeys.push(`turn:${currentTurnId}:leader-actions:${player.empire}`);
     }
   }
   const groupList = (groups ?? []) as Group[];
@@ -104,26 +112,37 @@ export async function POST(req: NextRequest) {
       dbKeys(k('turn:*:stats')),
       dbKeys(k('turn:*:structured-actions')),
       dbKeys(k('turn:*:action-resolution')),
+      dbKeys(k('turn:*')),
+      dbKeys(k('map:history:*')),
       dbKeys(k('chat:private:*')),
       dbKeys(k('chat:group:*')),
     ]);
     for (const keys of results) rawWildcardKeys.push(...keys);
-  } catch { /* file mode or KV doesn't support pattern; known list covers it */ }
+  } catch (error) {
+    console.error('Game reset could not enumerate all turn history keys:', error);
+    return NextResponse.json({ error: 'Could not safely inspect all turn history. Nothing was reset; please try again.' }, { status: 500 });
+  }
 
   // ── Delete everything ────────────────────────────────────────────────────
-  await Promise.all([
-    ...knownKeys.map(key => dbDel(k(key)).catch(() => {})),
-    ...rawWildcardKeys.map(key => dbDel(key).catch(() => {})), // raw keys from dbKeys, no k() wrap
-  ]);
+  try {
+    await Promise.all([
+      ...Array.from(new Set(knownKeys)).map(key => dbDel(k(key))),
+      ...Array.from(new Set(rawWildcardKeys)).map(key => dbDel(key)), // dbKeys returns fully-qualified keys
+    ]);
+  } catch (error) {
+    console.error('Game reset data deletion failed:', error);
+    return NextResponse.json({ error: 'Some old game data could not be cleared. The reset did not finish; inspect the game before trying again.' }, { status: 500 });
+  }
 
   // ── Write fresh game state ───────────────────────────────────────────────
   const scenarioId = currentState?.scenarioId ?? 'main';
-  const effectiveStartYear = scenarioId === 'cold-war-1949' ? 1949 : startYear;
+  const effectiveStartYear = scenarioId === 'cold-war-1949' ? 1949 : scenarioId === 'wwii-1941' ? 1941 : startYear;
   const crisesEnabled = currentState?.crisesEnabled ?? true;
   const freshState: GameState = {
     phase: openBidding ? 1 : 0,
     currentYear: effectiveStartYear,
     startYear: effectiveStartYear,
+    ...(scenarioId === 'wwii-1941' ? { currentSeason: 'Spring' as const } : {}),
     scenarioId,
     crisesEnabled,
     crisisConfig: currentState?.crisisConfig ?? { initialAICompute: null },
@@ -144,21 +163,77 @@ export async function POST(req: NextRequest) {
   };
 
   await dbSet(k('game:state'), freshState);
-  if (scenarioId === 'cold-war-1949') {
+
+  // Restore scenario starting data as well as deleting the previous turn.
+  // Without this, a reset left the game with an empty map and WWII without a season.
+  let startingTerritories: TerritoryMap = {};
+  if (scenarioId === 'main') {
+    const blocColors: Record<string, string> = {
+      'Pax Americana': '#2563eb',
+      'Sino-Russian Axis': '#dc2626',
+      'European Union': '#eab308',
+      'Meridian Axis': '#16a34a',
+      'Monsoon Pact': '#9333ea',
+    };
+    for (const [bloc, definition] of Object.entries(BLOC_FACTIONS)) {
+      for (const country of definition.memberStates ?? []) {
+        startingTerritories[country] = { empire: bloc, leader: '', color: blocColors[bloc] ?? '#6b7280', status: 'active', since: effectiveStartYear };
+      }
+    }
+    for (const nation of NEUTRAL_NATIONS) {
+      const dominant = getDominantNeutralInfluence(MAIN_NEUTRAL_STARTING_INFLUENCE[nation.name]);
+      const neutralColor = dominant ? (blocColors[dominant] ?? '#64748b') : '#64748b';
+      startingTerritories[nation.name] = {
+        empire: dominant ?? 'Neutral Nation',
+        leader: '',
+        color: neutralColor,
+        status: dominant ? 'active' : 'ungoverned',
+        since: effectiveStartYear,
+      };
+    }
+    await dbSet(k('scenario:main-influence'), MAIN_NEUTRAL_STARTING_INFLUENCE);
+  } else if (scenarioId === 'wwii-1941') {
+    await dbSet(k('scenario:config'), WWII_1941_SCENARIO);
+    for (const [faction, countries] of Object.entries(WWII_1941_SCENARIO.startingTerritories)) {
+      for (const country of countries) {
+        startingTerritories[country] = { empire: faction, leader: '', color: WWII_1941_SCENARIO.colors[faction], status: 'active', since: 1941 };
+      }
+    }
+    for (const country of WWII_1941_SCENARIO.neutralTerritories) {
+      startingTerritories[country] = {
+        empire: 'Neutral',
+        leader: 'Sovereign Government',
+        color: WWII_1941_SCENARIO.neutralColor,
+        status: 'neutral',
+        since: 1941,
+      };
+    }
+    await dbSet(k('scenario:state'), { teams: WWII_1941_SCENARIO.teams, surrender: {}, neutralCountries: [...WWII_1941_SCENARIO.neutralTerritories], winner: null });
+  } else if (scenarioId === 'cold-war-1949') {
     await dbSet(k('scenario:config'), COLD_WAR_1949_SCENARIO);
     await dbSet(k('scenario:leaders'), COLD_WAR_LEADERS);
     await dbSet(k('scenario:stats'), COLD_WAR_1949_SCENARIO.startingStats);
-    await dbSet(k('scenario:state'), {
+    const startingInfluence = createStartingColdWarInfluence();
+    await dbSet(k('scenario:influence'), startingInfluence);
+    const startingState = {
       defcon: COLD_WAR_1949_SCENARIO.startingDefcon,
       consecutiveActionsWithoutDefconDrop: 0,
       victoryPoints: { USA: 0, USSR: 0 },
       territoryControl: {},
       spaceRaceMilestones: {},
-      activeLeaders: COLD_WAR_LEADERS.filter(
-        (leader) => leader.startsInGame && leader.startYear <= 1949 && leader.endYear >= 1949,
-      ),
-    });
+      activeLeaders: COLD_WAR_LEADERS.filter((leader) => leader.startsInGame && leader.startYear <= 1949 && leader.endYear >= 1949),
+    };
+    await dbSet(k('scenario:state'), reconcileColdWarInfluenceState(startingState, startingInfluence));
   }
+
+  await dbSet(k('map:territories'), startingTerritories);
+  await dbSet(k('war:chest'), {
+    balance: 0,
+    threshold: 0,
+    contributions: [],
+    lastTurnCost: 0,
+    lastUpdated: Date.now(),
+  } satisfies WarChest);
 
   return NextResponse.json({
     success: true,
