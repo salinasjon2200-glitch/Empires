@@ -61,8 +61,9 @@ Output ONLY a \`\`\`json ... \`\`\` block containing the COMPLETE updated territ
 \`\`\`
 
 Rules:
-- status values: "active" (empire-owned), "contested", "ungoverned"
-- Omit countries with no owner/status
+- status values: "active", "neutral", "contested", or "ungoverned"
+- Never omit an existing country. Do not rename an empire.
+- Keep the "since" year unchanged unless the GM explicitly changes it.
 - CRITICAL: Output ONLY the JSON block — zero prose, zero explanation outside the fenced block`;
 
   const message = await client.messages.create({
@@ -113,17 +114,44 @@ Rules:
     }
   }
 
-  const newTerritories = parsed.territories ?? {};
-  await dbSet(k('map:territories'), newTerritories);
+  if (!parsed || !parsed.territories || typeof parsed.territories !== 'object' || Array.isArray(parsed.territories)) {
+    return NextResponse.json({ error: 'AI response did not contain a territory map.' }, { status: 500 });
+  }
 
-  // Sync player territory lists
+  // Merge AI changes into the existing map. A partial/truncated AI response
+  // must never erase countries that were not included in its output.
+  const mergedTerritories: TerritoryMap = { ...currentTerritories };
+  const allowedStatuses = new Set(['active', 'neutral', 'contested', 'ungoverned', 'eliminated']);
+  for (const [country, rawTerritory] of Object.entries(parsed.territories)) {
+    if (!country.trim() || !rawTerritory || typeof rawTerritory !== 'object' || Array.isArray(rawTerritory)) {
+      return NextResponse.json({ error: `Invalid territory entry for "${country}". No map changes were saved.` }, { status: 400 });
+    }
+    const territory = rawTerritory as Partial<TerritoryMap[string]>;
+    if (typeof territory.empire !== 'string' || typeof territory.leader !== 'string' ||
+        typeof territory.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(territory.color) ||
+        typeof territory.status !== 'string' || !allowedStatuses.has(territory.status)) {
+      return NextResponse.json({ error: `Invalid territory data for "${country}". No map changes were saved.` }, { status: 400 });
+    }
+    const previous = currentTerritories[country];
+    mergedTerritories[country] = {
+      empire: territory.empire,
+      leader: territory.leader,
+      color: territory.color,
+      status: territory.status as TerritoryMap[string]['status'],
+      since: typeof territory.since === 'number' ? territory.since : previous?.since,
+    };
+  }
+
+  await dbSet(k('map:territories'), mergedTerritories);
+
+  // Keep player territory lists synchronized with active ownership only.
   const updatedPlayers = players.map(p => ({
     ...p,
-    territories: Object.entries(newTerritories)
+    territories: Object.entries(mergedTerritories)
       .filter(([, t]) => t.empire === p.empire && t.status === 'active')
       .map(([country]) => country),
   }));
   await dbSet(k('game:players'), updatedPlayers);
 
-  return NextResponse.json({ ok: true, territories: newTerritories });
+  return NextResponse.json({ ok: true, territories: mergedTerritories });
 }
