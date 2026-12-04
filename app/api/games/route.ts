@@ -345,14 +345,13 @@ export async function DELETE(req: NextRequest) {
       const allKeys = await dbKeys('*');
       const otherGameIds = index.map((entry) => entry.id).filter((otherId) => otherId !== 's2');
       gameKeys = allKeys.filter((key) =>
-        key !== 'games:index' &&
-        !key.startsWith('session:') &&
+        key !== 'games:index' && key !== 'games_index' &&
+        !key.startsWith('session:') && !key.startsWith('session_') &&
         // Generated game IDs are the first eight hex characters of a UUID.
-        // Exclude every such namespace, not just games currently in the index:
-        // a failed game-creation request can leave an orphaned namespace, and
-        // deleting legacy S2 must never erase that other game's data.
-        !/^[a-f0-9]{8}:/i.test(key) &&
-        !otherGameIds.some((otherId) => key.startsWith(`${otherId}:`))
+        // File-backed storage sanitizes colons to underscores, so protect both
+        // representations and every namespace, including orphaned game IDs.
+        !/^[a-f0-9]{8}[_:]/i.test(key) &&
+        !otherGameIds.some((otherId) => key.startsWith(`${otherId}:`) || key.startsWith(`${otherId}_`))
       );
     } else {
       gameKeys = await dbKeys(`${id}:*`);
