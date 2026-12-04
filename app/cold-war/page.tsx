@@ -500,7 +500,7 @@ export default function ColdWarPage() {
 
         <section className="card space-y-3">
           <h2 className="text-xl font-bold">Leaders Available This Year</h2>
-          {!data.availableLeaders?.length ? <p className="text-sm opacity-70">No unplayed leaders are currently available to this account's faction.</p> : (
+          {!data.availableLeaders?.length ? <p className="text-sm opacity-70">No unplayed leaders are currently available this year.</p> : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
               {data.availableLeaders.map(leader => (
                 <div key={leader.faction + leader.name} className="rounded p-3" style={{ background: 'var(--surface2)' }}>
