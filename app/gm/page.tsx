@@ -1495,18 +1495,28 @@ async function runAlerts(targetYear: number) {
         onClick={async () => {
           setRandomizing(true);
 
-          await fetch('/api/game/random-assign', {
-            method: 'POST',
-            headers: headers(),
-            body: JSON.stringify({
-              assignments: randomAssignments,
-              confirm: true,
-            }),
-          });
+          try {
+            const response = await fetch('/api/game/random-assign', {
+              method: 'POST',
+              headers: headers(),
+              body: JSON.stringify({
+                assignments: randomAssignments,
+                confirm: true,
+              }),
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+              alert(`Random assignment failed: ${result.error ?? 'The server rejected the assignment.'}`);
+              return;
+            }
 
-          setRandomAssignments([]);
-          loadAll();
-          setRandomizing(false);
+            setRandomAssignments([]);
+            await loadAll();
+          } catch (error) {
+            alert(`Random assignment failed: ${error instanceof Error ? error.message : 'Network error'}`);
+          } finally {
+            setRandomizing(false);
+          }
         }}
       >
         {randomizing ? 'Saving...' : 'Confirm Assignments'}
