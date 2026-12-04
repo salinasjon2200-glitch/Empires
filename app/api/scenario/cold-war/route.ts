@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
     stats: effectiveStats,
     leaders: leaders ?? COLD_WAR_LEADERS,
     // Players receive only their own side's currently playable leaders; the GM can inspect both rosters.
-    availableLeaders: (isGM ? COLD_WAR_LEADERS : playerFaction ? getAvailableColdWarLeaders(playerFaction, gameState.currentYear) : [])
+    availableLeaders: (isGM ? COLD_WAR_LEADERS.filter(leader => leader.startYear <= gameState.currentYear && leader.endYear >= gameState.currentYear) : playerFaction ? getAvailableColdWarLeaders(playerFaction, gameState.currentYear) : [])
       .filter(leader => leader.territory && !effectiveState?.activeLeaders?.some(active => active.name === leader.name)),
   });
 }
