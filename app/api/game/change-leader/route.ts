@@ -1,0 +1,76 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { dbGet, dbSet } from '@/lib/db';
+import { extractGMToken, hashPassword } from '@/lib/auth';
+import { getGameId, gk, getTurnStorageId } from '@/lib/game';
+import { GameState, Player, TerritoryMap } from '@/lib/types';
+
+export const dynamic = 'force-dynamic';
+
+export async function POST(req: NextRequest) {
+  if (!extractGMToken(req)) {
+    return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
+  }
+
+  try {
+    const body = await req.json();
+    const oldEmpireName = typeof body.oldEmpireName === 'string' ? body.oldEmpireName.trim() : '';
+    const newLeaderName = typeof body.newLeaderName === 'string' ? body.newLeaderName.trim() : '';
+    const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+
+    if (!oldEmpireName || !newLeaderName) {
+      return NextResponse.json({ error: 'Select an empire and provide the new leader name.' }, { status: 400 });
+    }
+
+    const gameId = getGameId(req);
+    const k = gk(gameId);
+    const players = await dbGet<Player[]>(k('game:players')) ?? [];
+    const playerIndex = players.findIndex(player => player.empire === oldEmpireName);
+    if (playerIndex < 0) {
+      return NextResponse.json({ error: `Empire "${oldEmpireName}" not found.` }, { status: 404 });
+    }
+
+    const oldLeaderName = players[playerIndex].name;
+    const updatedPlayer: Player = {
+      ...players[playerIndex],
+      name: newLeaderName,
+      ...(newPassword.trim() ? { passwordHash: await hashPassword(newPassword.trim()) } : {}),
+    };
+    players[playerIndex] = updatedPlayer;
+    await dbSet(k('game:players'), players);
+
+    const territories = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+    let territoriesUpdated = 0;
+    for (const [country, territory] of Object.entries(territories)) {
+      if (territory.empire === oldEmpireName) {
+        territories[country] = { ...territory, leader: newLeaderName };
+        territoriesUpdated += 1;
+      }
+    }
+    await dbSet(k('map:territories'), territories);
+
+    // Legacy free-text submissions are keyed by leader name. Preserve a
+    // submission already made this turn when the GM changes the leader.
+    const state = await dbGet<GameState>(k('game:state'));
+    const turnId = state ? getTurnStorageId(state) : 2032;
+    if (oldLeaderName !== newLeaderName) {
+      const actions = await dbGet<Record<string, string>>(k(`turn:${turnId}:actions`)) ?? {};
+      if (actions[oldLeaderName] !== undefined && actions[newLeaderName] === undefined) {
+        actions[newLeaderName] = actions[oldLeaderName];
+        delete actions[oldLeaderName];
+        await dbSet(k(`turn:${turnId}:actions`), actions);
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      empire: oldEmpireName,
+      oldLeaderName,
+      newLeaderName,
+      passwordChanged: !!newPassword.trim(),
+      territoriesUpdated,
+    });
+  } catch (error) {
+    console.error('change-leader error:', error);
+    return NextResponse.json({ error: 'Could not update the empire leader.' }, { status: 500 });
+  }
+}
