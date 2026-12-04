@@ -50,13 +50,19 @@ export async function POST(req: NextRequest) {
 
     // Keep active, non-merged login sessions in sync with the changed leader
     // name so subsequent submissions are attributed to the current player.
-    const sessionKeys = await dbKeys('session:*');
-    for (const sessionKey of sessionKeys) {
-      const session = await dbGet<{ playerName: string; empireName: string; gameId?: string; isMergedLeader?: boolean }>(sessionKey);
-      const belongsToGame = session?.gameId === gameId || (gameId === 's2' && !session?.gameId);
-      if (session && belongsToGame && session.empireName === oldEmpireName && !session.isMergedLeader) {
-        await dbSet(sessionKey, { ...session, playerName: newLeaderName });
+    try {
+      const sessionKeys = await dbKeys('session:*');
+      for (const sessionKey of sessionKeys) {
+        const session = await dbGet<{ playerName: string; empireName: string; gameId?: string; isMergedLeader?: boolean }>(sessionKey);
+        const belongsToGame = session?.gameId === gameId || (gameId === 's2' && !session?.gameId);
+        if (session && belongsToGame && session.empireName === oldEmpireName && !session.isMergedLeader) {
+          await dbSet(sessionKey, { ...session, playerName: newLeaderName });
+        }
       }
+    } catch (sessionError) {
+      // The leader/password change is already saved; an old session can still
+      // log out and back in if session enumeration is unavailable.
+      console.error('Could not refresh existing leader sessions:', sessionError);
     }
 
     // Legacy free-text submissions are keyed by leader name. Preserve a
