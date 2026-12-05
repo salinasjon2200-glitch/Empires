@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     if (!token) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     const session = await getSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
-    if (session.gameId && session.gameId !== gameId) {
+    if (session.gameId ? session.gameId !== gameId : gameId !== 's2') {
       return NextResponse.json({ error: 'Session belongs to another game' }, { status: 403 });
     }
     if (session.empireName === 'USA' || session.empireName === 'USSR') playerFaction = session.empireName;
@@ -55,8 +55,14 @@ export async function GET(req: NextRequest) {
     state: effectiveState ?? null,
     influence: effectiveInfluence,
     stats: effectiveStats,
-    leaders: leaders ?? COLD_WAR_LEADERS,
-    // Players receive only their own side's currently playable leaders; the GM can inspect both rosters.
+    // The GM can inspect both historical rosters. Players can see only
+    // their own faction's roster; availableLeaders narrows that to this year's
+    // playable, not-yet-active leaders.
+    leaders: isGM
+      ? leaders ?? COLD_WAR_LEADERS
+      : playerFaction
+        ? (leaders ?? COLD_WAR_LEADERS).filter(leader => leader.faction === playerFaction)
+        : [],
     availableLeaders: (isGM ? COLD_WAR_LEADERS.filter(leader => leader.startYear <= gameState.currentYear && leader.endYear >= gameState.currentYear) : playerFaction ? getAvailableColdWarLeaders(playerFaction, gameState.currentYear) : [])
       .filter(leader => leader.territory && !effectiveState?.activeLeaders?.some(active => active.name === leader.name)),
   });
