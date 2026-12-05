@@ -334,7 +334,7 @@ export default function SubmitPage() {
                           <p className="text-xs" style={{ color: 'var(--text2)' }}>Drag a card onto the Diplomatic action to add a guaranteed historical appointment to that order.</p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          {availableColdWarLeaders.map(leader => (
+                          {availableColdWarLeaders.filter(leader => !actionSlots.some(item => item.text.toLowerCase().includes('play ' + leader.name.toLowerCase()))).map(leader => (
                             <div key={leader.name} draggable onDragStart={event => event.dataTransfer.setData('text/plain', leader.name)} className="rounded p-2 cursor-grab active:cursor-grabbing" style={{ border: '1px solid var(--accent)', background: 'var(--surface)' }}>
                               <p className="text-sm font-semibold">{leader.name}</p>
                               <p className="text-xs" style={{ color: 'var(--text2)' }}>{leader.territory || 'No assigned territory'} · {leader.startYear}–{leader.endYear}</p>
@@ -360,6 +360,10 @@ export default function SubmitPage() {
                               event.preventDefault();
                               const leaderName = event.dataTransfer.getData('text/plain');
                               if (!availableColdWarLeaders.some(leader => leader.name === leaderName)) return;
+                              if (actionSlots.some(item => item.text.toLowerCase().includes('play ' + leaderName.toLowerCase()))) {
+                                setError('That leader card is already assigned to another diplomatic order.');
+                                return;
+                              }
                               const nextText = [draft.text.trim(), `Play ${leaderName}`].filter(Boolean).join('; ');
                               if (nextText.length > ACTION_MAX_LENGTH || totalActionCharacters - draft.text.length + nextText.length > ACTION_TOTAL_MAX_LENGTH) { setError(`There is not enough room for that leader card within the ${ACTION_TOTAL_MAX_LENGTH}-character total action limit. Shorten another order first.`); return; }
                               setError('');
