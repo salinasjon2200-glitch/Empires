@@ -15,14 +15,13 @@ type InfluenceShares = { USA?: number; USSR?: number; native?: number };
 function territoryFromInfluence(shares: InfluenceShares): TerritoryMap[string] {
   const usa = shares.USA ?? 0;
   const ussr = shares.USSR ?? 0;
-  const native = shares.native ?? Math.max(0, 100 - usa - ussr);
-  const foreignLead = Math.max(usa, ussr);
 
-  if (foreignLead <= native) {
-    return { empire: 'Neutral', leader: 'Local influence', color: '#c5a24a', status: 'neutral', since: 1949 };
-  }
-  if (Math.abs(usa - ussr) < 8) {
-    return { empire: 'Contested', leader: 'USA / USSR influence contest', color: '#6b7280', status: 'contested', since: 1949 };
+  // The game engine defines the influence leader by USA-versus-USSR share;
+  // native influence is local autonomy and does not decide superpower control.
+  if (usa === ussr) {
+    return usa > 0
+      ? { empire: 'Contested', leader: 'USA / USSR influence contest', color: '#6b7280', status: 'contested', since: 1949 }
+      : { empire: 'Neutral', leader: 'Local influence', color: '#c5a24a', status: 'neutral', since: 1949 };
   }
   return usa > ussr
     ? { empire: 'USA', leader: 'American influence', color: COLD_WAR_1949_SCENARIO.colors.USA, status: 'active', since: 1949 }
