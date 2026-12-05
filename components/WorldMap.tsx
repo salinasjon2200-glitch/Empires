@@ -72,6 +72,54 @@ const COUNTRY_NAME_MAP: Record<string, string> = {
   'S. Korea': 'South Korea',
 };
 
+// Atlas countries that belong to a larger scenario region. Exact country keys
+// are always preferred, so this only activates for region-based scenarios.
+const REGION_TERRITORY_ALIASES: Record<string, string> = {
+  'United Kingdom': 'Great Britain',
+  'Gibraltar': 'Great Britain',
+  'Iran': 'Persia',
+  'Russia': 'USSR', 'Ukraine': 'USSR', 'Belarus': 'USSR',
+  'Estonia': 'USSR', 'Latvia': 'USSR', 'Lithuania': 'USSR',
+  'Georgia': 'USSR', 'Armenia': 'USSR', 'Azerbaijan': 'USSR',
+  'Kazakhstan': 'USSR', 'Uzbekistan': 'USSR', 'Turkmenistan': 'USSR',
+  'Kyrgyzstan': 'USSR', 'Tajikistan': 'USSR', 'Moldova': 'USSR',
+  'Poland': 'Eastern Europe', 'Czechia': 'Eastern Europe',
+  'Czech Republic': 'Eastern Europe', 'Slovakia': 'Eastern Europe',
+  'Hungary': 'Eastern Europe', 'Romania': 'Eastern Europe', 'Bulgaria': 'Eastern Europe',
+  'Spain': 'Spain/Portugal', 'Portugal': 'Spain/Portugal',
+  'Italy': 'Italian Peninsula', 'San Marino': 'Italian Peninsula', 'Vatican City': 'Italian Peninsula',
+  'Serbia': 'Yugoslavia', 'Croatia': 'Yugoslavia', 'Bosnia': 'Yugoslavia',
+  'Slovenia': 'Yugoslavia', 'Montenegro': 'Yugoslavia', 'North Macedonia': 'Yugoslavia',
+  'Albania': 'West Balkans',
+  'Myanmar': 'S.E. Asia', 'Thailand': 'S.E. Asia', 'Laos': 'S.E. Asia',
+  'Cambodia': 'S.E. Asia', 'Malaysia': 'S.E. Asia', 'Singapore': 'S.E. Asia', 'Brunei': 'S.E. Asia',
+  'Indonesia': 'Indonesian Islands',
+  'Australia': 'Australia/New Zealand', 'New Zealand': 'Australia/New Zealand',
+  'Belize': 'Central America', 'Costa Rica': 'Central America', 'El Salvador': 'Central America',
+  'Guatemala': 'Central America', 'Honduras': 'Central America', 'Nicaragua': 'Central America',
+  'Dominican Republic': 'Dominican Republic/Haiti', 'Haiti': 'Dominican Republic/Haiti',
+  'Peru': 'Peru/Colombia/Bolivia', 'Colombia': 'Peru/Colombia/Bolivia', 'Bolivia': 'Peru/Colombia/Bolivia',
+  'Brazil': 'Brazil/Central S. America', 'Paraguay': 'Brazil/Central S. America', 'Uruguay': 'Brazil/Central S. America',
+  'Morocco': 'North Africa', 'Algeria': 'North Africa', 'Tunisia': 'North Africa', 'Libya': 'North Africa',
+  'Angola': 'Central Africa', 'Cameroon': 'Central Africa', 'Central African Republic': 'Central Africa',
+  'Chad': 'Central Africa', 'Republic of Congo': 'Central Africa', 'DR Congo': 'Central Africa',
+  'Gabon': 'Central Africa', 'Equatorial Guinea': 'Central Africa',
+  'Benin': 'West Africa', 'Burkina Faso': 'West Africa', 'Gambia': 'West Africa',
+  'Ghana': 'West Africa', 'Guinea': 'West Africa', 'Guinea-Bissau': 'West Africa',
+  'Ivory Coast': 'West Africa', 'Liberia': 'West Africa', 'Mali': 'West Africa',
+  'Mauritania': 'West Africa', 'Niger': 'West Africa', 'Nigeria': 'West Africa',
+  'Senegal': 'West Africa', 'Sierra Leone': 'West Africa', 'Togo': 'West Africa',
+  'Burundi': 'East Africa', 'Djibouti': 'East Africa', 'Eritrea': 'East Africa',
+  'Ethiopia': 'East Africa', 'Kenya': 'East Africa', 'Rwanda': 'East Africa',
+  'Somalia': 'East Africa', 'South Sudan': 'East Africa', 'Sudan': 'East Africa',
+  'Tanzania': 'East Africa', 'Uganda': 'East Africa',
+  'Botswana': 'South Africa', 'Eswatini': 'South Africa', 'Lesotho': 'South Africa',
+  'Madagascar': 'South Africa', 'Malawi': 'South Africa', 'Mozambique': 'South Africa',
+  'Namibia': 'South Africa', 'South Africa': 'South Africa', 'Zambia': 'South Africa', 'Zimbabwe': 'South Africa',
+  'Vietnam': 'Vietnam',
+  'Germany': 'Germany',
+};
+
 function matchCountry(geoName: string, geoId: number, territories: TerritoryMap | BidState): string | null {
   // Prefer exact game keys, then known atlas aliases. In particular, old WWII
   // games used "USA" while the Natural Earth polygon is "United States".
@@ -85,6 +133,8 @@ function matchCountry(geoName: string, geoId: number, territories: TerritoryMap 
   const candidates = [m49Name, geoName, mapped, ...aliases].filter((value): value is string => !!value);
   for (const candidate of candidates) {
     if (Object.prototype.hasOwnProperty.call(territories, candidate)) return candidate;
+    const regionKey = REGION_TERRITORY_ALIASES[candidate];
+    if (regionKey && Object.prototype.hasOwnProperty.call(territories, regionKey)) return regionKey;
   }
   const normalizedCandidates = new Set(candidates.map(value => value.toLowerCase().replace(/[^a-z0-9]/g, '')));
   for (const key of Object.keys(territories)) {
