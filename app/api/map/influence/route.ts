@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { dbGet, dbSet } from '@/lib/db';
+import { dbGet, dbSet, dbDel } from '@/lib/db';
 import { extractGMToken } from '@/lib/auth';
 import { getGameId, gk } from '@/lib/game';
 import { Player, TerritoryMap } from '@/lib/types';
@@ -55,11 +55,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Neutral influence editing is only available in the main scenario.' }, { status: 409 });
   }
   const normalized = normalizeMainNeutralInfluence(influence as Record<string, Partial<Record<MainBlocName, number>>>);
-  await dbSet(k('scenario:main-influence'), normalized);
-
-  const territoryMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
-  const players = await dbGet<Player[]>(k('game:players')) ?? [];
-  const eliminatedEmpires = new Set(players.filter(player => player.status === 'eliminated').map(player => player.empire));
+  const [previousInfluence, previousTerritories, players, currentState] = await Promise.all([
+    dbGet<Record<string, Partial<Record<MainBlocName, number>>>>(k('scenario:main-influence')),
+    dbGet<TerritoryMap>(k('map:territories')),
+    dbGet<Player[]>(k('game:players')),
+    dbGet<{ currentYear?: number }>(k('game:state')),
+  ]);
+  const territoryMap: TerritoryMap = { ...(previousTerritories ?? {}) };
+  const currentPlayers = players ?? [];
+  const eliminatedEmpires = new Set(currentPlayers.filter(player => player.status === 'eliminated').map(player => player.empire));
   const dominance = Object.fromEntries(
     Object.entries(normalized).map(([nation, shares]) => {
       const eligibleShares = Object.fromEntries(
@@ -71,10 +75,10 @@ export async function POST(req: NextRequest) {
       return [nation, getDominantNeutralInfluence(eligibleShares)];
     }),
   );
-  const currentYear = (await dbGet<{ currentYear?: number }>(k('game:state')))?.currentYear ?? 2029;
+  const currentYear = currentState?.currentYear ?? 2029;
   for (const [nation, bloc] of Object.entries(dominance)) {
     if (bloc) {
-      const owner = players.find(player => player.empire === bloc);
+      const owner = currentPlayers.find(player => player.empire === bloc);
       const existing = territoryMap[nation];
       territoryMap[nation] = {
         empire: bloc,
@@ -93,8 +97,7 @@ export async function POST(req: NextRequest) {
       };
     }
   }
-  await dbSet(k('map:territories'), territoryMap);
-  const updatedPlayers = players.map(player => ({
+  const updatedPlayers = currentPlayers.map(player => ({
     ...player,
     territories: player.status === 'active'
       ? Object.entries(territoryMap)
@@ -102,6 +105,30 @@ export async function POST(req: NextRequest) {
           .map(([country]) => country)
       : [],
   }));
-  await dbSet(k('game:players'), updatedPlayers);
+
+  // These three records form one logical map update. Restore the previous
+  // versions if any write fails so influence, ownership, and player rosters
+  // cannot silently diverge.
+  try {
+    await dbSet(k('scenario:main-influence'), normalized);
+    await dbSet(k('map:territories'), territoryMap);
+    await dbSet(k('game:players'), updatedPlayers);
+  } catch (error) {
+    const rollback = await Promise.allSettled([
+      previousInfluence
+        ? dbSet(k('scenario:main-influence'), previousInfluence)
+        : dbDel(k('scenario:main-influence')),
+      dbSet(k('map:territories'), previousTerritories ?? {}),
+      dbSet(k('game:players'), currentPlayers),
+    ]);
+    const rollbackFailed = rollback.some(result => result.status === 'rejected');
+    console.error('Neutral influence update failed; rollback status:', { error, rollback });
+    return NextResponse.json({
+      error: rollbackFailed
+        ? 'Neutral influence update failed and automatic rollback was incomplete. Ask the GM to inspect this game before retrying.'
+        : 'Neutral influence update failed. No changes were kept; please try again.',
+    }, { status: 500 });
+  }
+
   return NextResponse.json({ ok: true, influence: normalized, dominance });
 }
