@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet } from '@/lib/db';
 import { getSession, extractToken } from '@/lib/auth';
 import { GameState, TurnCodes } from '@/lib/types';
+import { getGameId, gk } from '@/lib/game';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   try {
@@ -12,11 +15,21 @@ export async function POST(req: NextRequest) {
     const session = await getSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
 
-    const gameState = await dbGet<GameState>('game:state');
+    const gameId = getGameId(req);
+    if (session.gameId ? session.gameId !== gameId : gameId !== 's2') {
+      return NextResponse.json({ error: 'Session belongs to another game' }, { status: 403 });
+    }
+    if (typeof turnCode !== 'string' || !turnCode.trim()) {
+      return NextResponse.json({ valid: false, error: 'Enter a valid turn code.' }, { status: 400 });
+    }
+
+    const k = gk(gameId);
+    const gameState = await dbGet<GameState>(k('game:state'));
     const year = gameState?.currentYear ?? parseInt(process.env.NEXT_PUBLIC_STARTING_YEAR ?? '2032');
 
-    const codes = await dbGet<TurnCodes>(`turn:${year}:codes`) ?? {};
-    const code = codes[turnCode?.toUpperCase()];
+    const codes = await dbGet<TurnCodes>(k(`turn:${year}:codes`)) ?? {};
+    const normalizedCode = turnCode.trim().toUpperCase();
+    const code = codes[normalizedCode];
 
     if (!code) return NextResponse.json({ valid: false, error: 'Invalid code' }, { status: 400 });
     if (code.used) return NextResponse.json({ valid: false, error: 'Code already used' }, { status: 400 });
@@ -24,9 +37,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ valid: false, error: 'Code belongs to a different empire' }, { status: 400 });
     }
 
-    // Burn it
-    codes[turnCode.toUpperCase()] = { ...code, used: true, usedAt: Date.now() };
-    await dbSet(`turn:${year}:codes`, codes);
+    codes[normalizedCode] = { ...code, used: true, usedAt: Date.now() };
+    await dbSet(k(`turn:${year}:codes`), codes);
 
     return NextResponse.json({ valid: true, burned: true });
   } catch (e) {
