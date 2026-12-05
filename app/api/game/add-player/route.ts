@@ -18,6 +18,9 @@ export async function POST(req: NextRequest) {
 
   const gameId = getGameId(req);
   const k = gk(gameId);
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot add a player while a turn is processing.' }, { status: 409 });
+  }
 
   const { name, empire: requestedEmpire, password, color } = await req.json();
 
