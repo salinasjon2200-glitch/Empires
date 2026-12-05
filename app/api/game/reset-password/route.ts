@@ -11,6 +11,9 @@ export async function POST(req: NextRequest) {
   if (!extractGMToken(req)) {
     return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
   }
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot reset a player password while a turn is processing.' }, { status: 409 });
+  }
 
   const { empireName, newPassword } = await req.json();
   if (!empireName || !newPassword) {
