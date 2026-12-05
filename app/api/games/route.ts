@@ -295,6 +295,9 @@ export async function PATCH(req: NextRequest) {
   if (status !== undefined && status !== 'active' && status !== 'archived') {
     return NextResponse.json({ error: 'Game status must be active or archived.' }, { status: 400 });
   }
+  if (status !== undefined && typeof id === 'string' && await dbGet(gk(id)('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot archive or reactivate a game while a turn is processing.' }, { status: 409 });
+  }
 
   const index = await dbGet<GameInstance[]>('games:index') ?? [];
   const i = index.findIndex(g => g.id === id);
