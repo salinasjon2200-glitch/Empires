@@ -35,6 +35,7 @@ export async function POST(req: NextRequest) {
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
   const territories: TerritoryMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+  const previousTerritories = { ...territories };
   const simulationYear = gameState?.currentYear ?? 2032;
   const assignedCountries = new Set<string>();
 
@@ -67,8 +68,6 @@ export async function POST(req: NextRequest) {
     };
   }
 
-  await dbSet(k('map:territories'), territories);
-
   // Update active players from the resulting map; eliminated players stay empty.
   const updatedPlayers = players.map(p => ({
     ...p,
@@ -78,7 +77,22 @@ export async function POST(req: NextRequest) {
           .map(([country]) => country)
       : [],
   }));
-  await dbSet(k('game:players'), updatedPlayers);
+  try {
+    await dbSet(k('map:territories'), territories);
+    await dbSet(k('game:players'), updatedPlayers);
+  } catch (writeError) {
+    const rollbackErrors: unknown[] = [];
+    try { await dbSet(k('map:territories'), previousTerritories); } catch (error) { rollbackErrors.push(error); }
+    // The map snapshot is captured before mutation below; restore both records
+    // to their original values if either half of the assignment fails.
+    try { await dbSet(k('game:players'), players); } catch (error) { rollbackErrors.push(error); }
+    console.error('Random assignment failed; rollback errors:', { writeError, rollbackErrors });
+    return NextResponse.json({
+      error: rollbackErrors.length
+        ? 'Random assignment failed and automatic cleanup was incomplete. Ask the GM to inspect the game.'
+        : 'Random assignment failed. The previous player records were restored.',
+    }, { status: 500 });
+  }
 
   return NextResponse.json({ ok: true, territories, confirmed: true });
 }
