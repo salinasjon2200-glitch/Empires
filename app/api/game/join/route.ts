@@ -14,6 +14,9 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: NextRequest) {
   const gameId = getGameId(req);
   const k = gk(gameId);
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'This game is not accepting new players while a turn is processing.' }, { status: 409 });
+  }
   const body = await req.json().catch(() => null);
   if (!body || body.action !== 'register') return NextResponse.json({ error: 'Invalid registration request.' }, { status: 400 });
   const { name, password, email, joinCode } = body;
