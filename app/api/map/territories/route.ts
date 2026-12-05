@@ -16,12 +16,13 @@ export async function GET(req: NextRequest) {
   // represented as its own territory category.
   if (state?.scenarioId === 'wwii-1941') {
     let changed = false;
-    // In this scenario, a country that is not assigned to one of the six
-    // belligerents is an independent neutral state, not a lawless territory.
-    // Convert every previously ungoverned map entry, plus the explicit roster.
+    // Only the scenario's explicit neutral roster (and the legacy
+    // "Neutral Nation" placeholder) should be migrated. Do not convert every
+    // ungoverned territory: elimination and collapse deliberately create
+    // ungoverned land, which must remain ungoverned.
     const neutralNames = new Set([
       ...WWII_1941_SCENARIO.neutralTerritories,
-      ...Object.keys(territories).filter(country => territories[country]?.status === 'ungoverned'),
+      ...Object.keys(territories).filter(country => territories[country]?.empire === 'Neutral Nation'),
     ]);
     for (const country of neutralNames) {
       const current = territories[country];
