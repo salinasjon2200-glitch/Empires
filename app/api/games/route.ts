@@ -84,6 +84,12 @@ export async function POST(req: NextRequest) {
   if (setupMode !== undefined && setupMode !== 'random' && setupMode !== 'manual') {
     return NextResponse.json({ error: 'Setup mode must be random or manual.' }, { status: 400 });
   }
+  if (
+    warChestPerPlayer !== undefined &&
+    (typeof warChestPerPlayer !== 'number' || !Number.isFinite(warChestPerPlayer) || warChestPerPlayer < 0)
+  ) {
+    return NextResponse.json({ error: 'War Chest contribution per player must be a non-negative number.' }, { status: 400 });
+  }
 
   const normalizedName = name.trim();
   const existingIndex = await dbGet<GameInstance[]>('games:index') ?? [];
