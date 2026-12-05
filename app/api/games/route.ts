@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
     scenarioId: legacyState.scenarioId ?? 'main',
     crisesEnabled: legacyState.crisesEnabled,
     contentMode: legacyState.contentMode ?? 'unrestricted',
-    setupMode: 'random',
+    setupMode: setupMode === 'manual' ? 'manual' : 'random',
     warChestPerPlayer: 0.25,
     createdAt: 0,
     status: 'active',
@@ -73,6 +73,16 @@ export async function POST(req: NextRequest) {
       { error: 'A valid game name and starting year are required.' },
       { status: 400 }
     );
+  }
+
+  if (
+    scenarioId !== undefined &&
+    !['main', 'cold-war-1949', 'wwii-1941'].includes(scenarioId)
+  ) {
+    return NextResponse.json({ error: 'Unsupported game scenario.' }, { status: 400 });
+  }
+  if (setupMode !== undefined && setupMode !== 'random' && setupMode !== 'manual') {
+    return NextResponse.json({ error: 'Setup mode must be random or manual.' }, { status: 400 });
   }
 
   const normalizedName = name.trim();
