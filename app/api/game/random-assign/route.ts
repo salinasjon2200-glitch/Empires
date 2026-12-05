@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'assignments array required' }, { status: 400 });
   }
 
-  if (!confirm) {
+  if (confirm !== true) {
     // Just return preview — don't save
     return NextResponse.json({ ok: true, assignments, confirmed: false });
   }
