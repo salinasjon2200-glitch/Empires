@@ -23,9 +23,9 @@ export async function POST(req: NextRequest) {
   const { year } = await req.json();
   const gameState = await dbGet<GameState>(k('game:state'));
   const isWWII = gameState?.scenarioId === 'wwii-1941';
-  const targetTurnId = isWWII && gameState
+  const targetTurnId = gameState
     ? getLastCompletedTurnStorageId(gameState)
-    : year ?? gameState?.currentYear ?? 2032;
+    : year ?? 2032;
   const targetYear = isWWII ? Math.floor(targetTurnId / 10) : targetTurnId;
   const targetLabel = isWWII
     ? `${(['Spring', 'Summer', 'Fall', 'Winter'] as const)[(targetTurnId % 10) - 1] ?? 'Unknown'} ${targetYear}`
