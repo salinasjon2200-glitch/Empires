@@ -14,6 +14,10 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const k = gk(getGameId(req));
+  const gameState = await dbGet<{ scenarioId?: string }>(k('game:state'));
+  if (gameState?.scenarioId && gameState.scenarioId !== 'main') {
+    return NextResponse.json({ error: 'Neutral influence editing is only available in the main scenario.' }, { status: 409 });
+  }
   const stored = await dbGet<Record<string, Partial<Record<MainBlocName, number>>>>(k('scenario:main-influence'));
   const influence = normalizeMainNeutralInfluence(stored);
   const dominance = Object.fromEntries(
@@ -43,6 +47,10 @@ export async function POST(req: NextRequest) {
   }
 
   const k = gk(getGameId(req));
+  const gameState = await dbGet<{ scenarioId?: string }>(k('game:state'));
+  if (gameState?.scenarioId && gameState.scenarioId !== 'main') {
+    return NextResponse.json({ error: 'Neutral influence editing is only available in the main scenario.' }, { status: 409 });
+  }
   const normalized = normalizeMainNeutralInfluence(influence as Record<string, Partial<Record<MainBlocName, number>>>);
   await dbSet(k('scenario:main-influence'), normalized);
 
