@@ -12,6 +12,9 @@ export async function POST(req: NextRequest) {
 
   const gameId = getGameId(req);
   const k = gk(gameId);
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot randomly assign territories while a turn is processing.' }, { status: 409 });
+  }
 
   const { assignments, confirm } = await req.json();
   // assignments: Array<{ playerName: string; empire: string; color: string; country: string }>
