@@ -39,6 +39,7 @@ export default function GameSelector({
 
           if (existingGame && data.games.some((g: Game) => g.id === existingGame)) {
             setSelected(existingGame);
+            document.cookie = `empires-game=${encodeURIComponent(existingGame)}; path=/; SameSite=Lax`;
           }
         }
       })
@@ -51,6 +52,7 @@ export default function GameSelector({
 
     if (!gameId) return;
 
+    document.cookie = `empires-game=${encodeURIComponent(gameId)}; path=/; SameSite=Lax`;
     window.location.href = `${destination}?game=${encodeURIComponent(gameId)}`;
   }
 
