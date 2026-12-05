@@ -11,6 +11,9 @@ export async function POST(req: NextRequest) {
   if (!extractGMToken(req)) {
     return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
   }
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot advance the turn while processing is active.' }, { status: 409 });
+  }
 
   const state = await dbGet<GameState>(k('game:state')) ?? {
     phase: 2, currentYear: 2031, theme: 'dark-military',
