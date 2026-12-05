@@ -39,10 +39,13 @@ function normalizeGeneratedTerritory(
     throw new Error(`AI returned invalid territory data for ${country}`);
   }
   const data = raw as Record<string, unknown>;
+  const reservedEmpires = ['Neutral', 'Neutral Nation', 'Contested', 'Ungoverned'];
   const allowedEmpires = new Set([
-    ...players.map(player => player.empire),
-    ...Object.values(currentMap).map(territory => territory.empire),
-    'Neutral', 'Neutral Nation', 'Contested', 'Ungoverned',
+    ...players.filter(player => player.status === 'active').map(player => player.empire),
+    ...Object.values(currentMap)
+      .map(territory => territory.empire)
+      .filter(empire => reservedEmpires.includes(empire)),
+    ...reservedEmpires,
   ]);
   const allowedStatuses = new Set(['active', 'eliminated', 'contested', 'ungoverned', 'neutral']);
   if (
@@ -1475,7 +1478,7 @@ export async function POST(req: NextRequest) {
             if (newTerritories) {
               await dbSet(k('map:territories'), newTerritories);
               await dbSet(k(`map:history:${turnId}`), newTerritories);
-              const updatedPlayers = players.map(p => ({ ...p, territories: Object.entries(newTerritories!).filter(([, t]) => t.empire === p.empire && t.status === 'active').map(([c]) => c) }));
+              const updatedPlayers = players.map(p => ({ ...p, territories: p.status === 'active' ? Object.entries(newTerritories!).filter(([, t]) => t.empire === p.empire && t.status === 'active').map(([c]) => c) : [] }));
               await dbSet(k('game:players'), updatedPlayers);
             }
 
@@ -1581,7 +1584,7 @@ Rules:
             }
             await dbSet(k('map:territories'), updatedMap);
             await dbSet(k(`map:history:${year}`), updatedMap);
-            const updatedPlayers = players.map(p => ({ ...p, territories: Object.entries(updatedMap).filter(([, t]) => t.empire === p.empire && t.status === 'active').map(([c]) => c) }));
+            const updatedPlayers = players.map(p => ({ ...p, territories: p.status === 'active' ? Object.entries(updatedMap).filter(([, t]) => t.empire === p.empire && t.status === 'active').map(([c]) => c) : [] }));
             await dbSet(k('game:players'), updatedPlayers);
             send({ type: 'step_done', step: 1, message: `✓ Map updated from PK for ${turnLabel}.` });
           } catch (e) {
@@ -1726,9 +1729,11 @@ Rules:
             await dbSet(k(`map:history:${year}`), newTerritories);
             const updatedPlayers = players.map(p => ({
               ...p,
-              territories: Object.entries(newTerritories!)
-                .filter(([, t]) => t.empire === p.empire && t.status === 'active')
-                .map(([country]) => country),
+              territories: p.status === 'active'
+                ? Object.entries(newTerritories!)
+                    .filter(([, t]) => t.empire === p.empire && t.status === 'active')
+                    .map(([country]) => country)
+                : [],
             }));
             await dbSet(k('game:players'), updatedPlayers);
           }
