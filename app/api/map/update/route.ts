@@ -122,8 +122,12 @@ Rules:
   // Merge AI changes into the existing map. A partial/truncated AI response
   // must never erase countries that were not included in its output.
   const mergedTerritories: TerritoryMap = { ...currentTerritories };
+  const eliminatedEmpires = new Set(players.filter(player => player.status === 'eliminated').map(player => player.empire));
   const allowedEmpires = new Set([
     ...players.filter(player => player.status === 'active').map(player => player.empire),
+    ...Object.values(currentTerritories)
+      .map(territory => territory.empire)
+      .filter(empire => !eliminatedEmpires.has(empire)),
     'Neutral', 'Neutral Nation', 'Contested', 'Ungoverned',
   ]);
   const allowedStatuses = new Set(['active', 'neutral', 'contested', 'ungoverned', 'eliminated']);
