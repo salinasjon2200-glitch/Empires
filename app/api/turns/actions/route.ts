@@ -70,6 +70,9 @@ export async function POST(req: NextRequest) {
   if (session.gameId ? session.gameId !== gameId : gameId !== 's2') {
     return NextResponse.json({ error: 'Session belongs to another game' }, { status: 403 });
   }
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Turn processing has started. Your actions can no longer be changed for this turn.' }, { status: 409 });
+  }
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
   const empire = players.find((p) =>
