@@ -570,12 +570,17 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       if (!Array.isArray(response.orderedIds) || response.orderedIds.some((id) => typeof id !== 'string')) {
         throw new Error('Tie-break evaluator returned an invalid orderedIds array.');
       }
+      const orderedIds = response.orderedIds as string[];
+      const expectedIds = new Set(tied.map(action => action.id));
+      if (
+        orderedIds.length !== tied.length ||
+        new Set(orderedIds).size !== tied.length ||
+        orderedIds.some(id => !expectedIds.has(id))
+      ) {
+        throw new Error('Tie-break evaluator must return every tied action ID exactly once.');
+      }
       const byId = new Map(tied.map((action) => [action.id, action]));
-      return (response.orderedIds as string[]).map((id) => {
-        const action = byId.get(id);
-        if (!action) throw new Error(`Tie-break evaluator returned unknown action ID: ${id}`);
-        return action;
-      });
+      return orderedIds.map((id) => byId.get(id)!);
     },
     evaluate: async (action, state, priorResults) => {
       const response = await requestEngineJson(
