@@ -131,19 +131,25 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const startingTerritories = state?.scenarioId === 'cold-war-1949' ? [empire] : state?.scenarioId === 'wwii-1941' ? (WWII_1941_SCENARIO.startingTerritories[empire as keyof typeof WWII_1941_SCENARIO.startingTerritories] ?? []) : [];
+  const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+  const startingTerritories = state?.scenarioId === 'cold-war-1949'
+    ? [empire]
+    : state?.scenarioId === 'wwii-1941'
+      ? (WWII_1941_SCENARIO.startingTerritories[empire as keyof typeof WWII_1941_SCENARIO.startingTerritories] ?? [])
+      : Array.from(new Set([
+          ...(BLOC_FACTIONS[empire]?.memberStates ?? []),
+          ...Object.entries(map)
+            .filter(([, territory]) => territory.empire === empire && territory.status === 'active')
+            .map(([country]) => country),
+        ]));
   const newPlayer: Player = { name, empire, email: email || undefined, passwordHash, color, status: 'active', joinedYear, territories: startingTerritories };
   players.push(newPlayer);
   await dbSet(k('game:players'), players);
 
   if (state?.scenarioId === 'wwii-1941') {
-    const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
     for (const country of startingTerritories) map[country] = { empire, leader: name, color, status: 'active', since: 1941 };
     await dbSet(k('map:territories'), map);
-  }
-
-  if (state?.scenarioId === 'cold-war-1949') {
-    const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+  } else if (state?.scenarioId === 'cold-war-1949') {
     map[empire] = {
       empire,
       leader: name,
@@ -155,6 +161,19 @@ export async function POST(req: NextRequest) {
     if (coldWarInfluence) {
       await dbSet(k('scenario:influence'), coldWarInfluence);
     }
+  }
+
+  } else {
+    for (const country of startingTerritories) {
+      map[country] = {
+        ...(map[country] ?? { empire, leader: '', color, status: 'active' as const, since: joinedYear }),
+        empire,
+        leader: name,
+        color,
+        status: 'active',
+      };
+    }
+    await dbSet(k('map:territories'), map);
   }
 
   // Send notification email
