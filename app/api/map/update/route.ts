@@ -123,8 +123,7 @@ Rules:
   // must never erase countries that were not included in its output.
   const mergedTerritories: TerritoryMap = { ...currentTerritories };
   const allowedEmpires = new Set([
-    ...players.map(player => player.empire),
-    ...Object.values(currentTerritories).map(territory => territory.empire),
+    ...players.filter(player => player.status === 'active').map(player => player.empire),
     'Neutral', 'Neutral Nation', 'Contested', 'Ungoverned',
   ]);
   const allowedStatuses = new Set(['active', 'neutral', 'contested', 'ungoverned', 'eliminated']);
