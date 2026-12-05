@@ -49,13 +49,18 @@ export function normalizeMainNeutralInfluence(
       continue;
     }
     const blocs = Object.keys(values) as MainBlocName[];
+    const exactBasisPoints = blocs.map(bloc => ((candidate[bloc] ?? 0) / total) * 10000);
+    const allocations = exactBasisPoints.map(value => Math.floor(value));
+    const remaining = 10000 - allocations.reduce((sum, value) => sum + value, 0);
+    const fractionalOrder = exactBasisPoints
+      .map((value, index) => ({ index, fraction: value - Math.floor(value) }))
+      .sort((a, b) => b.fraction - a.fraction);
+    for (let index = 0; index < remaining; index++) {
+      allocations[fractionalOrder[index % fractionalOrder.length].index]++;
+    }
     const normalized = {} as NeutralInfluence;
-    let assigned = 0;
     blocs.forEach((bloc, index) => {
-      normalized[bloc] = index === blocs.length - 1
-        ? 100 - assigned
-        : Math.round(((candidate[bloc] ?? 0) / total) * 10000) / 100;
-      assigned += normalized[bloc];
+      normalized[bloc] = allocations[index] / 100;
     });
     result[nation] = normalized;
   }
