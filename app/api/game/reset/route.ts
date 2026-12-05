@@ -23,16 +23,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Cannot reset while a turn is processing. Wait for processing to finish.' }, { status: 409 });
   }
 
-  const {
-    confirm,
-    startYear = 2032,
-    openBidding = false,
-    biddingClosesAt,        // unix ms timestamp, optional
-    keepSettings = true,    // preserve contentMode, joinPassword, theme
-  } = await req.json();
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'A valid reset request is required.' }, { status: 400 });
+  }
+  const confirm = body.confirm;
+  const startYear = body.startYear ?? 2032;
+  const openBidding = body.openBidding ?? false;
+  const biddingClosesAt = body.biddingClosesAt; // optional Unix millisecond timestamp
+  const keepSettings = body.keepSettings ?? true;
 
   if (confirm !== 'RESET') {
     return NextResponse.json({ error: 'Confirmation string must be exactly "RESET"' }, { status: 400 });
+  }
+  if (!Number.isInteger(startYear) || startYear < 1) {
+    return NextResponse.json({ error: 'Starting year must be a positive whole number.' }, { status: 400 });
+  }
+  if (typeof openBidding !== 'boolean' || typeof keepSettings !== 'boolean') {
+    return NextResponse.json({ error: 'openBidding and keepSettings must be true or false.' }, { status: 400 });
+  }
+  if (biddingClosesAt !== undefined && (
+    typeof biddingClosesAt !== 'number' || !Number.isFinite(biddingClosesAt) || biddingClosesAt <= Date.now()
+  )) {
+    return NextResponse.json({ error: 'biddingClosesAt must be a future Unix millisecond timestamp.' }, { status: 400 });
   }
 
   // ── Collect existing data needed to build the full delete list ───────────
