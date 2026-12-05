@@ -129,6 +129,11 @@ Rules:
   ]);
   const allowedStatuses = new Set(['active', 'neutral', 'contested', 'ungoverned', 'eliminated']);
   for (const [country, rawTerritory] of Object.entries(parsed.territories)) {
+    // This endpoint edits existing map entries; new countries must be added
+    // through an explicit scenario/map setup path, not invented by the AI.
+    if (!Object.prototype.hasOwnProperty.call(currentTerritories, country)) {
+      return NextResponse.json({ error: `Unknown territory "${country}". No map changes were saved.` }, { status: 400 });
+    }
     if (!country.trim() || !rawTerritory || typeof rawTerritory !== 'object' || Array.isArray(rawTerritory)) {
       return NextResponse.json({ error: `Invalid territory entry for "${country}". No map changes were saved.` }, { status: 400 });
     }
