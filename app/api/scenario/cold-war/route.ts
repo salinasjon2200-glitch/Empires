@@ -52,14 +52,11 @@ export async function GET(req: NextRequest) {
 
   const effectiveInfluence = normalizeColdWarInfluenceMap(influence);
   const effectiveStats = normalizeColdWarStats(storedStats);
-  if (JSON.stringify(effectiveStats) !== JSON.stringify(storedStats ?? null)) await dbSet(k('scenario:stats'), effectiveStats);
-  if (JSON.stringify(effectiveInfluence) !== JSON.stringify(influence ?? null)) {
-    await dbSet(k('scenario:influence'), effectiveInfluence);
-  }
+  // GET is deliberately read-only: normalize legacy data for display without
+  // mutating stored game state while players are viewing the map.
   const effectiveState = scenarioState
     ? reconcileColdWarInfluenceState(scenarioState as unknown as import('@/lib/engine/cold-war').ColdWarState, effectiveInfluence)
     : scenarioState;
-  if (effectiveState) await dbSet(k('scenario:state'), effectiveState);
 
   return NextResponse.json({
     scenario: COLD_WAR_1949_SCENARIO,
