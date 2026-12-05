@@ -1222,7 +1222,7 @@ async function runAlerts(targetYear: number) {
       </p>
       <p className="text-xs mt-0.5" style={{ color: 'var(--text2)' }}>
         Reads the Perfect Knowledge document and identifies GM panel actions:
-        eliminations, merges, renames, password resets.
+        eliminations, leadership/password issues, and other GM follow-up.
       </p>
     </div>
 
