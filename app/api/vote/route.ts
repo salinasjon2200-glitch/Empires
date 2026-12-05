@@ -13,9 +13,6 @@ function sessionMatchesGame(session: { gameId?: string }, gameId: string): boole
 export async function GET(req: NextRequest) {
   const gameId = getGameId(req);
   const k = gk(gameId);
-  if (await dbGet(k('turn:process-lock'))) {
-    return NextResponse.json({ error: 'Theme voting cannot be finalized while a turn is processing.' }, { status: 409 });
-  }
   const votes = await dbGet<ThemeVote>(k('vote:theme')) ?? {};
   const tally = { 'dark-military': 0, 'clean-modern': 0 };
   for (const v of Object.values(votes)) {
@@ -68,6 +65,9 @@ export async function PUT(req: NextRequest) {
   }
 
   const k = gk(getGameId(req));
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Theme voting cannot be finalized while a turn is processing.' }, { status: 409 });
+  }
   const votes = await dbGet<ThemeVote>(k('vote:theme')) ?? {};
   const tally = { 'dark-military': 0, 'clean-modern': 0 };
   for (const v of Object.values(votes)) {
