@@ -11,6 +11,9 @@ export async function POST(req: NextRequest) {
 
   const gameId = getGameId(req);
   const k = gk(gameId);
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot change map colors while a turn is processing.' }, { status: 409 });
+  }
 
   const { empire, color } = await req.json();
   if (!empire?.trim()) return NextResponse.json({ error: 'Missing empire' }, { status: 400 });
