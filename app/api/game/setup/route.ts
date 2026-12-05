@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { dbGet, dbSet } from '@/lib/db';
+import { dbGet, dbSet, dbDel } from '@/lib/db';
 import { hashPassword } from '@/lib/auth';
 import { extractGMToken } from '@/lib/auth';
 import { Player, GameState, TerritoryMap } from '@/lib/types';
