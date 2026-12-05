@@ -18,10 +18,22 @@ export async function GET(req: NextRequest) {
   if (gameState?.scenarioId && gameState.scenarioId !== 'main') {
     return NextResponse.json({ error: 'Neutral influence editing is only available in the main scenario.' }, { status: 409 });
   }
-  const stored = await dbGet<Record<string, Partial<Record<MainBlocName, number>>>>(k('scenario:main-influence'));
+  const [stored, players] = await Promise.all([
+    dbGet<Record<string, Partial<Record<MainBlocName, number>>>>(k('scenario:main-influence')),
+    dbGet<Player[]>(k('game:players')),
+  ]);
   const influence = normalizeMainNeutralInfluence(stored);
+  const eliminatedEmpires = new Set((players ?? []).filter(player => player.status === 'eliminated').map(player => player.empire));
   const dominance = Object.fromEntries(
-    Object.entries(influence).map(([nation, shares]) => [nation, getDominantNeutralInfluence(shares)]),
+    Object.entries(influence).map(([nation, shares]) => [
+      nation,
+      getDominantNeutralInfluence(Object.fromEntries(
+        Object.entries(shares).map(([bloc, percentage]) => [
+          bloc,
+          eliminatedEmpires.has(bloc) ? 0 : percentage,
+        ]),
+      ) as Partial<Record<MainBlocName, number>>),
+    ]),
   );
   return NextResponse.json({ influence, dominance, startingInfluence: MAIN_NEUTRAL_STARTING_INFLUENCE });
 }
