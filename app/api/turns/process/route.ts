@@ -900,7 +900,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           const activeCapabilities = Object.fromEntries(
             Object.entries(updated.capabilities).filter(([bloc]) => activeEmpireNames.has(bloc)),
           ) as typeof updated.capabilities;
-          const winner = gameState?.scenarioId === 'main'
+          const winner = (!gameState?.scenarioId || gameState.scenarioId === 'main')
             ? Object.keys(activeCapabilities).find((bloc) => hasWonByCapability(bloc, activeCapabilities)) ?? null
             : null;
           let victoryReason = state.mainGameVictoryReason;
