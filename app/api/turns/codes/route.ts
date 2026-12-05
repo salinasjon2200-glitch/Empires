@@ -25,6 +25,9 @@ async function getCurrentTurn(req: NextRequest) {
 export async function GET(req: NextRequest) {
   if (!extractGMToken(req)) return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
   const { k, year, turnId } = await getCurrentTurn(req);
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Turn codes cannot be changed while a turn is processing.' }, { status: 409 });
+  }
   const codes = await dbGet<TurnCodes>(k(`turn:${turnId}:codes`)) ?? {};
   return NextResponse.json({ codes, year, turnId });
 }
