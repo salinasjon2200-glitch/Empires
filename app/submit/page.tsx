@@ -21,8 +21,8 @@ export default function SubmitPage() {
   const [currentSeason, setCurrentSeason] = useState<string | null>(null);
   const turnIdRef = useRef<number | null>(null);
   type SlotDraft = { slotId: string; text: string; priority: number };
-  const controlledTerritories = Object.entries(territories as Record<string, { empire?: string }>)
-    .filter(([, territory]) => territory.empire === session?.empireName)
+  const controlledTerritories = Object.entries(territories as Record<string, { empire?: string; status?: string }>)
+    .filter(([, territory]) => territory.empire === session?.empireName && territory.status === 'active')
     .map(([name]) => name);
   const slotDefinitions = getActionSlotsForBloc(session?.empireName ?? '', controlledTerritories, scenarioId);
   const emptySlots = (definitions = slotDefinitions): SlotDraft[] =>
