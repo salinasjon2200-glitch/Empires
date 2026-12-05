@@ -45,7 +45,7 @@ useEffect(() => {
     e.preventDefault();
     if (!selected || !password) return;
     const gameId = getSelectedGameId();
-    if (gameId) document.cookie = `empires-game=${encodeURIComponent(gameId)}; path=/; SameSite=Lax`;
+    if (gameId) document.cookie = `empires-game=${encodeURIComponent(gameId)}; path=/; max-age=31536000; samesite=lax`;
     setLoading(true);
     setError('');
     try {
@@ -58,7 +58,7 @@ useEffect(() => {
         const data = await r.json();
         if (!r.ok) { setError('Invalid GM password'); return; }
         localStorage.setItem('empires-gm', data.gmToken);
-        if (gameId) document.cookie = `empires-game=${encodeURIComponent(gameId)}; path=/; SameSite=Lax`;
+        if (gameId) document.cookie = `empires-game=${encodeURIComponent(gameId)}; path=/; max-age=31536000; samesite=lax`;
         router.push('/gm');
       } else {
         const loginUrl = gameId ? `/api/auth/empire-login?game=${encodeURIComponent(gameId)}` : '/api/auth/empire-login';
