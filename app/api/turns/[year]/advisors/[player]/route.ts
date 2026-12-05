@@ -19,8 +19,19 @@ export async function GET(req: NextRequest, { params }: { params: { year: string
     if (!token) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     const session = await getSession(token);
     if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    if (session.gameId ? session.gameId !== gameId : gameId !== 's2') {
+      return NextResponse.json({ error: 'Session belongs to another game' }, { status: 403 });
+    }
     if (session.playerName.toLowerCase() !== playerName.toLowerCase()) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
+    }
+    const players = await dbGet<import('@/lib/types').Player[]>(k('game:players')) ?? [];
+    const requestingPlayer = players.find(
+      player => player.name.toLowerCase() === session.playerName.toLowerCase() &&
+        player.empire === session.empireName,
+    );
+    if (!requestingPlayer) {
+      return NextResponse.json({ error: 'Player is no longer registered in this game.' }, { status: 403 });
     }
   }
 
