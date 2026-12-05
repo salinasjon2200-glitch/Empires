@@ -109,7 +109,7 @@ export async function POST(req: NextRequest) {
 
     const territoryMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
     const controlledTerritories = Object.entries(territoryMap)
-      .filter(([, territory]) => territory.empire === session.empireName)
+      .filter(([, territory]) => territory.empire === session.empireName && territory.status === 'active')
       .map(([territory]) => territory);
     const slotDefinitions = getActionSlotsForBloc(session.empireName, controlledTerritories, state?.scenarioId ?? 'main');
     const validation = validateActionSubmission(body, slotDefinitions, session.empireName);
