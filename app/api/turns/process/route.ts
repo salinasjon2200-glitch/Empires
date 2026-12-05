@@ -1239,7 +1239,7 @@ export async function POST(req: NextRequest) {
   const gameId = getGameId(req);
   const k = gk(gameId);
   let processLockKey: string | null = null;
-  if (!['pk', 'news', 'advisors'].includes(phase)) {
+  if (!['pk', 'news', 'advisors', 'pk-regen', 'map-gen'].includes(phase)) {
     return NextResponse.json({ error: 'Unknown processing phase.' }, { status: 400 });
   }
   if (phase === 'pk') {
