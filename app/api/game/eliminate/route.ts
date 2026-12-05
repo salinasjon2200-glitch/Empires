@@ -15,6 +15,9 @@ export async function POST(req: NextRequest) {
   if (!extractGMToken(req)) {
     return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
   }
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot eliminate an empire while a turn is processing.' }, { status: 409 });
+  }
 
   const { empireName, year } = await req.json();
   if (!empireName) return NextResponse.json({ error: 'empireName required' }, { status: 400 });
