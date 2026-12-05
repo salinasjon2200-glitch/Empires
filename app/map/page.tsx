@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 
 const LegacyMap = dynamic(() => import('./MapInner'), { ssr: false });
 const MainGameMap = dynamic(() => import('./MainGameMap'), { ssr: false });
+const ScenarioMap = dynamic(() => import('./ScenarioMap'), { ssr: false });
 
 export default function MapPage() {
   const [scenario, setScenario] = useState<string | null>(null);
@@ -18,5 +19,7 @@ export default function MapPage() {
   }, []);
 
   if (!loaded) return <div className="min-h-screen flex items-center justify-center">Loading strategic map…</div>;
-  return scenario === 'main' ? <MainGameMap /> : <LegacyMap />;
+  if (scenario === 'main') return <MainGameMap />;
+  if (scenario === 'wwii-1941' || scenario === 'cold-war-1949') return <ScenarioMap scenario={scenario} />;
+  return <LegacyMap />;
 }
