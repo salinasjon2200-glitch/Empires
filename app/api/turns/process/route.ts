@@ -1264,7 +1264,7 @@ export async function POST(req: NextRequest) {
         );
       }
     }
-    processLockKey = k(`turn:${processingTurnId}:process-lock`);
+    processLockKey = k('turn:process-lock');
     const acquired = await dbSetNX(processLockKey, { startedAt: Date.now() }, 900);
     if (!acquired) {
       processLockKey = null;
