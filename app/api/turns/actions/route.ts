@@ -31,6 +31,15 @@ export async function GET(req: NextRequest) {
   if (session.gameId ? session.gameId !== gameId : gameId !== 's2') {
     return NextResponse.json({ error: 'Session belongs to another game' }, { status: 403 });
   }
+  const registeredPlayer = await dbGet<Player[]>(k('game:players')) ?? [];
+  const sessionPlayerExists = registeredPlayer.some(player =>
+    player.empire === session.empireName &&
+    (player.name === session.playerName ||
+      (session.isMergedLeader && player.leaders?.some(leader => leader.name === session.playerName))),
+  );
+  if (!sessionPlayerExists) {
+    return NextResponse.json({ error: 'This player is no longer registered in the selected game.' }, { status: 403 });
+  }
 
   if (session.isMergedLeader) {
     const leaderActions = await dbGet<Record<string, string>>(k(`turn:${turnId}:leader-actions:${session.empireName}`)) ?? {};
