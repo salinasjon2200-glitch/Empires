@@ -64,11 +64,9 @@ export default function ScenarioMap({ scenario }: { scenario: ScenarioMapId }) {
       } else {
         const gmPassword = localStorage.getItem('empires-gm');
         const sessionToken = localStorage.getItem('empires-session');
-        const authHeaders = gmPassword
-          ? { Authorization: 'Bearer ' + gmPassword }
-          : sessionToken
-            ? { Authorization: 'Bearer ' + sessionToken }
-            : {};
+        const authHeaders: Record<string, string> = {};
+        if (gmPassword) authHeaders.Authorization = 'Bearer ' + gmPassword;
+        else if (sessionToken) authHeaders.Authorization = 'Bearer ' + sessionToken;
         const [scenarioResponse, mapResponse] = await Promise.all([
           fetch('/api/scenario/cold-war', { headers: authHeaders, cache: 'no-store' }),
           fetch('/api/map/territories', { cache: 'no-store' }),
