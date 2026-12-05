@@ -166,9 +166,11 @@ Rules:
   // Keep player territory lists synchronized with active ownership only.
   const updatedPlayers = players.map(p => ({
     ...p,
-    territories: Object.entries(mergedTerritories)
-      .filter(([, t]) => t.empire === p.empire && t.status === 'active')
-      .map(([country]) => country),
+    territories: p.status === 'active'
+      ? Object.entries(mergedTerritories)
+          .filter(([, t]) => t.empire === p.empire && t.status === 'active')
+          .map(([country]) => country)
+      : [],
   }));
   await dbSet(k('game:players'), updatedPlayers);
 
