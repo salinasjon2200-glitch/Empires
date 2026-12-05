@@ -52,7 +52,7 @@ Examples of changes you might make:
 - Territorial transfer: update the "empire" and "leader" fields for affected countries
 - Color change: update the "color" hex for ALL territories belonging to the named empire. If asked for "brighter", pick a visibly brighter variant of the current color. If asked for a general color (e.g. "green"), pick a vivid appropriate hex.
 - Status change: set "status" to "contested" or "ungoverned"
-- Leader/empire rename: update "leader" or "empire" fields
+- Leader change: update the "leader" field for the affected empire; never change the empire name
 
 Output ONLY a \`\`\`json ... \`\`\` block containing the COMPLETE updated territory map with ALL existing territories included (modified or not):
 \`\`\`json
