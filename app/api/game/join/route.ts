@@ -6,6 +6,7 @@ import { Player, GameState, TerritoryMap } from '@/lib/types';
 import { PLAYER_COLORS } from '@/lib/constants';
 import { BLOC_FACTIONS } from '@/lib/game-data/factions';
 import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
+import { COLD_WAR_1949_SCENARIO } from '@/lib/game-data/cold-war-1949';
 import { getGameId, gk } from '@/lib/game';
 
 export const dynamic = 'force-dynamic';
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest) {
   const previousMap = { ...existingMap };
   const factionTerritories = coldWar ? [empire] : wwii ? (WWII_1941_SCENARIO.startingTerritories[empire as keyof typeof WWII_1941_SCENARIO.startingTerritories] ?? []) : Array.from(new Set([...(BLOC_FACTIONS[empire]?.memberStates ?? []), ...Object.entries(existingMap).filter(([, territory]) => territory.empire === empire && territory.status === 'active').map(([country]) => country)]));
   const factionColor = factionTerritories.map(country => existingMap[country]?.color).find(Boolean);
-  const color = (wwii ? WWII_1941_SCENARIO.colors[empire] : factionColor) ?? PLAYER_COLORS[players.length % PLAYER_COLORS.length];
+  const color = (coldWar ? COLD_WAR_1949_SCENARIO.colors[empire as 'USA' | 'USSR'] : wwii ? WWII_1941_SCENARIO.colors[empire] : factionColor) ?? PLAYER_COLORS[players.length % PLAYER_COLORS.length];
   const player: Player = { name: name.trim(), empire, email: typeof email === 'string' && email.trim() ? email.trim() : undefined, passwordHash: await hashPassword(password), color, status: 'active', joinedYear: state.currentYear ?? (coldWar ? 1949 : 2029), territories: factionTerritories };
   players.push(player);
   const joinedCount = players.length;
