@@ -16,11 +16,13 @@ export default function JoinPage() {
     if(!name.trim()||!password.trim()||!joinCode.trim()){setError('Please fill in your name, password, and join code.');return;}
     if(!gameId||!game){setError('Choose a game before joining.');return;}
     setLoading(true);setError('');
+    document.cookie = `empires-game=${encodeURIComponent(gameId)}; path=/; SameSite=Lax`;
     try{
       const r=await fetch(`/api/game/join?game=${encodeURIComponent(gameId)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'register',name,password,email,joinCode,...(game.scenarioId==='cold-war-1949'&&game.playersJoined===0?{empire:faction}:{})})});
       const d=await r.json();
       if(!r.ok){setError(d.error??'Registration failed.');setLoading(false);return;}
-      localStorage.setItem('empires-player',JSON.stringify({playerName:d.name,empireName:d.empire,color:d.color,sessionToken:d.sessionToken,status:'active'}));
+      localStorage.setItem('empires-session', d.sessionToken);
+      localStorage.setItem('empires-player',JSON.stringify({playerName:d.name,empireName:d.empire,color:d.color,sessionToken:d.sessionToken,status:'active',gameId}));
       setJoined({empire:d.empire,color:d.color,gameFull:d.gameFull});
     }catch{setError('Could not reach the server. Please try again.');}
     setLoading(false);
