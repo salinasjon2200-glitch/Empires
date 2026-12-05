@@ -20,16 +20,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Cannot eliminate an empire while a turn is processing.' }, { status: 409 });
   }
 
-  const { empireName, year } = await req.json();
-  if (!empireName) return NextResponse.json({ error: 'empireName required' }, { status: 400 });
+  const body = await req.json().catch(() => null);
+  const empireName = typeof body?.empireName === 'string' ? body.empireName.trim() : '';
+  const year = body?.year;
+  if (!empireName) return NextResponse.json({ error: 'A valid empireName is required.' }, { status: 400 });
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
   const idx = players.findIndex(p => p.empire.toLowerCase() === empireName.toLowerCase());
   if (idx === -1) return NextResponse.json({ error: 'Empire not found' }, { status: 404 });
+  if (players[idx].status === 'eliminated') {
+    return NextResponse.json({ error: 'This empire has already been eliminated.' }, { status: 409 });
+  }
 
   // Use the simulation year, not the server's real-world calendar year.
   const gameState = await dbGet<GameState>(k('game:state'));
-  const eliminatedYear = Number.isInteger(year) ? year : gameState?.currentYear ?? new Date().getFullYear();
+  const eliminatedYear = Number.isInteger(year) && year > 0
+    ? year
+    : gameState?.currentYear ?? new Date().getFullYear();
   players[idx].status = 'eliminated';
   players[idx].eliminatedYear = eliminatedYear;
   players[idx].territories = [];
