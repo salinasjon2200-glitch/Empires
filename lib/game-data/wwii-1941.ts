@@ -17,12 +17,12 @@ export const WWII_1941_SCENARIO = {
     // assigns aligned dominions/colonies to the UK and China to the USA per
     // the scenario's player/faction rules; sub-national regions are not
     // represented as separate map polygons.
-    USA: ['United States','China','Philippines','Puerto Rico'],
+    USA: ['United States','China','Philippines','Puerto Rico','Greenland'],
     UK: [
-      'United Kingdom','Canada','Australia','New Zealand','South Africa','India','Pakistan','Bangladesh','Sri Lanka','Myanmar',
+      'United Kingdom','Canada','Australia','New Zealand','South Africa','India','Pakistan','Bangladesh','Sri Lanka','Myanmar','Iceland',
       'Egypt','Sudan','Kenya','Uganda','Tanzania','Nigeria','Ghana','Sierra Leone','Gambia',
       'Somalia','Iraq','Kuwait','Palestine','Jordan','Cyprus','Malta','Gibraltar','Hong Kong',
-      'Malaysia','Singapore','Brunei','Fiji','Jamaica','Bahamas','Barbados','Trinidad and Tobago','Belize','Guyana',
+      'Malaysia','Singapore','Brunei','Indonesia','New Guinea','Solomon Islands','Fiji','Jamaica','Bahamas','Barbados','Trinidad and Tobago','Belize','Guyana',
       // French colonial possessions are assigned to the UK/Allied bloc by this scenario rule.
       'Algeria','Morocco','Tunisia','Mauritania','Senegal','Mali','Niger','Chad','Ivory Coast',
       'Benin','Burkina Faso','Guinea','Cameroon','Gabon','Republic of Congo',
