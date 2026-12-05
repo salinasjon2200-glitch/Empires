@@ -82,16 +82,16 @@ export async function POST(req: NextRequest, { params }: { params: { year: strin
 
   const map = await dbGet<import('@/lib/types').TerritoryMap>(k('map:territories')) ?? {};
   const playerTerritories = Object.entries(map)
-    .filter(([, t]) => t.empire === player.empire)
+    .filter(([, t]) => t.empire === player.empire && t.status === 'active')
     .map(([c]) => c)
     .join(', ') || 'None';
 
   const publicSummary = summary?.publicSummary ?? '';
   const scenarioContext = gameState?.scenarioId === 'wwii-1941'
-    ? 'Scenario: World War II, 1941. Use period-appropriate military, economic, and diplomatic realities; do not introduce post-1941 technology or institutions.'
+    ? `Scenario: World War II. Analyze archived turn ${year}; use period-appropriate military, economic, and diplomatic realities and do not introduce post-1941 technology or institutions.`
     : gameState?.scenarioId === 'cold-war-1949'
-      ? 'Scenario: Cold War beginning in 1949. Use historically appropriate early-Cold-War realities and only technology available in the selected year.'
-      : 'Scenario: modern-era grand strategy. Use the current year and the game’s established canon.';
+      ? `Scenario: Cold War. Analyze archived year ${year}; use historically appropriate realities and only technology available in that year.`
+      : `Scenario: modern-era grand strategy. Analyze archived year ${year} using the game’s established canon.`;
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
