@@ -126,14 +126,22 @@ export default function MainGameMap() {
               {isGM && <input aria-label={bloc + ' influence'} className="w-full" type="range" min="0" max="100" step="1" value={current?.[bloc] ?? 0} onChange={event => {
                 const next = Number(event.target.value);
                 const others = BLOCS.filter(item => item !== bloc);
-                const oldOthersTotal = others.reduce((sum, item) => sum + (current?.[item] ?? 0), 0);
+                const weights = others.map(item => Math.max(0, current?.[item] ?? 0));
+                const weightTotal = weights.reduce((sum, value) => sum + value, 0);
                 const remainder = 100 - next;
+                const exactShares = weights.map(weight =>
+                  weightTotal > 0 ? (weight / weightTotal) * remainder : remainder / others.length,
+                );
+                const allocations = exactShares.map(value => Math.floor(value));
+                let unassigned = remainder - allocations.reduce((sum, value) => sum + value, 0);
+                const fractionalOrder = exactShares
+                  .map((value, index) => ({ index, fraction: value - Math.floor(value) }))
+                  .sort((a, b) => b.fraction - a.fraction);
+                for (let index = 0; index < unassigned; index++) {
+                  allocations[fractionalOrder[index % fractionalOrder.length].index]++;
+                }
                 const updated = { ...current, [bloc]: next } as Record<MainBlocName, number>;
-                let assigned = 0;
-                others.forEach((item, index) => {
-                  updated[item] = index === others.length - 1 ? remainder - assigned : oldOthersTotal > 0 ? Math.round((current[item] / oldOthersTotal) * remainder) : Math.floor(remainder / others.length);
-                  assigned += updated[item];
-                });
+                others.forEach((item, index) => { updated[item] = allocations[index]; });
                 setInfluence(previous => ({ ...previous, [selected]: updated }));
               }} />}
             </div>
