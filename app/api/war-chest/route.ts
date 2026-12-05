@@ -1,18 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet } from '@/lib/db';
 import { extractGMToken } from '@/lib/auth';
-import { WarChest, Player } from '@/lib/types';
+import { WarChest, Player, GameInstance } from '@/lib/types';
 import { getGameId, gk } from '@/lib/game';
 
 export const dynamic = 'force-dynamic';
+
+async function getWarChestThreshold(gameId: string, k: (key: string) => string): Promise<number> {
+  const [players, games] = await Promise.all([
+    dbGet<Player[]>(k('game:players')),
+    dbGet<GameInstance[]>('games:index'),
+  ]);
+  const game = (games ?? []).find(entry => entry.id === gameId);
+  const perPlayer = typeof game?.warChestPerPlayer === 'number' &&
+    Number.isFinite(game.warChestPerPlayer) && game.warChestPerPlayer >= 0
+    ? game.warChestPerPlayer
+    : 0.25;
+  return (players ?? []).filter(player => player.status === 'active').length * perPlayer;
+}
 
 export async function GET(req: NextRequest) {
   const gameId = getGameId(req);
   const k = gk(gameId);
 
-  const players = await dbGet<Player[]>(k('game:players')) ?? [];
-  const activePlayers = players.filter(p => p.status === 'active');
-  const threshold = activePlayers.length * 0.25;
+  const threshold = await getWarChestThreshold(gameId, k);
 
   const chest = await dbGet<WarChest>(k('war:chest')) ?? {
     balance: 0,
@@ -23,7 +34,10 @@ export async function GET(req: NextRequest) {
   };
 
   // Always recalculate threshold in case player count changed
-  chest.threshold = threshold;
+  if (chest.threshold !== threshold) {
+    chest.threshold = threshold;
+    await dbSet(k('war:chest'), chest);
+  }
 
   return NextResponse.json({ warChest: chest });
 }
@@ -40,8 +54,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Amount must be a finite number greater than zero.' }, { status: 400 });
   }
 
-  const players = await dbGet<Player[]>(k('game:players')) ?? [];
-  const threshold = players.filter(p => p.status === 'active').length * 0.25;
+  const threshold = await getWarChestThreshold(gameId, k);
 
   const chest = await dbGet<WarChest>(k('war:chest')) ?? {
     balance: 0,
@@ -78,8 +91,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Amount must be a finite number greater than zero.' }, { status: 400 });
   }
 
-  const players = await dbGet<Player[]>(k('game:players')) ?? [];
-  const threshold = players.filter(p => p.status === 'active').length * 0.25;
+  const threshold = await getWarChestThreshold(gameId, k);
 
   const chest = await dbGet<WarChest>(k('war:chest')) ?? {
     balance: 0, threshold, contributions: [], lastTurnCost: 0, lastUpdated: Date.now(),
@@ -112,8 +124,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Cost must be a finite, non-negative number.' }, { status: 400 });
   }
 
-  const players = await dbGet<Player[]>(k('game:players')) ?? [];
-  const threshold = players.filter(p => p.status === 'active').length * 0.25;
+  const threshold = await getWarChestThreshold(gameId, k);
 
   const chest = await dbGet<WarChest>(k('war:chest')) ?? {
     balance: 0, threshold, contributions: [], lastTurnCost: 0, lastUpdated: Date.now(),
