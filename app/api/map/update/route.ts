@@ -168,8 +168,6 @@ Rules:
     };
   }
 
-  await dbSet(k('map:territories'), mergedTerritories);
-
   // Keep player territory lists synchronized with active ownership only.
   const updatedPlayers = players.map(p => ({
     ...p,
@@ -179,7 +177,20 @@ Rules:
           .map(([country]) => country)
       : [],
   }));
-  await dbSet(k('game:players'), updatedPlayers);
+  try {
+    await dbSet(k('map:territories'), mergedTerritories);
+    await dbSet(k('game:players'), updatedPlayers);
+  } catch (writeError) {
+    const rollbackErrors: unknown[] = [];
+    try { await dbSet(k('map:territories'), currentTerritories); } catch (error) { rollbackErrors.push(error); }
+    try { await dbSet(k('game:players'), players); } catch (error) { rollbackErrors.push(error); }
+    console.error('AI map update failed; rollback errors:', { writeError, rollbackErrors });
+    return NextResponse.json({
+      error: rollbackErrors.length
+        ? 'Map update failed and automatic cleanup was incomplete. Ask the GM to inspect the game.'
+        : 'Map update failed. The previous map and player records were restored.',
+    }, { status: 500 });
+  }
 
   return NextResponse.json({ ok: true, territories: mergedTerritories });
 }
