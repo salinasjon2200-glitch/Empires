@@ -74,7 +74,7 @@ const COUNTRY_NAME_MAP: Record<string, string> = {
 
 // Atlas countries that belong to a larger scenario region. Exact country keys
 // are always preferred, so this only activates for region-based scenarios.
-const REGION_TERRITORY_ALIASES: Record<string, string> = {
+const REGION_TERRITORY_ALIASES: Record<string, string | string[]> = {
   'United Kingdom': 'Great Britain',
   'Gibraltar': 'Great Britain',
   'Iran': 'Persia',
@@ -83,17 +83,17 @@ const REGION_TERRITORY_ALIASES: Record<string, string> = {
   'Georgia': 'USSR', 'Armenia': 'USSR', 'Azerbaijan': 'USSR',
   'Kazakhstan': 'USSR', 'Uzbekistan': 'USSR', 'Turkmenistan': 'USSR',
   'Kyrgyzstan': 'USSR', 'Tajikistan': 'USSR', 'Moldova': 'USSR',
-  'Poland': 'Eastern Europe', 'Czechia': 'Eastern Europe',
-  'Czech Republic': 'Eastern Europe', 'Slovakia': 'Eastern Europe',
+  'Poland': 'Eastern Europe', 'Czechia': ['Czechoslovakia', 'Eastern Europe'],
+  'Czech Republic': ['Czechoslovakia', 'Eastern Europe'], 'Slovakia': ['Czechoslovakia', 'Eastern Europe'],
   'Hungary': 'Eastern Europe', 'Romania': 'Eastern Europe', 'Bulgaria': 'Eastern Europe',
   'Spain': 'Spain/Portugal', 'Portugal': 'Spain/Portugal',
   'Italy': 'Italian Peninsula', 'San Marino': 'Italian Peninsula', 'Vatican City': 'Italian Peninsula',
-  'Serbia': 'Yugoslavia', 'Croatia': 'Yugoslavia', 'Bosnia': 'Yugoslavia',
-  'Slovenia': 'Yugoslavia', 'Montenegro': 'Yugoslavia', 'North Macedonia': 'Yugoslavia',
+  'Serbia': ['Yugoslavia', 'West Balkans'], 'Croatia': ['Yugoslavia', 'West Balkans'], 'Bosnia': ['Yugoslavia', 'West Balkans'],
+  'Slovenia': ['Yugoslavia', 'West Balkans'], 'Montenegro': ['Yugoslavia', 'West Balkans'], 'North Macedonia': ['Yugoslavia', 'West Balkans'],
   'Albania': 'West Balkans',
-  'Myanmar': 'S.E. Asia', 'Thailand': 'S.E. Asia', 'Laos': 'S.E. Asia',
-  'Cambodia': 'S.E. Asia', 'Malaysia': 'S.E. Asia', 'Singapore': 'S.E. Asia', 'Brunei': 'S.E. Asia',
-  'Indonesia': 'Indonesian Islands',
+  'Myanmar': ['Burma', 'S.E. Asia'], 'Thailand': 'S.E. Asia', 'Laos': ['French Indochina', 'S.E. Asia'],
+  'Cambodia': ['French Indochina', 'S.E. Asia'], 'Malaysia': ['Malaya', 'S.E. Asia'], 'Singapore': 'S.E. Asia', 'Brunei': 'S.E. Asia',
+  'Indonesia': ['Dutch East Indies', 'Indonesian Islands'],
   'Australia': 'Australia/New Zealand', 'New Zealand': 'Australia/New Zealand',
   'Belize': 'Central America', 'Costa Rica': 'Central America', 'El Salvador': 'Central America',
   'Guatemala': 'Central America', 'Honduras': 'Central America', 'Nicaragua': 'Central America',
@@ -111,12 +111,12 @@ const REGION_TERRITORY_ALIASES: Record<string, string> = {
   'Senegal': 'West Africa', 'Sierra Leone': 'West Africa', 'Togo': 'West Africa',
   'Burundi': 'East Africa', 'Djibouti': 'East Africa', 'Eritrea': 'East Africa',
   'Ethiopia': 'East Africa', 'Kenya': 'East Africa', 'Rwanda': 'East Africa',
-  'Somalia': 'East Africa', 'South Sudan': 'East Africa', 'Sudan': 'East Africa',
+  'Somalia': ['Somaliland', 'East Africa'], 'South Sudan': 'East Africa', 'Sudan': 'East Africa',
   'Tanzania': 'East Africa', 'Uganda': 'East Africa',
   'Botswana': 'South Africa', 'Eswatini': 'South Africa', 'Lesotho': 'South Africa',
   'Madagascar': 'South Africa', 'Malawi': 'South Africa', 'Mozambique': 'South Africa',
   'Namibia': 'South Africa', 'South Africa': 'South Africa', 'Zambia': 'South Africa', 'Zimbabwe': 'South Africa',
-  'Vietnam': 'Vietnam',
+  'Vietnam': ['French Indochina', 'Vietnam'],
   'Germany': 'Germany',
 };
 
@@ -133,8 +133,10 @@ function matchCountry(geoName: string, geoId: number, territories: TerritoryMap 
   const candidates = [m49Name, geoName, mapped, ...aliases].filter((value): value is string => !!value);
   for (const candidate of candidates) {
     if (Object.prototype.hasOwnProperty.call(territories, candidate)) return candidate;
-    const regionKey = REGION_TERRITORY_ALIASES[candidate];
-    if (regionKey && Object.prototype.hasOwnProperty.call(territories, regionKey)) return regionKey;
+    const regionAliases = REGION_TERRITORY_ALIASES[candidate];
+    const regionKeys = Array.isArray(regionAliases) ? regionAliases : regionAliases ? [regionAliases] : [];
+    const matchingRegion = regionKeys.find(regionKey => Object.prototype.hasOwnProperty.call(territories, regionKey));
+    if (matchingRegion) return matchingRegion;
   }
   const normalizedCandidates = new Set(candidates.map(value => value.toLowerCase().replace(/[^a-z0-9]/g, '')));
   for (const key of Object.keys(territories)) {
