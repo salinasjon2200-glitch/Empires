@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { dbGet, dbSet } from '@/lib/db';
+import { dbGet, dbSet, dbDel } from '@/lib/db';
 import { TerritoryMap, Player, GameState } from '@/lib/types';
 import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
 import { getGameId, gk } from '@/lib/game';
@@ -55,15 +55,31 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Cannot edit territories while a turn is processing.' }, { status: 409 });
   }
 
-  const { country, empire, leader, color, status } = await req.json();
-  if (!country) return NextResponse.json({ error: 'Missing country' }, { status: 400 });
+  const body = await req.json().catch(() => null);
+  const country = typeof body?.country === 'string' ? body.country.trim() : '';
+  const empire = typeof body?.empire === 'string' ? body.empire.trim() : '';
+  const leader = typeof body?.leader === 'string' ? body.leader.trim() : '';
+  const color = typeof body?.color === 'string' ? body.color : '';
+  const status = body?.status;
+  const allowedStatuses = new Set(['active', 'neutral', 'contested', 'ungoverned', 'remove']);
+  if (!country) return NextResponse.json({ error: 'A valid country name is required.' }, { status: 400 });
+  if (typeof status !== 'string' || !allowedStatuses.has(status)) {
+    return NextResponse.json({ error: 'Invalid territory status.' }, { status: 400 });
+  }
+  if (status === 'active' && (!empire || !/^#[0-9a-fA-F]{6}$/.test(color))) {
+    return NextResponse.json({ error: 'An active territory needs an assigned empire and valid color.' }, { status: 400 });
+  }
 
   const gameState = await dbGet<GameState>(k('game:state'));
   const simulationYear = gameState?.currentYear ?? new Date().getFullYear();
-  const territories = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
-  const players = await dbGet<Player[]>(k('game:players')) ?? [];
-  if (status === 'active' && players.some(player => player.empire === empire && player.status === 'eliminated')) {
-    return NextResponse.json({ error: 'Cannot assign territory to an eliminated empire.' }, { status: 400 });
+  const [previousTerritories, previousPlayers] = await Promise.all([
+    dbGet<TerritoryMap>(k('map:territories')),
+    dbGet<Player[]>(k('game:players')),
+  ]);
+  const territories = previousTerritories ?? {};
+  const players = previousPlayers ?? [];
+  if (status === 'active' && !players.some(player => player.empire === empire && player.status === 'active')) {
+    return NextResponse.json({ error: 'Choose an active empire registered in this game.' }, { status: 400 });
   }
 
   if (status === 'remove') {
@@ -76,19 +92,56 @@ export async function POST(req: NextRequest) {
       status: 'neutral',
       since: simulationYear,
     };
+  } else if (status === 'contested') {
+    territories[country] = {
+      empire: 'Contested',
+      leader: '',
+      color: '#6b7280',
+      status: 'contested',
+      since: simulationYear,
+    };
+  } else if (status === 'ungoverned') {
+    territories[country] = {
+      empire: 'Ungoverned',
+      leader: '',
+      color: '#374151',
+      status: 'ungoverned',
+      since: simulationYear,
+    };
   } else {
-    territories[country] = { empire: empire ?? '', leader: leader ?? '', color: color ?? '#6b7280', status: status ?? 'active', since: simulationYear };
+    territories[country] = { empire, leader, color, status: 'active', since: simulationYear };
   }
 
-  await dbSet(k('map:territories'), territories);
+  // Keep player territory lists synchronized with the authoritative map.
+  const updated = players.map(player => ({
+    ...player,
+    territories: player.status === 'active'
+      ? Object.entries(territories)
+          .filter(([, territory]) => territory.empire === player.empire && territory.status === 'active')
+          .map(([name]) => name)
+      : [],
+  }));
 
-  // Keep player territory lists in sync
-  const updated = players.map(p => {
-    const terrs = p.territories.filter(t => t !== country);
-    if (p.status === 'active' && status === 'active' && p.empire === empire) terrs.push(country);
-    return { ...p, territories: p.status === 'eliminated' ? [] : terrs };
-  });
-  await dbSet(k('game:players'), updated);
+  try {
+    await dbSet(k('map:territories'), territories);
+    await dbSet(k('game:players'), updated);
+  } catch (error) {
+    const rollback = await Promise.allSettled([
+      previousTerritories
+        ? dbSet(k('map:territories'), previousTerritories)
+        : dbDel(k('map:territories')),
+      previousPlayers
+        ? dbSet(k('game:players'), previousPlayers)
+        : dbDel(k('game:players')),
+    ]);
+    const rollbackFailed = rollback.some(result => result.status === 'rejected');
+    console.error('Territory update failed; rollback status:', { error, rollback });
+    return NextResponse.json({
+      error: rollbackFailed
+        ? 'Territory update failed and automatic rollback was incomplete. Inspect the game before retrying.'
+        : 'Territory update failed. No changes were kept; please try again.',
+    }, { status: 500 });
+  }
 
   return NextResponse.json({ ok: true, territories });
 }
