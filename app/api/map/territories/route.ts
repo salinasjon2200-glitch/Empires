@@ -54,7 +54,13 @@ export async function POST(req: NextRequest) {
   const { country, empire, leader, color, status } = await req.json();
   if (!country) return NextResponse.json({ error: 'Missing country' }, { status: 400 });
 
+  const gameState = await dbGet<GameState>(k('game:state'));
+  const simulationYear = gameState?.currentYear ?? new Date().getFullYear();
   const territories = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+  const players = await dbGet<Player[]>(k('game:players')) ?? [];
+  if (status === 'active' && players.some(player => player.empire === empire && player.status === 'eliminated')) {
+    return NextResponse.json({ error: 'Cannot assign territory to an eliminated empire.' }, { status: 400 });
+  }
 
   if (status === 'remove') {
     delete territories[country];
@@ -64,20 +70,19 @@ export async function POST(req: NextRequest) {
       leader: 'Sovereign Government',
       color: '#c5a24a',
       status: 'neutral',
-      since: new Date().getFullYear(),
+      since: simulationYear,
     };
   } else {
-    territories[country] = { empire: empire ?? '', leader: leader ?? '', color: color ?? '#6b7280', status: status ?? 'active', since: new Date().getFullYear() };
+    territories[country] = { empire: empire ?? '', leader: leader ?? '', color: color ?? '#6b7280', status: status ?? 'active', since: simulationYear };
   }
 
   await dbSet(k('map:territories'), territories);
 
   // Keep player territory lists in sync
-  const players = await dbGet<Player[]>(k('game:players')) ?? [];
   const updated = players.map(p => {
     const terrs = p.territories.filter(t => t !== country);
-    if (status === 'active' && p.empire === empire) terrs.push(country);
-    return { ...p, territories: terrs };
+    if (p.status === 'active' && status === 'active' && p.empire === empire) terrs.push(country);
+    return { ...p, territories: p.status === 'eliminated' ? [] : terrs };
   });
   await dbSet(k('game:players'), updated);
 
