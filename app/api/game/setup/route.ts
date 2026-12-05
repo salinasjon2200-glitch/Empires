@@ -70,6 +70,9 @@ export async function POST(req: NextRequest) {
   if (!extractGMToken(req)) {
     return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
   }
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot add a player while a turn is processing.' }, { status: 409 });
+  }
 
   const body = await req.json().catch(() => null);
   if (
