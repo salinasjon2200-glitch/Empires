@@ -14,9 +14,6 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const k = gk(getGameId(req));
-  if (await dbGet(k('turn:process-lock'))) {
-    return NextResponse.json({ error: 'Cannot edit neutral influence while a turn is processing.' }, { status: 409 });
-  }
   const gameState = await dbGet<{ scenarioId?: string }>(k('game:state'));
   if (gameState?.scenarioId && gameState.scenarioId !== 'main') {
     return NextResponse.json({ error: 'Neutral influence editing is only available in the main scenario.' }, { status: 409 });
