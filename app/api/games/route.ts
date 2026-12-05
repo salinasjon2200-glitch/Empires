@@ -84,6 +84,9 @@ export async function POST(req: NextRequest) {
   if (setupMode !== undefined && setupMode !== 'bidding' && setupMode !== 'random') {
     return NextResponse.json({ error: 'Setup mode must be bidding or random.' }, { status: 400 });
   }
+  if (contentMode !== undefined && contentMode !== 'unrestricted' && contentMode !== 'school') {
+    return NextResponse.json({ error: 'Content mode must be unrestricted or school.' }, { status: 400 });
+  }
   if (
     warChestPerPlayer !== undefined &&
     (typeof warChestPerPlayer !== 'number' || !Number.isFinite(warChestPerPlayer) || warChestPerPlayer < 0)
