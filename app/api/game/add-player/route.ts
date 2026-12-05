@@ -7,6 +7,7 @@ import { Player, GameState, TerritoryMap } from '@/lib/types';
 import { BLOC_FACTIONS } from '@/lib/game-data/factions';
 import { randomInt } from 'node:crypto';
 import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
+import { COLD_WAR_1949_SCENARIO } from '@/lib/game-data/cold-war-1949';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,7 +59,7 @@ export async function POST(req: NextRequest) {
   const passwordHash = await hashPassword(password);
   const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
   const factionTerritories = coldWar ? [empire] : wwii ? (WWII_1941_SCENARIO.startingTerritories[empire as keyof typeof WWII_1941_SCENARIO.startingTerritories] ?? []) : Array.from(new Set([...(BLOC_FACTIONS[empire]?.memberStates ?? []), ...Object.entries(map).filter(([, territory]) => territory.empire === empire && territory.status === 'active').map(([country]) => country)]));
-  const factionColor = (wwii ? WWII_1941_SCENARIO.colors[empire] : factionTerritories.map(country => map[country]?.color).find(Boolean));
+  const factionColor = coldWar ? COLD_WAR_1949_SCENARIO.colors[empire as 'USA' | 'USSR'] : wwii ? WWII_1941_SCENARIO.colors[empire] : factionTerritories.map(country => map[country]?.color).find(Boolean);
 
   const newPlayer: Player = {
     name,
