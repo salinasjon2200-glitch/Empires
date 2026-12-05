@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { TerritoryMap } from '@/lib/types';
 import { COLD_WAR_1949_SCENARIO } from '@/lib/game-data/cold-war-1949';
+import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
 
 const WorldMap = dynamic(() => import('@/components/WorldMap'), { ssr: false });
 
@@ -144,9 +145,12 @@ export default function ScenarioMap({ scenario }: { scenario: ScenarioMapId }) {
               </>
             ) : (
               <>
-                <span className="flex items-center gap-2"><i className="inline-block w-3 h-3 rounded-sm" style={{ background: '#2563eb' }} />Allied control</span>
-                <span className="flex items-center gap-2"><i className="inline-block w-3 h-3 rounded-sm" style={{ background: '#dc2626' }} />Axis / opposing control</span>
-                <span className="flex items-center gap-2"><i className="inline-block w-3 h-3 rounded-sm" style={{ background: COLD_WAR_1949_SCENARIO.neutralColor }} />Neutral</span>
+                {WWII_1941_SCENARIO.factions.map(faction => (
+                  <span key={faction} className="flex items-center gap-2">
+                    <i className="inline-block w-3 h-3 rounded-sm" style={{ background: WWII_1941_SCENARIO.colors[faction] }} />{faction}
+                  </span>
+                ))}
+                <span className="flex items-center gap-2"><i className="inline-block w-3 h-3 rounded-sm" style={{ background: WWII_1941_SCENARIO.neutralColor }} />Neutral</span>
                 <span className="flex items-center gap-2"><i className="inline-block w-3 h-3 rounded-sm" style={{ background: '#374151' }} />Ungoverned</span>
               </>
             )}
