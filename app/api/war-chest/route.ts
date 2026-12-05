@@ -35,8 +35,9 @@ export async function POST(req: NextRequest) {
   const k = gk(gameId);
 
   const { amount, contributorName, method } = await req.json();
-  if (!amount || isNaN(Number(amount)) || Number(amount) <= 0) {
-    return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
+  const numericAmount = Number(amount);
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    return NextResponse.json({ error: 'Amount must be a finite number greater than zero.' }, { status: 400 });
   }
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
@@ -50,11 +51,11 @@ export async function POST(req: NextRequest) {
     lastUpdated: Date.now(),
   };
 
-  chest.balance = Math.round((chest.balance + Number(amount)) * 100) / 100;
+  chest.balance = Math.round((chest.balance + numericAmount) * 100) / 100;
   chest.threshold = threshold;
   chest.contributions.push({
     name: contributorName || 'Anonymous',
-    amount: Number(amount),
+    amount: numericAmount,
     method: method ?? 'manual',
     timestamp: Date.now(),
   });
@@ -72,8 +73,9 @@ export async function DELETE(req: NextRequest) {
   const k = gk(gameId);
 
   const { amount, reason } = await req.json();
-  if (!amount || isNaN(Number(amount)) || Number(amount) <= 0) {
-    return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
+  const numericAmount = Number(amount);
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    return NextResponse.json({ error: 'Amount must be a finite number greater than zero.' }, { status: 400 });
   }
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
@@ -83,11 +85,11 @@ export async function DELETE(req: NextRequest) {
     balance: 0, threshold, contributions: [], lastTurnCost: 0, lastUpdated: Date.now(),
   };
 
-  chest.balance = Math.max(0, Math.round((chest.balance - Number(amount)) * 100) / 100);
+  chest.balance = Math.max(0, Math.round((chest.balance - numericAmount) * 100) / 100);
   chest.threshold = threshold;
   chest.contributions.push({
     name: reason || 'GM Deduction',
-    amount: -Number(amount),
+    amount: -numericAmount,
     method: 'deduction',
     timestamp: Date.now(),
   });
@@ -105,7 +107,10 @@ export async function PATCH(req: NextRequest) {
   const k = gk(gameId);
 
   const { cost } = await req.json();
-  if (cost === undefined) return NextResponse.json({ error: 'cost required' }, { status: 400 });
+  const numericCost = Number(cost);
+  if (cost === undefined || !Number.isFinite(numericCost) || numericCost < 0) {
+    return NextResponse.json({ error: 'Cost must be a finite, non-negative number.' }, { status: 400 });
+  }
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
   const threshold = players.filter(p => p.status === 'active').length * 0.25;
@@ -114,8 +119,8 @@ export async function PATCH(req: NextRequest) {
     balance: 0, threshold, contributions: [], lastTurnCost: 0, lastUpdated: Date.now(),
   };
 
-  chest.balance = Math.max(0, Math.round((chest.balance - Number(cost)) * 100) / 100);
-  chest.lastTurnCost = Number(cost);
+  chest.balance = Math.max(0, Math.round((chest.balance - numericCost) * 100) / 100);
+  chest.lastTurnCost = numericCost;
   chest.threshold = threshold;
   chest.lastUpdated = Date.now();
 
