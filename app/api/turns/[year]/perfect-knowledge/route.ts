@@ -42,6 +42,9 @@ export async function POST(
 
   const gameId = getGameId(req);
   const k = gk(gameId);
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot edit archived Perfect Knowledge while a turn is processing.' }, { status: 409 });
+  }
 
   const year = parseInt(params.year);
   if (isNaN(year)) {
