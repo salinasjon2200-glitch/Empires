@@ -19,6 +19,9 @@ export async function POST(req: NextRequest) {
 
   const gameId = getGameId(req);
   const k = gk(gameId);
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot reset while a turn is processing. Wait for processing to finish.' }, { status: 409 });
+  }
 
   const {
     confirm,
