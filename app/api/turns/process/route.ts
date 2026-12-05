@@ -415,12 +415,16 @@ async function resolveStructuredTurnActions(
   }));
 
   const mainGame = gameState?.scenarioId !== 'cold-war-1949';
-  const blocCapabilities = mainGame
-    ? gameState?.blocCapabilities ?? getStartingCapabilities()
-    : null;
-  const blocCapabilitySubstats = mainGame
-    ? gameState?.blocCapabilitySubstats ?? getStartingCapabilitySubstats()
-    : null;
+  const blocCapabilities = gameState?.scenarioId === 'wwii-1941'
+    ? gameState.blocCapabilities ?? WWII_1941_SCENARIO.startingCapabilities
+    : mainGame
+      ? gameState?.blocCapabilities ?? getStartingCapabilities()
+      : null;
+  const blocCapabilitySubstats = gameState?.scenarioId === 'wwii-1941'
+    ? gameState.blocCapabilitySubstats ?? WWII_1941_SCENARIO.startingCapabilitySubstats
+    : mainGame
+      ? gameState?.blocCapabilitySubstats ?? getStartingCapabilitySubstats()
+      : null;
   const storedColdWarInfluence = gameState?.scenarioId === 'cold-war-1949'
     ? await dbGet<Record<string, Partial<{ USA: number; USSR: number; native: number }>>>(k('scenario:influence'))
     : null;
