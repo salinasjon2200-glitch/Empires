@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbGet } from '@/lib/db';
 import { extractGMToken } from '@/lib/auth';
-import { getGameId, gk } from '@/lib/game';
-import { Player } from '@/lib/types';
+import { getGameId, gk, getLastCompletedTurnStorageId } from '@/lib/game';
+import { Player, GameState } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
@@ -21,10 +21,18 @@ export async function POST(req: NextRequest) {
   const k = gk(gameId);
 
   const { year } = await req.json();
-  const targetYear = year ?? (await dbGet<{ currentYear: number }>(k('game:state')))?.currentYear ?? 2032;
+  const gameState = await dbGet<GameState>(k('game:state'));
+  const isWWII = gameState?.scenarioId === 'wwii-1941';
+  const targetTurnId = isWWII
+    ? getLastCompletedTurnStorageId(gameState)
+    : year ?? gameState?.currentYear ?? 2032;
+  const targetYear = isWWII ? Math.floor(targetTurnId / 10) : targetTurnId;
+  const targetLabel = isWWII
+    ? `${(['Spring', 'Summer', 'Fall', 'Winter'] as const)[(targetTurnId % 10) - 1] ?? 'Unknown'} ${targetYear}`
+    : String(targetYear);
 
   const [summary, players] = await Promise.all([
-    dbGet<{ publicSummary: string; perfectKnowledge?: string }>(k(`turn:${targetYear}:summary`)),
+    dbGet<{ publicSummary: string; perfectKnowledge?: string }>(k(`turn:${targetTurnId}:summary`)),
     dbGet<Player[]>(k('game:players')) ?? [],
   ]);
 
