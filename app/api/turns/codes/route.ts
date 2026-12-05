@@ -1,67 +1,86 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { randomInt } from 'node:crypto';
 import { dbGet, dbSet } from '@/lib/db';
 import { extractGMToken } from '@/lib/auth';
-import { GameState, TurnCodes } from '@/lib/types';
+import { GameState, TurnCodes, Player } from '@/lib/types';
+import { getGameId, gk, getTurnStorageId } from '@/lib/game';
 
 export const dynamic = 'force-dynamic';
 
 function randomCode(prefix: string): string {
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  let s = prefix.toUpperCase().slice(0, 5) + '-';
-  for (let i = 0; i < 4; i++) s += chars[Math.floor(Math.random() * chars.length)];
-  return s;
+  let code = prefix.toUpperCase().slice(0, 5) + '-';
+  for (let i = 0; i < 4; i++) code += chars[randomInt(chars.length)];
+  return code;
 }
 
-// GET â€” list all codes for current turn (GM only)
+async function getCurrentTurn(req: NextRequest) {
+  const k = gk(getGameId(req));
+  const state = await dbGet<GameState>(k('game:state'));
+  const year = state?.currentYear ?? 2032;
+  const turnId = state ? getTurnStorageId(state) : year;
+  return { k, year, turnId };
+}
+
 export async function GET(req: NextRequest) {
   if (!extractGMToken(req)) return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
-  const state = await dbGet<GameState>('game:state');
-  const year = state?.currentYear ?? 2032;
-  const codes = await dbGet<TurnCodes>(`turn:${year}:codes`) ?? {};
-  return NextResponse.json({ codes, year });
+  const { k, year, turnId } = await getCurrentTurn(req);
+  const codes = await dbGet<TurnCodes>(k(`turn:${turnId}:codes`)) ?? {};
+  return NextResponse.json({ codes, year, turnId });
 }
 
-// POST â€” add / reset codes (GM only)
 export async function POST(req: NextRequest) {
   if (!extractGMToken(req)) return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
 
-  const { action, player, code } = await req.json();
-  const state = await dbGet<GameState>('game:state');
-  const year = state?.currentYear ?? 2032;
-  const codes = await dbGet<TurnCodes>(`turn:${year}:codes`) ?? {};
-
-  if (action === 'add') {
-    if (!player || !code) return NextResponse.json({ error: 'player and code required' }, { status: 400 });
-    codes[code.toUpperCase()] = { used: false, player };
-    await dbSet(`turn:${year}:codes`, codes);
-    return NextResponse.json({ success: true, codes });
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body.action !== 'string') {
+    return NextResponse.json({ error: 'Invalid code-management request.' }, { status: 400 });
   }
 
-  if (action === 'auto-generate') {
-    // Auto-generate for all active players
-    const { dbGet: g } = await import('@/lib/db');
-    const players = await g<import('@/lib/types').Player[]>('game:players') ?? [];
-    for (const p of players.filter(pl => pl.status === 'active')) {
-      const c = randomCode(p.name);
-      codes[c] = { used: false, player: p.name };
+  const { k, year, turnId } = await getCurrentTurn(req);
+  const codes = await dbGet<TurnCodes>(k(`turn:${turnId}:codes`)) ?? {};
+
+  if (body.action === 'add') {
+    if (typeof body.player !== 'string' || !body.player.trim() || typeof body.code !== 'string' || !body.code.trim()) {
+      return NextResponse.json({ error: 'player and code are required.' }, { status: 400 });
     }
-    await dbSet(`turn:${year}:codes`, codes);
-    return NextResponse.json({ success: true, codes });
+    const code = body.code.trim().toUpperCase();
+    codes[code] = { used: false, player: body.player.trim() };
+    await dbSet(k(`turn:${turnId}:codes`), codes);
+    return NextResponse.json({ success: true, codes, year, turnId });
   }
 
-  if (action === 'reset') {
-    // Mark all as unused for new turn
-    for (const k of Object.keys(codes)) codes[k].used = false;
-    await dbSet(`turn:${year}:codes`, codes);
-    return NextResponse.json({ success: true, codes });
-  }
-
-  if (action === 'delete') {
-    if (code && codes[code.toUpperCase()]) {
-      delete codes[code.toUpperCase()];
-      await dbSet(`turn:${year}:codes`, codes);
+  if (body.action === 'auto-generate') {
+    const players = await dbGet<Player[]>(k('game:players')) ?? [];
+    const activePlayers = players.filter(player => player.status === 'active');
+    for (const player of activePlayers) {
+      let code = randomCode(player.name);
+      let attempts = 0;
+      while (codes[code] && attempts < 20) {
+        code = randomCode(player.name);
+        attempts++;
+      }
+      if (codes[code]) {
+        return NextResponse.json({ error: 'Could not generate a unique code. Please retry.' }, { status: 503 });
+      }
+      codes[code] = { used: false, player: player.name };
     }
-    return NextResponse.json({ success: true });
+    await dbSet(k(`turn:${turnId}:codes`), codes);
+    return NextResponse.json({ success: true, codes, year, turnId });
+  }
+
+  if (body.action === 'reset') {
+    for (const code of Object.keys(codes)) codes[code].used = false;
+    await dbSet(k(`turn:${turnId}:codes`), codes);
+    return NextResponse.json({ success: true, codes, year, turnId });
+  }
+
+  if (body.action === 'delete') {
+    if (typeof body.code === 'string') {
+      delete codes[body.code.trim().toUpperCase()];
+      await dbSet(k(`turn:${turnId}:codes`), codes);
+    }
+    return NextResponse.json({ success: true, codes, year, turnId });
   }
 
   return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
