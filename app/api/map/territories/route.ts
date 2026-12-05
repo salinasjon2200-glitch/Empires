@@ -50,6 +50,9 @@ export async function POST(req: NextRequest) {
   if (!auth || auth !== process.env.GM_PASSWORD) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot edit territories while a turn is processing.' }, { status: 409 });
+  }
 
   const { country, empire, leader, color, status } = await req.json();
   if (!country) return NextResponse.json({ error: 'Missing country' }, { status: 400 });
