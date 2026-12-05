@@ -305,6 +305,9 @@ export function playColdWarLeader(
   if (!leader.territory) {
     throw new Error('This leader has no assigned territory and cannot be placed yet.');
   }
+  if (activeLeaders.some(existing => existing.name === leader.name)) {
+    return activeLeaders;
+  }
   const retained = activeLeaders.filter(
     (existing) =>
       existing.territory !== leader.territory ||
