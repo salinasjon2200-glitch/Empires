@@ -70,6 +70,33 @@ export async function dbSet(key: string, value: unknown): Promise<void> {
   fs.writeFileSync(filePath(key), JSON.stringify(value, null, 2), 'utf-8');
 }
 
+// Atomic create-if-absent used for short-lived process locks.
+export async function dbSetNX(key: string, value: unknown, ttlSeconds = 900): Promise<boolean> {
+  const ttl = Math.max(1, Math.floor(ttlSeconds));
+  if (hasKV()) {
+    const result = await kvCmd(['SET', key, JSON.stringify(value), 'NX', 'EX', ttl]);
+    return result === 'OK';
+  }
+
+  ensureDataDir();
+  const fp = filePath(key);
+  try {
+    const existing = await dbGet<{ expiresAt?: number }>(key);
+    if (existing && (!existing.expiresAt || existing.expiresAt > Date.now())) return false;
+    if (existing) await dbDel(key);
+    const fd = fs.openSync(fp, 'wx');
+    try {
+      fs.writeFileSync(fd, JSON.stringify({ ...(typeof value === 'object' && value ? value as object : { value }), expiresAt: Date.now() + ttl * 1000 }), 'utf-8');
+    } finally {
+      fs.closeSync(fd);
+    }
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw error;
+  }
+}
+
 export async function dbDel(key: string): Promise<void> {
   if (hasKV()) {
     await kvCmd(['DEL', key]);
