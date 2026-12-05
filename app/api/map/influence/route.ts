@@ -45,12 +45,21 @@ export async function POST(req: NextRequest) {
   const k = gk(getGameId(req));
   const normalized = normalizeMainNeutralInfluence(influence as Record<string, Partial<Record<MainBlocName, number>>>);
   await dbSet(k('scenario:main-influence'), normalized);
-  const dominance = Object.fromEntries(
-    Object.entries(normalized).map(([nation, shares]) => [nation, getDominantNeutralInfluence(shares)]),
-  );
 
   const territoryMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
+  const eliminatedEmpires = new Set(players.filter(player => player.status === 'eliminated').map(player => player.empire));
+  const dominance = Object.fromEntries(
+    Object.entries(normalized).map(([nation, shares]) => {
+      const eligibleShares = Object.fromEntries(
+        Object.entries(shares).map(([bloc, percentage]) => [
+          bloc,
+          eliminatedEmpires.has(bloc) ? 0 : percentage,
+        ]),
+      ) as Partial<Record<MainBlocName, number>>;
+      return [nation, getDominantNeutralInfluence(eligibleShares)];
+    }),
+  );
   const currentYear = (await dbGet<{ currentYear?: number }>(k('game:state')))?.currentYear ?? 2029;
   for (const [nation, bloc] of Object.entries(dominance)) {
     if (bloc) {
@@ -76,9 +85,11 @@ export async function POST(req: NextRequest) {
   await dbSet(k('map:territories'), territoryMap);
   const updatedPlayers = players.map(player => ({
     ...player,
-    territories: Object.entries(territoryMap)
-      .filter(([, territory]) => territory.empire === player.empire && territory.status === 'active')
-      .map(([country]) => country),
+    territories: player.status === 'active'
+      ? Object.entries(territoryMap)
+          .filter(([, territory]) => territory.empire === player.empire && territory.status === 'active')
+          .map(([country]) => country)
+      : [],
   }));
   await dbSet(k('game:players'), updatedPlayers);
   return NextResponse.json({ ok: true, influence: normalized, dominance });
