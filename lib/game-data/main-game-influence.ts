@@ -38,17 +38,17 @@ export function normalizeMainNeutralInfluence(
   const result: Record<string, NeutralInfluence> = {};
   for (const [nation, values] of Object.entries(MAIN_NEUTRAL_STARTING_INFLUENCE)) {
     const candidate = source[nation] ?? values;
-    const numbers = Object.values(candidate);
-    if (numbers.some((value) => typeof value !== 'number' || !Number.isFinite(value) || value < 0)) {
+    const blocs = Object.keys(values) as MainBlocName[];
+    const candidateValues = blocs.map(bloc => candidate[bloc] ?? 0);
+    if (candidateValues.some(value => typeof value !== 'number' || !Number.isFinite(value) || value < 0)) {
       result[nation] = { ...values };
       continue;
     }
-    const total = Object.values(candidate).reduce((sum, value) => sum + (value ?? 0), 0);
+    const total = candidateValues.reduce((sum, value) => sum + value, 0);
     if (total <= 0) {
       result[nation] = { ...values };
       continue;
     }
-    const blocs = Object.keys(values) as MainBlocName[];
     const exactBasisPoints = blocs.map(bloc => ((candidate[bloc] ?? 0) / total) * 10000);
     const allocations = exactBasisPoints.map(value => Math.floor(value));
     const remaining = 10000 - allocations.reduce((sum, value) => sum + value, 0);
