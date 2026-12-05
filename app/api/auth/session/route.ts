@@ -15,9 +15,12 @@ export async function GET(req: NextRequest) {
 
   const session = await getSession(token);
   if (!session) return NextResponse.json({ error: 'Invalid or expired session' }, { status: 401 });
+  if (session.gameId ? session.gameId !== gameId : gameId !== 's2') {
+    return NextResponse.json({ error: 'Session belongs to another game' }, { status: 403 });
+  }
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
-  const player = players.find(p => p.name === session.playerName);
+  const player = players.find(p => p.name === session.playerName && p.empire === session.empireName);
 
   return NextResponse.json({
     ...session,
