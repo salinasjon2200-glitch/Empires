@@ -279,6 +279,9 @@ export async function PATCH(req: NextRequest) {
   }
 
   const { id, status, name } = await req.json();
+  if (status !== undefined && status !== 'active' && status !== 'archived') {
+    return NextResponse.json({ error: 'Game status must be active or archived.' }, { status: 400 });
+  }
 
   const index = await dbGet<GameInstance[]>('games:index') ?? [];
   const i = index.findIndex(g => g.id === id);
