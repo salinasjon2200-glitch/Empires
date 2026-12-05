@@ -133,7 +133,7 @@ export default function MainGameMap() {
                   weightTotal > 0 ? (weight / weightTotal) * remainder : remainder / others.length,
                 );
                 const allocations = exactShares.map(value => Math.floor(value));
-                let unassigned = remainder - allocations.reduce((sum, value) => sum + value, 0);
+                const unassigned = remainder - allocations.reduce((sum, value) => sum + value, 0);
                 const fractionalOrder = exactShares
                   .map((value, index) => ({ index, fraction: value - Math.floor(value) }))
                   .sort((a, b) => b.fraction - a.fraction);
