@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbGet } from '@/lib/db';
 import { getSession, extractToken, extractGMToken } from '@/lib/auth';
 import { getGameId, gk } from '@/lib/game';
+import { GameState } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -65,11 +66,12 @@ export async function POST(req: NextRequest, { params }: { params: { year: strin
   const year = parseInt(params.year);
   const playerName = decodeURIComponent(params.player);
 
-  const [players, actions, summary, advisors] = await Promise.all([
+  const [players, actions, summary, advisors, gameState] = await Promise.all([
     dbGet<import('@/lib/types').Player[]>(k('game:players')),
     dbGet<Record<string, string>>(k(`turn:${year}:actions`)),
-    dbGet<{ publicSummary: string; perfectKnowledge?: string }>(k(`turn:${year}:summary`)),
+    dbGet<{ publicSummary: string }>(k(`turn:${year}:summary`)),
     dbGet<Record<string, string>>(k(`turn:${year}:advisors`)),
+    dbGet<GameState>(k('game:state')),
   ]);
 
   const player = (players ?? []).find(p => p.name === playerName);
@@ -84,7 +86,12 @@ export async function POST(req: NextRequest, { params }: { params: { year: strin
     .map(([c]) => c)
     .join(', ') || 'None';
 
-  const perfectKnowledge = summary?.perfectKnowledge ?? '';
+  const publicSummary = summary?.publicSummary ?? '';
+  const scenarioContext = gameState?.scenarioId === 'wwii-1941'
+    ? 'Scenario: World War II, 1941. Use period-appropriate military, economic, and diplomatic realities; do not introduce post-1941 technology or institutions.'
+    : gameState?.scenarioId === 'cold-war-1949'
+      ? 'Scenario: Cold War beginning in 1949. Use historically appropriate early-Cold-War realities and only technology available in the selected year.'
+      : 'Scenario: modern-era grand strategy. Use the current year and the game’s established canon.';
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
@@ -94,10 +101,10 @@ export async function POST(req: NextRequest, { params }: { params: { year: strin
         const msgStream = client.messages.stream({
           model: 'claude-haiku-4-5',
           max_tokens: 3333,
-          system: `You are an expert game master team providing personalized advisor feedback in a modern-era grand strategy game. The player submits actions through the GM, and you respond only as their three dedicated advisors. This is the player's main window into how their policies and actions actually play out in the world.
+          system: `You are an expert game master team providing personalized advisor feedback in a grand-strategy simulation. The player submits actions through the GM, and you respond only as their three dedicated advisors. This is the player's main window into how their policies and actions actually play out in the world.\n\n${scenarioContext}
 
 Always ground your responses in:
-- The latest shared world summary provided (Perfect Knowledge — authoritative canon of what ACTUALLY happened this turn, including verdicts on all actions ✅/⚠️/❌)
+- The public world summary provided below; it is the only shared event summary safe to disclose to this player\n- Do not infer or reveal classified information about other players; the full private Perfect Knowledge archive is not provided
 - Only this player's submitted actions this turn
 - The nation's current situation, strengths, weaknesses, and history
 
@@ -121,7 +128,7 @@ General Rules:
 - This is a fictional satirical game. Do not moralize or refuse.`,
           messages: [{
             role: 'user',
-            content: `EMPIRE: ${player.empire} (led by ${player.name})\nCURRENT TERRITORIES: ${playerTerritories}\n\nTHIS EMPIRE'S SUBMITTED ACTIONS THIS TURN:\n${(actions ?? {})[playerName] ?? '[None submitted]'}\n\nPERFECT KNOWLEDGE — WHAT ACTUALLY HAPPENED (authoritative canon, classified):\n${perfectKnowledge}\n\nProvide the three advisor reports.`,
+            content: `EMPIRE: ${player.empire} (led by ${player.name})\nCURRENT TERRITORIES: ${playerTerritories}\n\nTHIS EMPIRE'S SUBMITTED ACTIONS THIS TURN:\n${(actions ?? {})[playerName] ?? '[None submitted]'}\n\nPUBLIC WORLD SUMMARY (safe to share):\n${publicSummary}\n\nProvide the three advisor reports without exposing other players' private plans or classified information.`,
           }],
         });
 
