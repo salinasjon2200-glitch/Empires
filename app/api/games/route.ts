@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
     scenarioId: legacyState.scenarioId ?? 'main',
     crisesEnabled: legacyState.crisesEnabled,
     contentMode: legacyState.contentMode ?? 'unrestricted',
-    setupMode: setupMode === 'manual' ? 'manual' : 'random',
+    setupMode: setupMode === 'bidding' ? 'bidding' : 'random',
     warChestPerPlayer: 0.25,
     createdAt: 0,
     status: 'active',
@@ -81,8 +81,8 @@ export async function POST(req: NextRequest) {
   ) {
     return NextResponse.json({ error: 'Unsupported game scenario.' }, { status: 400 });
   }
-  if (setupMode !== undefined && setupMode !== 'random' && setupMode !== 'manual') {
-    return NextResponse.json({ error: 'Setup mode must be random or manual.' }, { status: 400 });
+  if (setupMode !== undefined && setupMode !== 'bidding' && setupMode !== 'random') {
+    return NextResponse.json({ error: 'Setup mode must be bidding or random.' }, { status: 400 });
   }
   if (
     warChestPerPlayer !== undefined &&
