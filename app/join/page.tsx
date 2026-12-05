@@ -3,13 +3,20 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import GameSelector from '@/components/GameSelector';
 
+function getSelectedGameId(): string | null {
+  const queryGame = new URLSearchParams(window.location.search).get('game');
+  if (queryGame) return queryGame;
+  const cookie = document.cookie.split(';').map(value => value.trim()).find(value => value.startsWith('empires-game='));
+  return cookie ? decodeURIComponent(cookie.slice('empires-game='.length)) : null;
+}
+
 type PublicGame = { id: string; name: string; scenarioId?: 'main' | 'cold-war-1949' | 'wwii-1941'; playersJoined: number; availableFactions?: string[] };
 export default function JoinPage() {
   const [name,setName]=useState(''), [password,setPassword]=useState(''), [email,setEmail]=useState(''), [joinCode,setJoinCode]=useState('');
   const [faction,setFaction]=useState<'USA'|'USSR'>('USA');
   const [game,setGame]=useState<PublicGame|null>(null), [loadingGame,setLoadingGame]=useState(true), [loading,setLoading]=useState(false), [error,setError]=useState('');
   const [joined,setJoined]=useState<{empire:string;color:string;gameFull:boolean}|null>(null);
-  const gameId=typeof window!=='undefined'?new URLSearchParams(window.location.search).get('game'):null;
+  const gameId=typeof window!=='undefined'?getSelectedGameId():null;
   useEffect(()=>{fetch('/api/games/public').then(r=>r.ok?r.json():null).then(d=>setGame((d?.games??[]).find((g:PublicGame)=>g.id===gameId)??null)).catch(()=>setGame(null)).finally(()=>setLoadingGame(false));},[gameId]);
 
   async function register(){
