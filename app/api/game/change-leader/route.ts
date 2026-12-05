@@ -31,17 +31,22 @@ export async function POST(req: NextRequest) {
     if (playerIndex < 0) {
       return NextResponse.json({ error: `Empire "${oldEmpireName}" not found.` }, { status: 404 });
     }
+    if (players.some((player, index) =>
+      index !== playerIndex && player.name.trim().toLowerCase() === newLeaderName.toLowerCase()
+    )) {
+      return NextResponse.json({ error: 'That leader name is already used by another empire.' }, { status: 409 });
+    }
 
     const oldLeaderName = players[playerIndex].name;
+    const previousPlayers = [...players];
+    const territories = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+    const previousTerritories = { ...territories };
     const updatedPlayer: Player = {
       ...players[playerIndex],
       name: newLeaderName,
       ...(newPassword.trim() ? { passwordHash: await hashPassword(newPassword.trim()) } : {}),
     };
     players[playerIndex] = updatedPlayer;
-    await dbSet(k('game:players'), players);
-
-    const territories = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
     let territoriesUpdated = 0;
     for (const [country, territory] of Object.entries(territories)) {
       if (territory.empire === oldEmpireName) {
@@ -49,7 +54,20 @@ export async function POST(req: NextRequest) {
         territoriesUpdated += 1;
       }
     }
-    await dbSet(k('map:territories'), territories);
+    try {
+      await dbSet(k('game:players'), players);
+      await dbSet(k('map:territories'), territories);
+    } catch (writeError) {
+      const rollbackErrors: unknown[] = [];
+      try { await dbSet(k('game:players'), previousPlayers); } catch (error) { rollbackErrors.push(error); }
+      try { await dbSet(k('map:territories'), previousTerritories); } catch (error) { rollbackErrors.push(error); }
+      console.error('Leader change failed; rollback errors:', { writeError, rollbackErrors });
+      return NextResponse.json({
+        error: rollbackErrors.length
+          ? 'Leader change failed and automatic cleanup was incomplete. Ask the GM to inspect this game.'
+          : 'Leader change failed. The previous player and map records were restored.',
+      }, { status: 500 });
+    }
 
     // Keep active, non-merged login sessions in sync with the changed leader
     // name so subsequent submissions are attributed to the current player.
@@ -77,11 +95,17 @@ export async function POST(req: NextRequest) {
     const state = await dbGet<GameState>(k('game:state'));
     const turnId = state ? getTurnStorageId(state) : 2032;
     if (oldLeaderName !== newLeaderName) {
-      const actions = await dbGet<Record<string, string>>(k(`turn:${turnId}:actions`)) ?? {};
-      if (actions[oldLeaderName] !== undefined && actions[newLeaderName] === undefined) {
-        actions[newLeaderName] = actions[oldLeaderName];
-        delete actions[oldLeaderName];
-        await dbSet(k(`turn:${turnId}:actions`), actions);
+      try {
+        const actions = await dbGet<Record<string, string>>(k(`turn:${turnId}:actions`)) ?? {};
+        if (actions[oldLeaderName] !== undefined && actions[newLeaderName] === undefined) {
+          actions[newLeaderName] = actions[oldLeaderName];
+          delete actions[oldLeaderName];
+          await dbSet(k(`turn:${turnId}:actions`), actions);
+        }
+      } catch (actionMigrationError) {
+        // Player and map records are already consistent. Keep the leader change
+        // successful even if preserving a legacy submission needs GM attention.
+        console.error('Could not migrate the previous leader action:', actionMigrationError);
       }
     }
 
