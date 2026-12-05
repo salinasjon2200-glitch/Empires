@@ -332,7 +332,7 @@ async function resolveStructuredTurnActions(
     const rawSubmission = savedSubmissions[player.empire];
     if (!rawSubmission) continue;
     const controlledTerritories = Object.entries(map)
-      .filter(([, territory]) => territory.empire === player.empire)
+      .filter(([, territory]) => territory.empire === player.empire && territory.status === 'active')
       .map(([territory]) => territory);
     const slotDefinitions = getActionSlotsForBloc(player.empire, controlledTerritories, gameState?.scenarioId ?? 'main');
     const validation = validateActionSubmission(rawSubmission, slotDefinitions, player.empire);
