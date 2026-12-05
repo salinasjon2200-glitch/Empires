@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { dbGet, dbSet, dbKeys } from '@/lib/db';
+import { dbGet, dbSet, dbKeys, dbDel } from '@/lib/db';
 import { extractGMToken, hashPassword } from '@/lib/auth';
 import { getGameId, gk, getTurnStorageId } from '@/lib/game';
 import { GameState, Player, TerritoryMap } from '@/lib/types';
@@ -56,7 +56,11 @@ export async function POST(req: NextRequest) {
         const session = await dbGet<{ playerName: string; empireName: string; gameId?: string; isMergedLeader?: boolean }>(sessionKey);
         const belongsToGame = session?.gameId === gameId || (gameId === 's2' && !session?.gameId);
         if (session && belongsToGame && session.empireName === oldEmpireName && !session.isMergedLeader) {
-          await dbSet(sessionKey, { ...session, playerName: newLeaderName });
+          if (newPassword.trim()) {
+            await dbDel(sessionKey);
+          } else {
+            await dbSet(sessionKey, { ...session, playerName: newLeaderName });
+          }
         }
       }
     } catch (sessionError) {
