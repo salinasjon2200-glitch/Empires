@@ -9,7 +9,7 @@ export const WWII_1941_SCENARIO = {
     'Sweden','Switzerland','Spain','Portugal','Turkey','Saudi Arabia','Afghanistan','Iran',
     'Thailand','Ireland','Finland','Brazil','Argentina','Chile','Bolivia','Peru','Colombia','Venezuela',
     'Ecuador','Paraguay','Uruguay','Guatemala','Honduras','El Salvador','Nicaragua','Costa Rica',
-    'Panama','Cuba','Haiti','Dominican Republic','Yemen','Bhutan',
+    'Panama','Cuba','Haiti','Dominican Republic','Yemen','Bhutan','Mexico',
   ],
   colors: { USA: '#2563eb', UK: '#38bdf8', USSR: '#dc2626', Germany: '#475569', Japan: '#b91c1c', Italy: '#16a34a' } as Record<string,string>,
   startingTerritories: {
@@ -17,7 +17,7 @@ export const WWII_1941_SCENARIO = {
     // assigns aligned dominions/colonies to the UK and China to the USA per
     // the scenario's player/faction rules; sub-national regions are not
     // represented as separate map polygons.
-    USA: ['United States','China','Mexico','Philippines','Puerto Rico'],
+    USA: ['United States','China','Philippines','Puerto Rico'],
     UK: [
       'United Kingdom','Canada','Australia','New Zealand','South Africa','India','Pakistan','Bangladesh','Sri Lanka','Myanmar',
       'Egypt','Sudan','Kenya','Uganda','Tanzania','Nigeria','Ghana','Sierra Leone','Gambia',
