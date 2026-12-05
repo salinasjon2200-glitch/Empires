@@ -70,17 +70,37 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
   }
 
-  const { name, empire, password, email } = await req.json();
-  if (!name || !empire || !password) {
-    return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
+  const body = await req.json().catch(() => null);
+  if (
+    !body ||
+    typeof body.name !== 'string' || !body.name.trim() ||
+    typeof body.empire !== 'string' || !body.empire.trim() ||
+    typeof body.password !== 'string' || !body.password.trim()
+  ) {
+    return NextResponse.json({ error: 'A valid name, empire, and password are required.' }, { status: 400 });
   }
+  const name = body.name.trim();
+  const empire = body.empire.trim();
+  const password = body.password;
+  const email = typeof body.email === 'string' && body.email.trim() ? body.email.trim() : undefined;
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
+  if (players.some(p => p.name.trim().toLowerCase() === name.toLowerCase())) {
+    return NextResponse.json({ error: 'Player name already exists in this game.' }, { status: 409 });
+  }
   if (players.find(p => p.empire.toLowerCase() === empire.toLowerCase())) {
     return NextResponse.json({ error: 'Empire already exists' }, { status: 409 });
   }
 
   const state = await dbGet<GameState>(k('game:state'));
+  if (state?.scenarioId !== 'wwii-1941' && state?.scenarioId !== 'cold-war-1949') {
+    if (!Object.prototype.hasOwnProperty.call(BLOC_FACTIONS, empire)) {
+      return NextResponse.json({ error: 'Choose one of the five available blocs.' }, { status: 400 });
+    }
+    if (players.length >= Object.keys(BLOC_FACTIONS).length) {
+      return NextResponse.json({ error: 'All five blocs are already assigned.' }, { status: 409 });
+    }
+  }
 
   if (state?.scenarioId === 'wwii-1941') {
     if (!WWII_1941_SCENARIO.factions.includes(empire)) return NextResponse.json({ error: 'Choose one of the six WWII nations: USA, UK, USSR, Germany, Japan, or Italy.' }, { status: 400 });
