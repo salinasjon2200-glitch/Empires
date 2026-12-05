@@ -367,7 +367,7 @@ export default function SubmitPage() {
                             }}>
                               <textarea className="input" style={{ minHeight: 72, outline: scenarioId === 'cold-war-1949' && slot.category === 'diplomatic' ? '1px dashed var(--accent)' : undefined }} placeholder={scenarioId === 'cold-war-1949' && slot.category === 'diplomatic' ? 'Drop an available leader card here, then add any other diplomatic instructions…' : draft.priority === 0 ? 'Set priority above 0 to use this slot…' : 'Describe this action… (1000 characters total across all orders)'} value={draft.text} maxLength={ACTION_MAX_LENGTH} disabled={draft.priority === 0} onChange={e => updateSlot(slot.id, { text: e.target.value })} />
                             </div>
-                            <p className="text-xs text-right" style={{ color: draft.text.length >= 100 ? 'var(--danger)' : 'var(--text2)' }}>{draft.text.length}/100 characters</p>
+                            <p className="text-xs text-right" style={{ color: draft.text.length >= ACTION_MAX_LENGTH ? 'var(--danger)' : 'var(--text2)' }}>{draft.text.length}/{ACTION_MAX_LENGTH} characters</p>
                           </div>
                         );
                       })}
