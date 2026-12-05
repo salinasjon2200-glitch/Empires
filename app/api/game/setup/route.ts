@@ -4,6 +4,7 @@ import { hashPassword } from '@/lib/auth';
 import { extractGMToken } from '@/lib/auth';
 import { Player, GameState, TerritoryMap } from '@/lib/types';
 import { PLAYER_COLORS } from '@/lib/constants';
+import { BLOC_FACTIONS } from '@/lib/game-data/factions';
 import { getGameId, gk } from '@/lib/game';
 import Anthropic from '@anthropic-ai/sdk';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
