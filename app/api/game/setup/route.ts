@@ -117,7 +117,13 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const color = state?.scenarioId === 'wwii-1941' ? WWII_1941_SCENARIO.colors[empire] : PLAYER_COLORS[players.length % PLAYER_COLORS.length];
+  const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+  const color = state?.scenarioId === 'wwii-1941'
+    ? WWII_1941_SCENARIO.colors[empire]
+    : state?.scenarioId === 'cold-war-1949'
+      ? COLD_WAR_1949_SCENARIO.colors[empire as 'USA' | 'USSR']
+      : Object.values(map).find(territory => territory.empire === empire && territory.status === 'active')?.color
+        ?? PLAYER_COLORS[players.length % PLAYER_COLORS.length];
   const passwordHash = await hashPassword(password);
   const joinedYear = state?.currentYear ?? 2032;
   let coldWarInfluence: Record<string, { USA: number; USSR: number }> | null = null;
@@ -131,7 +137,6 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
   const startingTerritories = state?.scenarioId === 'cold-war-1949'
     ? [empire]
     : state?.scenarioId === 'wwii-1941'
