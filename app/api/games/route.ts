@@ -365,6 +365,9 @@ export async function DELETE(req: NextRequest) {
   if (!id || !/^[a-zA-Z0-9_-]{1,64}$/.test(id)) {
     return NextResponse.json({ error: 'A valid game ID is required.' }, { status: 400 });
   }
+  if (await dbGet(gk(id)('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot delete a game while a turn is processing. Wait for processing to finish.' }, { status: 409 });
+  }
   if (body.confirm !== 'DELETE') {
     return NextResponse.json(
       { error: 'Confirmation string must be exactly "DELETE"' },
