@@ -14,7 +14,12 @@ export async function GET(req: NextRequest) {
     phase: 0, currentYear: 2032, theme: 'dark-military',
     biddingOpen: false, turnOpen: false, processingComplete: false,
   } as GameState;
-  return NextResponse.json(state);
+  // The join password is an access credential, not public game metadata.
+  // Keep it available to the GM dashboard but never expose it to anonymous
+  // visitors or ordinary players through this public state endpoint.
+  if (extractGMToken(req)) return NextResponse.json(state);
+  const { joinPassword: _privateJoinPassword, ...publicState } = state;
+  return NextResponse.json(publicState);
 }
 
 export async function POST(req: NextRequest) {
