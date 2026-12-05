@@ -1322,7 +1322,7 @@ export async function POST(req: NextRequest) {
           await Promise.all(playersToRun.map(async (p) => {
             const playerAction = actions[p.name] ?? '[No action submitted this turn]';
             const playerTerritories = Object.entries(map)
-              .filter(([, t]) => t.empire === p.empire)
+              .filter(([, t]) => t.empire === p.empire && t.status === 'active')
               .map(([c]) => c)
               .join(', ') || 'None';
 
@@ -1431,7 +1431,7 @@ export async function POST(req: NextRequest) {
             if (newTerritories) {
               await dbSet(k('map:territories'), newTerritories);
               await dbSet(k(`map:history:${turnId}`), newTerritories);
-              const updatedPlayers = players.map(p => ({ ...p, territories: Object.entries(newTerritories!).filter(([, t]) => t.empire === p.empire).map(([c]) => c) }));
+              const updatedPlayers = players.map(p => ({ ...p, territories: Object.entries(newTerritories!).filter(([, t]) => t.empire === p.empire && t.status === 'active').map(([c]) => c) }));
               await dbSet(k('game:players'), updatedPlayers);
             }
 
@@ -1537,7 +1537,7 @@ Rules:
             }
             await dbSet(k('map:territories'), updatedMap);
             await dbSet(k(`map:history:${year}`), updatedMap);
-            const updatedPlayers = players.map(p => ({ ...p, territories: Object.entries(updatedMap).filter(([, t]) => t.empire === p.empire).map(([c]) => c) }));
+            const updatedPlayers = players.map(p => ({ ...p, territories: Object.entries(updatedMap).filter(([, t]) => t.empire === p.empire && t.status === 'active').map(([c]) => c) }));
             await dbSet(k('game:players'), updatedPlayers);
             send({ type: 'step_done', step: 1, message: `✓ Map updated from PK for ${turnLabel}.` });
           } catch (e) {
@@ -1689,7 +1689,7 @@ Rules:
             const updatedPlayers = players.map(p => ({
               ...p,
               territories: Object.entries(newTerritories!)
-                .filter(([, t]) => t.empire === p.empire)
+                .filter(([, t]) => t.empire === p.empire && t.status === 'active')
                 .map(([country]) => country),
             }));
             await dbSet(k('game:players'), updatedPlayers);
