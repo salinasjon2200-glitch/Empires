@@ -20,6 +20,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'assignments array required' }, { status: 400 });
   }
 
+  const gameState = await dbGet<{ scenarioId?: string; currentYear?: number }>(k('game:state'));
+  if (gameState?.scenarioId && gameState.scenarioId !== 'main') {
+    return NextResponse.json({ error: 'Random territory assignment is only available in the main scenario.' }, { status: 409 });
+  }
+
   if (confirm !== true) {
     // Just return preview — don't save
     return NextResponse.json({ ok: true, assignments, confirmed: false });
@@ -27,7 +32,6 @@ export async function POST(req: NextRequest) {
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
   const territories: TerritoryMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
-  const gameState = await dbGet<{ currentYear?: number }>(k('game:state'));
   const simulationYear = gameState?.currentYear ?? 2032;
   const assignedCountries = new Set<string>();
 
