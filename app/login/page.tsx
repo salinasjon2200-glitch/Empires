@@ -4,6 +4,13 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import GameSelector from '@/components/GameSelector';
 
+function getSelectedGameId(): string | null {
+  const queryGame = new URLSearchParams(window.location.search).get('game');
+  if (queryGame) return queryGame;
+  const cookie = document.cookie.split(';').map(value => value.trim()).find(value => value.startsWith('empires-game='));
+  return cookie ? decodeURIComponent(cookie.slice('empires-game='.length)) : null;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [empires, setEmpires] = useState<{ empire: string; color: string; status: string }[]>([]);
@@ -14,14 +21,14 @@ export default function LoginPage() {
 
 useEffect(() => {
   const params = new URLSearchParams(window.location.search);
-  const gameId = params.get('game');
+  const gameId = getSelectedGameId();
 
   if (!gameId) {
     setEmpires([]);
     return;
   }
 
-  fetch('/api/game/players')
+  fetch(`/api/game/players?game=${encodeURIComponent(gameId)}`)
     .then(r => r.json())
     .then(d => {
       setEmpires(
@@ -38,6 +45,8 @@ useEffect(() => {
   async function login(e: React.FormEvent) {
     e.preventDefault();
     if (!selected || !password) return;
+    const gameId = getSelectedGameId();
+    if (gameId) document.cookie = `empires-game=${encodeURIComponent(gameId)}; path=/; SameSite=Lax`;
     setLoading(true);
     setError('');
     try {
@@ -50,9 +59,11 @@ useEffect(() => {
         const data = await r.json();
         if (!r.ok) { setError('Invalid GM password'); return; }
         localStorage.setItem('empires-gm', data.gmToken);
+        if (gameId) document.cookie = `empires-game=${encodeURIComponent(gameId)}; path=/; SameSite=Lax`;
         router.push('/gm');
       } else {
-        const r = await fetch('/api/auth/empire-login', {
+        const loginUrl = gameId ? `/api/auth/empire-login?game=${encodeURIComponent(gameId)}` : '/api/auth/empire-login';
+        const r = await fetch(loginUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ empireName: selected, password }),
@@ -60,7 +71,7 @@ useEffect(() => {
         const data = await r.json();
         if (!r.ok) { setError(data.error ?? 'Login failed'); return; }
         localStorage.setItem('empires-session', data.sessionToken);
-        localStorage.setItem('empires-player', JSON.stringify(data));
+        localStorage.setItem('empires-player', JSON.stringify({ ...data, gameId }));
         router.push('/submit');
       }
     } catch {
