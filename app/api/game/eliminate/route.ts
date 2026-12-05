@@ -22,13 +22,15 @@ export async function POST(req: NextRequest) {
   const idx = players.findIndex(p => p.empire.toLowerCase() === empireName.toLowerCase());
   if (idx === -1) return NextResponse.json({ error: 'Empire not found' }, { status: 404 });
 
+  // Use the simulation year, not the server's real-world calendar year.
+  const gameState = await dbGet<GameState>(k('game:state'));
+  const eliminatedYear = Number.isInteger(year) ? year : gameState?.currentYear ?? new Date().getFullYear();
   players[idx].status = 'eliminated';
-  players[idx].eliminatedYear = year ?? new Date().getFullYear();
+  players[idx].eliminatedYear = eliminatedYear;
   players[idx].territories = [];
   await dbSet(k('game:players'), players);
 
   // WWII ends when every nation on one team has been eliminated.
-  const gameState = await dbGet<GameState>(k('game:state'));
   if (gameState?.scenarioId === 'wwii-1941' && !gameState.winner) {
     const eliminatedTeam = Object.entries(WWII_1941_SCENARIO.teams).find(([, members]) =>
       members.every((member) => players.some((player) => player.empire === member && player.status === 'eliminated')),
