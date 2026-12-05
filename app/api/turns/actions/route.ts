@@ -63,7 +63,11 @@ export async function POST(req: NextRequest) {
   }
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
-  const empire = players.find((p) => p.empire === session.empireName);
+  const empire = players.find((p) =>
+    p.empire === session.empireName &&
+    (p.name === session.playerName ||
+      (session.isMergedLeader && p.leaders?.some(leader => leader.name === session.playerName))),
+  );
   if (!empire) {
     return NextResponse.json({ error: 'Your empire is not registered in this game.' }, { status: 403 });
   }
