@@ -72,11 +72,16 @@ export default function MainGameMap() {
     Object.keys(MAIN_NEUTRAL_STARTING_INFLUENCE).map(nation => [nation, {
       empire: 'Neutral Nation',
       leader: 'Influence competition',
-      color: '#64748b',
-      status: 'active' as const,
+      color: '#c5a24a',
+      status: 'neutral' as const,
     }]),
   );
-  const displayTerritories = { ...territories, ...neutralTerritories, 'United Kingdom': territories['Great Britain'] ?? neutralTerritories['Great Britain'] };
+  // Fallback neutral styling must not overwrite real ownership from the map.
+  const displayTerritories = {
+    ...neutralTerritories,
+    ...territories,
+    'United Kingdom': territories['Great Britain'] ?? territories['United Kingdom'] ?? neutralTerritories['United Kingdom'],
+  };
   const current = influence[selected] ?? MAIN_NEUTRAL_STARTING_INFLUENCE[selected];
   const total = BLOCS.reduce((sum, bloc) => sum + (current?.[bloc] ?? 0), 0);
 
