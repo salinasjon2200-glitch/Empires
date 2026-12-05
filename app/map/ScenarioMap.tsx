@@ -31,7 +31,7 @@ function territoryFromInfluence(shares: InfluenceShares): TerritoryMap[string] {
 
 function averageShares(entries: InfluenceShares[]): InfluenceShares {
   if (!entries.length) return {};
-  const total = entries.reduce((result, shares) => ({
+  const total = entries.reduce<{ USA: number; USSR: number; native: number }>((result, shares) => ({
     USA: result.USA + (shares.USA ?? 0),
     USSR: result.USSR + (shares.USSR ?? 0),
     native: result.native + (shares.native ?? 0),
