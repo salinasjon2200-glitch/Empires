@@ -33,13 +33,14 @@ export async function GET(req: NextRequest) {
     lastUpdated: Date.now(),
   };
 
-  // Always recalculate threshold in case player count changed
-  if (chest.threshold !== threshold) {
-    chest.threshold = threshold;
-    await dbSet(k('war:chest'), chest);
-  }
+  // GET must remain read-only. Persisting a recalculated threshold here could
+  // overwrite a simultaneous contribution or turn-cost deduction because the
+  // chest is stored as one read/modify/write record.
+  const displayedChest = chest.threshold === threshold
+    ? chest
+    : { ...chest, threshold };
 
-  return NextResponse.json({ warChest: chest });
+  return NextResponse.json({ warChest: displayedChest });
 }
 
 export async function POST(req: NextRequest) {
