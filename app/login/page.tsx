@@ -20,7 +20,6 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
 useEffect(() => {
-  const params = new URLSearchParams(window.location.search);
   const gameId = getSelectedGameId();
 
   if (!gameId) {
