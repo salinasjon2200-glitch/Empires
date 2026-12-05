@@ -47,6 +47,9 @@ export async function POST(req: NextRequest) {
 
   const gameId = getGameId(req);
   const k = gk(gameId);
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'War Chest changes are locked while a turn is processing.' }, { status: 409 });
+  }
 
   const { amount, contributorName, method } = await req.json();
   const numericAmount = Number(amount);
@@ -84,6 +87,9 @@ export async function DELETE(req: NextRequest) {
 
   const gameId = getGameId(req);
   const k = gk(gameId);
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'War Chest changes are locked while a turn is processing.' }, { status: 409 });
+  }
 
   const { amount, reason } = await req.json();
   const numericAmount = Number(amount);
@@ -117,6 +123,9 @@ export async function PATCH(req: NextRequest) {
 
   const gameId = getGameId(req);
   const k = gk(gameId);
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'War Chest changes are locked while a turn is processing.' }, { status: 409 });
+  }
 
   const { cost } = await req.json();
   const numericCost = Number(cost);
