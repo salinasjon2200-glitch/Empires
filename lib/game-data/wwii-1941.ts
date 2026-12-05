@@ -8,6 +8,8 @@ export const WWII_1941_SCENARIO = {
   neutralTerritories: [
     'Sweden','Switzerland','Spain','Portugal','Turkey','Saudi Arabia','Afghanistan','Iran',
     'Thailand','Ireland','Finland','Brazil','Argentina','Chile','Bolivia','Peru','Colombia','Venezuela',
+    'Ecuador','Paraguay','Uruguay','Guatemala','Honduras','El Salvador','Nicaragua','Costa Rica',
+    'Panama','Cuba','Haiti','Dominican Republic','Yemen','Bhutan',
   ],
   colors: { USA: '#2563eb', UK: '#38bdf8', USSR: '#dc2626', Germany: '#475569', Japan: '#b91c1c', Italy: '#16a34a' } as Record<string,string>,
   startingTerritories: {
