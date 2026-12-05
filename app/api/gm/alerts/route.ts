@@ -86,7 +86,34 @@ export async function POST(req: NextRequest) {
           // Strip markdown fences if model ignored instructions
           const cleaned = raw.replace(/^```(?:json)?\n?/i, '').replace(/\n?```$/i, '').trim();
           const parsed = JSON.parse(cleaned);
-          actions = parsed.actions ?? [];
+          const validTypes = new Set(['eliminate', 'reset_password', 'other']);
+          const activeEmpireSet = new Set(activeEmpireNames);
+          actions = Array.isArray(parsed.actions)
+            ? parsed.actions.filter((item: unknown): item is AlertAction => {
+                if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+                const action = item as Record<string, unknown>;
+                if (
+                  typeof action.type !== 'string' ||
+                  !validTypes.has(action.type) ||
+                  typeof action.details !== 'string' ||
+                  !action.details.trim()
+                ) return false;
+                if (action.type === 'other') {
+                  return action.empire == null ||
+                    (typeof action.empire === 'string' && activeEmpireSet.has(action.empire));
+                }
+                if (typeof action.empire !== 'string' || !activeEmpireSet.has(action.empire)) return false;
+                if (action.type === 'reset_password') {
+                  return typeof action.newLeaderName === 'string' && !!action.newLeaderName.trim();
+                }
+                return true;
+              }).map((action: AlertAction) => ({
+                ...action,
+                empire: typeof action.empire === 'string' ? action.empire : undefined,
+                details: action.details.trim(),
+                newLeaderName: typeof action.newLeaderName === 'string' ? action.newLeaderName.trim() : undefined,
+              }))
+            : [];
         } catch {
           // If parsing fails, actions stays empty — non-fatal
         }
