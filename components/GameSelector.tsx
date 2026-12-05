@@ -25,7 +25,8 @@ export default function GameSelector({
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const existingGame = params.get('game');
+    const savedCookie = document.cookie.split(';').map(value => value.trim()).find(value => value.startsWith('empires-game='));
+    const existingGame = params.get('game') || (savedCookie ? decodeURIComponent(savedCookie.slice('empires-game='.length)) : null);
 
     if (existingGame) {
       setSelected(existingGame);
@@ -39,7 +40,7 @@ export default function GameSelector({
 
           if (existingGame && data.games.some((g: Game) => g.id === existingGame)) {
             setSelected(existingGame);
-            document.cookie = `empires-game=${encodeURIComponent(existingGame)}; path=/; SameSite=Lax`;
+            document.cookie = `empires-game=${encodeURIComponent(existingGame)}; path=/; max-age=31536000; samesite=lax`;
           }
         }
       })
@@ -52,7 +53,7 @@ export default function GameSelector({
 
     if (!gameId) return;
 
-    document.cookie = `empires-game=${encodeURIComponent(gameId)}; path=/; SameSite=Lax`;
+    document.cookie = `empires-game=${encodeURIComponent(gameId)}; path=/; max-age=31536000; samesite=lax`;
     window.location.href = `${destination}?game=${encodeURIComponent(gameId)}`;
   }
 
