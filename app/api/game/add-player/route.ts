@@ -5,7 +5,6 @@ import { hashPassword } from '@/lib/auth';
 import { getGameId, gk } from '@/lib/game';
 import { Player, GameState, TerritoryMap } from '@/lib/types';
 import { BLOC_FACTIONS } from '@/lib/game-data/factions';
-import { randomInt } from 'node:crypto';
 import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
 import { COLD_WAR_1949_SCENARIO } from '@/lib/game-data/cold-war-1949';
 
@@ -22,10 +21,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Cannot add a player while a turn is processing.' }, { status: 409 });
   }
 
-  const { name, empire: requestedEmpire, password, color } = await req.json();
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'A valid player request is required.' }, { status: 400 });
+  }
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const requestedEmpire = typeof body.empire === 'string' ? body.empire.trim() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  const color = body.color;
 
-  if (!name || !requestedEmpire || !password) {
+  if (!name || !requestedEmpire || !password.trim()) {
     return NextResponse.json({ error: 'name, empire, and password are required' }, { status: 400 });
+  }
+  if (color !== undefined && (typeof color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(color))) {
+    return NextResponse.json({ error: 'Player color must be a valid six-digit hex color.' }, { status: 400 });
   }
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
@@ -42,18 +51,22 @@ export async function POST(req: NextRequest) {
   let empire: string;
   if (coldWar) {
     const remaining = (['USA', 'USSR'] as const).filter(faction => !players.some(player => player.empire === faction));
-    if (players.length === 0) {
-      if (requestedEmpire !== 'USA' && requestedEmpire !== 'USSR') return NextResponse.json({ error: 'The first Cold War player must choose USA or USSR.' }, { status: 400 });
-      empire = requestedEmpire;
-    } else empire = remaining[0];
+    if (!remaining.includes(requestedEmpire as 'USA' | 'USSR')) {
+      return NextResponse.json({ error: 'Choose an available Cold War superpower.' }, { status: 409 });
+    }
+    empire = requestedEmpire;
   } else if (wwii) {
     const remaining = WWII_1941_SCENARIO.factions.filter(faction => !players.some(player => player.empire === faction));
-    if (!remaining.length) return NextResponse.json({ error: 'All six WWII nations are already assigned.' }, { status: 409 });
-    empire = remaining[0];
+    if (!remaining.includes(requestedEmpire)) {
+      return NextResponse.json({ error: 'Choose an available WWII faction.' }, { status: 409 });
+    }
+    empire = requestedEmpire;
   } else {
     const available = Object.keys(BLOC_FACTIONS).filter(faction => !players.some(player => player.empire === faction));
-    if (!available.length) return NextResponse.json({ error: 'All five blocs are already assigned.' }, { status: 409 });
-    empire = available[randomInt(available.length)];
+    if (!available.includes(requestedEmpire)) {
+      return NextResponse.json({ error: 'Choose an available main-game bloc.' }, { status: 409 });
+    }
+    empire = requestedEmpire;
   }
   if (players.some(player => player.empire.toLowerCase() === empire.toLowerCase())) {
     return NextResponse.json({ error: `Faction "${empire}" is already assigned.` }, { status: 409 });
