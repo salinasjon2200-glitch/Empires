@@ -16,6 +16,9 @@ export async function POST(req: NextRequest) {
 
   const gameId = getGameId(req);
   const k = gk(gameId);
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot regenerate the map while a turn is processing.' }, { status: 409 });
+  }
 
   const body = await req.json().catch(() => null);
   const description = body?.description;
