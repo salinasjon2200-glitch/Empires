@@ -1417,6 +1417,7 @@ export async function POST(req: NextRequest) {
                 if (parsed.territories) {
                   const updatedMap: TerritoryMap = { ...regenMap };
                   for (const [country, data] of Object.entries(parsed.territories as Record<string, { empire: string; leader: string; color: string; status: string }>)) {
+                    if (!Object.prototype.hasOwnProperty.call(regenMap, country)) continue;
                     updatedMap[country] = { empire: data.empire, leader: data.leader ?? '', color: data.color ?? '#6b7280', status: (data.status as TerritoryMap[string]['status']) ?? 'active', since: regenMap[country]?.since ?? year };
                   }
                   newTerritories = updatedMap;
@@ -1514,6 +1515,7 @@ Rules:
             if (!parsed.territories) throw new Error('No territories key');
             const updatedMap: TerritoryMap = { ...mapGenMap };
             for (const [country, data] of Object.entries(parsed.territories as Record<string, { empire: string; leader: string; color: string; status: string }>)) {
+              if (!Object.prototype.hasOwnProperty.call(mapGenMap, country)) continue;
               updatedMap[country] = { empire: data.empire, leader: data.leader ?? '', color: data.color ?? '#6b7280', status: (data.status as TerritoryMap[string]['status']) ?? 'active', since: mapGenMap[country]?.since ?? year };
             }
             // Preserve the WWII neutral-state category unless the report explicitly
@@ -1666,6 +1668,7 @@ Rules:
               if (parsed.territories) {
                 const updatedMap: TerritoryMap = { ...map };
                 for (const [country, data] of Object.entries(parsed.territories as Record<string, { empire: string; leader: string; color: string; status: string }>)) {
+                  if (!Object.prototype.hasOwnProperty.call(map, country)) continue;
                   updatedMap[country] = {
                     empire: data.empire,
                     leader: data.leader ?? '',
