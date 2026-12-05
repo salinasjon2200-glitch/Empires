@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { dbGet, dbSet } from '@/lib/db';
+import { dbGet, dbSet, dbSetNX, dbDel } from '@/lib/db';
 import { extractGMToken } from '@/lib/auth';
 import { GameState, Player, TerritoryMap, WarChest } from '@/lib/types';
 import { getGameId, gk, getTurnStorageId, getLastCompletedTurnStorageId } from '@/lib/game';
@@ -1238,6 +1238,7 @@ export async function POST(req: NextRequest) {
   const { previousPerfectKnowledge, phase = 'pk', retryOnly = false } = await req.json() as { previousPerfectKnowledge?: string; phase?: string; retryOnly?: boolean };
   const gameId = getGameId(req);
   const k = gk(gameId);
+  let processLockKey: string | null = null;
   if (phase === 'pk') {
     const gameState = await dbGet<GameState>(k('game:state'));
     const processingYear = gameState?.currentYear ?? 2032;
@@ -1262,6 +1263,15 @@ export async function POST(req: NextRequest) {
           { status: 409 },
         );
       }
+    }
+    processLockKey = k(`turn:${processingTurnId}:process-lock`);
+    const acquired = await dbSetNX(processLockKey, { startedAt: Date.now() }, 900);
+    if (!acquired) {
+      processLockKey = null;
+      return NextResponse.json(
+        { error: 'This turn is already being processed. Wait for the current run to finish before starting another.' },
+        { status: 409 },
+      );
     }
   }
   const encoder = new TextEncoder();
@@ -1784,6 +1794,14 @@ Rules:
       } catch (e) {
         console.error('Processing error:', e);
         send({ type: 'error', message: String(e) });
+      } finally {
+        if (processLockKey) {
+          try {
+            await dbDel(processLockKey);
+          } catch (lockError) {
+            console.error('Could not release turn-processing lock; it will expire automatically:', lockError);
+          }
+        }
       }
 
       controller.close();
