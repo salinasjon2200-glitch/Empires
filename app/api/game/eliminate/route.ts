@@ -7,6 +7,7 @@ import { getGameId, gk } from '@/lib/game';
 import { GameState } from '@/lib/types';
 import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
 import { getStartingCapabilities, hasWonByCapability } from '@/lib/game-data/victory';
+import { getDominantNeutralInfluence, normalizeMainNeutralInfluence, MainBlocName } from '@/lib/game-data/main-game-influence';
 
 export async function POST(req: NextRequest) {
   const gameId = getGameId(req);
@@ -64,14 +65,71 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Clear their territories on the map
+  // Clear their territories on the map.
   const map = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
-  for (const [country, t] of Object.entries(map)) {
-    if (t.empire.toLowerCase() === empireName.toLowerCase()) {
-      map[country] = { ...t, empire: 'Ungoverned', color: '#374151', status: 'ungoverned' };
+  for (const [country, territory] of Object.entries(map)) {
+    if (territory.empire.toLowerCase() === empireName.toLowerCase()) {
+      map[country] = { ...territory, empire: 'Ungoverned', color: '#374151', status: 'ungoverned' };
     }
   }
-  await dbSet(k('map:territories'), map);
+
+  // Neutral countries must immediately stop showing an eliminated bloc as
+  // their influence leader. Preserve the recorded percentages, but exclude
+  // eliminated empires when determining who can actually hold influence.
+  if (!gameState?.scenarioId || gameState.scenarioId === 'main') {
+    const storedInfluence = await dbGet<Record<string, Partial<Record<MainBlocName, number>>>>(k('scenario:main-influence'));
+    const influence = normalizeMainNeutralInfluence(storedInfluence);
+    const eliminatedEmpires = new Set(players.filter(player => player.status === 'eliminated').map(player => player.empire));
+    const blocColors: Record<string, string> = {
+      'Pax Americana': '#2563eb',
+      'Sino-Russian Axis': '#dc2626',
+      'European Union': '#eab308',
+      'Meridian Axis': '#16a34a',
+      'Monsoon Pact': '#9333ea',
+    };
+    for (const [nation, shares] of Object.entries(influence)) {
+      const eligibleShares = Object.fromEntries(
+        Object.entries(shares).map(([bloc, percentage]) => [
+          bloc,
+          eliminatedEmpires.has(bloc) ? 0 : percentage,
+        ]),
+      ) as Partial<Record<MainBlocName, number>>;
+      const dominant = getDominantNeutralInfluence(eligibleShares);
+      const existing = map[nation];
+      if (dominant) {
+        const owner = players.find(player => player.empire === dominant && player.status === 'active');
+        map[nation] = {
+          empire: dominant,
+          leader: owner?.name ?? existing?.leader ?? '',
+          color: blocColors[dominant] ?? '#64748b',
+          status: 'active',
+          since: existing?.empire === dominant ? existing.since : eliminatedYear,
+        };
+      } else {
+        map[nation] = {
+          empire: 'Neutral Nation',
+          leader: 'Influence competition',
+          color: '#64748b',
+          status: 'ungoverned',
+          since: existing?.since ?? eliminatedYear,
+        };
+      }
+    }
+  }
+
+  // Keep every active player's territory list synchronized with the map.
+  const updatedPlayers = players.map(player => ({
+    ...player,
+    territories: player.status === 'active'
+      ? Object.entries(map)
+          .filter(([, territory]) => territory.empire === player.empire && territory.status === 'active')
+          .map(([country]) => country)
+      : [],
+  }));
+  await Promise.all([
+    dbSet(k('game:players'), updatedPlayers),
+    dbSet(k('map:territories'), map),
+  ]);
 
   // Post public chat notification
   const msg: ChatMessage = {
