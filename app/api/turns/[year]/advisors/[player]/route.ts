@@ -62,6 +62,9 @@ export async function POST(req: NextRequest, { params }: { params: { year: strin
   const k = gk(gameId);
 
   if (!extractGMToken(req)) return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot regenerate advisor reports while a turn is processing.' }, { status: 409 });
+  }
 
   const year = parseInt(params.year);
   const playerName = decodeURIComponent(params.player);
