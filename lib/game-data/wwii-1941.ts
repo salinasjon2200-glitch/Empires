@@ -10,6 +10,7 @@ export const WWII_1941_SCENARIO = {
     'Thailand','Ireland','Finland','Brazil','Argentina','Chile','Bolivia','Peru','Colombia','Venezuela',
     'Ecuador','Paraguay','Uruguay','Guatemala','Honduras','El Salvador','Nicaragua','Costa Rica',
     'Panama','Cuba','Haiti','Dominican Republic','Yemen','Bhutan','Mexico',
+    'Angola','Equatorial Guinea','Guinea-Bissau','Liberia','Mozambique','San Marino','Vatican City',
   ],
   colors: { USA: '#2563eb', UK: '#38bdf8', USSR: '#dc2626', Germany: '#475569', Japan: '#b91c1c', Italy: '#16a34a' } as Record<string,string>,
   startingTerritories: {
@@ -23,6 +24,7 @@ export const WWII_1941_SCENARIO = {
       'Egypt','Sudan','Kenya','Uganda','Tanzania','Nigeria','Ghana','Sierra Leone','Gambia',
       'Somalia','Iraq','Kuwait','Palestine','Jordan','Cyprus','Malta','Gibraltar','Hong Kong',
       'Malaysia','Singapore','Brunei','Indonesia','New Guinea','Solomon Islands','Fiji','Jamaica','Bahamas','Barbados','Trinidad and Tobago','Belize','Guyana',
+      'Antigua and Barbuda','Dominica','Grenada','Saint Kitts and Nevis','Saint Lucia','Saint Vincent and the Grenadines',
       // French colonial possessions are assigned to the UK/Allied bloc by this scenario rule.
       'Algeria','Morocco','Tunisia','Mauritania','Senegal','Mali','Niger','Chad','Ivory Coast',
       'Benin','Burkina Faso','Guinea','Cameroon','Gabon','Republic of Congo',
@@ -30,7 +32,7 @@ export const WWII_1941_SCENARIO = {
       'Laos','French Guiana','Martinique','Guadeloupe','Reunion','Comoros','New Caledonia',
       'French Polynesia','Wallis and Futuna',
       // Other British imperial possessions and protectorates in 1941.
-      'Botswana','Lesotho','Eswatini','Malawi','Zambia','Zimbabwe','Bahrain','Qatar','United Arab Emirates','Oman',
+      'Botswana','Lesotho','Eswatini','Malawi','Zambia','Zimbabwe','Namibia','Burundi','Rwanda','Togo','South Sudan','Bahrain','Qatar','United Arab Emirates','Oman',
     ],
     USSR: [
       'Russia','Ukraine','Belarus','Estonia','Latvia','Lithuania','Georgia','Armenia','Azerbaijan',
