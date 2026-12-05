@@ -33,7 +33,6 @@ export async function POST(req: NextRequest) {
   players[idx].status = 'eliminated';
   players[idx].eliminatedYear = eliminatedYear;
   players[idx].territories = [];
-  await dbSet(k('game:players'), players);
 
   // Main-game victory is checked immediately after GM elimination as well as after action resolution.
   if (gameState && (!gameState.scenarioId || gameState.scenarioId === 'main') && !gameState.winner) {
