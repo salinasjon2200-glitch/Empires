@@ -12,6 +12,9 @@ export async function POST(req: NextRequest) {
 
   const gameId = getGameId(req);
   const k = gk(gameId);
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Cannot patch game state while a turn is processing.' }, { status: 409 });
+  }
 
   const patch = await req.json();
   const current = await dbGet<GameState>(k('game:state')) ?? {} as GameState;
