@@ -20,12 +20,19 @@ export async function GET(req: NextRequest) {
   }
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
-  const player = players.find(p => p.name === session.playerName && p.empire === session.empireName);
+  const player = players.find(p =>
+    p.empire === session.empireName &&
+    (p.name === session.playerName ||
+      (session.isMergedLeader && p.leaders?.some(leader => leader.name === session.playerName))),
+  );
+  if (!player) {
+    return NextResponse.json({ error: 'This player is no longer registered in the selected game.' }, { status: 403 });
+  }
 
   return NextResponse.json({
     ...session,
-    status: player?.status ?? 'active',
-    territories: player?.territories ?? [],
-    eliminatedYear: player?.eliminatedYear,
+    status: player.status,
+    territories: player.territories ?? [],
+    eliminatedYear: player.eliminatedYear,
   });
 }
