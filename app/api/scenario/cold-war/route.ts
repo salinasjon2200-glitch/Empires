@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet } from '@/lib/db';
 import { extractGMToken, extractToken, getSession } from '@/lib/auth';
-import { GameState } from '@/lib/types';
+import { GameState, Player } from '@/lib/types';
 import { getGameId, gk } from '@/lib/game';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
 import { getAvailableColdWarLeaders, normalizeColdWarInfluenceMap, normalizeColdWarStats, reconcileColdWarInfluenceState } from '@/lib/engine/cold-war';
@@ -23,7 +23,19 @@ export async function GET(req: NextRequest) {
     if (session.gameId ? session.gameId !== gameId : gameId !== 's2') {
       return NextResponse.json({ error: 'Session belongs to another game' }, { status: 403 });
     }
-    if (session.empireName === 'USA' || session.empireName === 'USSR') playerFaction = session.empireName;
+    const players = await dbGet<Player[]>(k('game:players')) ?? [];
+    const registered = players.some(player =>
+      player.empire === session.empireName &&
+      (player.name === session.playerName ||
+        (session.isMergedLeader && player.leaders?.some(leader => leader.name === session.playerName))),
+    );
+    if (!registered) {
+      return NextResponse.json({ error: 'This player is no longer registered in the selected game.' }, { status: 403 });
+    }
+    if (session.empireName !== 'USA' && session.empireName !== 'USSR') {
+      return NextResponse.json({ error: 'Only USA and USSR players can access the Cold War scenario.' }, { status: 403 });
+    }
+    playerFaction = session.empireName;
   }
 
   const gameState = await dbGet<GameState>(k('game:state'));
