@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getGameId, gk } from '@/lib/game';
 import { GameState } from '@/lib/types';
 import { WWII_1941_SCENARIO } from '@/lib/game-data/wwii-1941';
+import { getStartingCapabilities, hasWonByCapability } from '@/lib/game-data/victory';
 
 export async function POST(req: NextRequest) {
   const gameId = getGameId(req);
@@ -29,6 +30,25 @@ export async function POST(req: NextRequest) {
   players[idx].eliminatedYear = eliminatedYear;
   players[idx].territories = [];
   await dbSet(k('game:players'), players);
+
+  // Main-game victory is checked immediately after GM elimination as well as after action resolution.
+  if (gameState && (!gameState.scenarioId || gameState.scenarioId === 'main') && !gameState.winner) {
+    const capabilities = gameState.blocCapabilities ?? getStartingCapabilities();
+    const activeEmpires = new Set(players.filter(player => player.status === 'active').map(player => player.empire));
+    const activeCapabilities = Object.fromEntries(
+      Object.entries(capabilities).filter(([bloc]) => activeEmpires.has(bloc)),
+    );
+    const activeBlocNames = Object.keys(activeCapabilities);
+    const winner = activeBlocNames.length === 1
+      ? activeBlocNames[0]
+      : activeBlocNames.find(bloc => hasWonByCapability(bloc, activeCapabilities)) ?? null;
+    if (winner) {
+      const victoryReason = activeBlocNames.length === 1
+        ? 'All opposing empires have been eliminated.'
+        : 'The winning bloc exceeds every remaining bloc combined in Military or Economic Capability.';
+      await dbSet(k('game:state'), { ...gameState, winner, victoryReason });
+    }
+  }
 
   // WWII ends when every nation on one team has been eliminated.
   if (gameState?.scenarioId === 'wwii-1941' && !gameState.winner) {
