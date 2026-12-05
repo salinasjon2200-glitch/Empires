@@ -11,6 +11,10 @@ export const COLD_WAR_1949_SCENARIO = {
   id: 'cold-war-1949',
   name: 'Cold War (1949)',
   startYear: 1949,
+  colors: {
+    USA: '#2563eb',
+    USSR: '#dc2626',
+  },
   asymmetricBalanceWarning: 'This scenario is not fair or balanced. The better player should play USSR; the worse player should play USA.',
   victoryPointsToWin: 100,
   startingDefcon: 4,
