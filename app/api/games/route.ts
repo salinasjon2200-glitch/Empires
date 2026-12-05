@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet, dbDel, dbKeys } from '@/lib/db';import { extractGMToken } from '@/lib/auth';
+import { gk } from '@/lib/game';
 import { GameInstance, GameState, WarChest, TerritoryMap } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
 import { COLD_WAR_1949_SCENARIO, COLD_WAR_LEADERS } from '@/lib/game-data/cold-war-1949';
