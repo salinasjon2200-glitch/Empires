@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
   const session = await getSession(token);
   if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
 
-  if (session.gameId && session.gameId !== gameId) {
+  if (session.gameId ? session.gameId !== gameId : gameId !== 's2') {
     return NextResponse.json({ error: 'Session belongs to another game' }, { status: 403 });
   }
 
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession(token);
   if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
 
-  if (session.gameId && session.gameId !== gameId) {
+  if (session.gameId ? session.gameId !== gameId : gameId !== 's2') {
     return NextResponse.json({ error: 'Session belongs to another game' }, { status: 403 });
   }
 
