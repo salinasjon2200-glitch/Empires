@@ -25,6 +25,43 @@ export const maxDuration = 300; // 5 minutes — Vercel Pro max. Sequential advi
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
+function normalizeGeneratedTerritory(
+  country: string,
+  raw: unknown,
+  currentMap: TerritoryMap,
+  players: Player[],
+  year: number,
+): TerritoryMap[string] {
+  if (!Object.prototype.hasOwnProperty.call(currentMap, country)) {
+    throw new Error(`AI returned unknown territory: ${country}`);
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(`AI returned invalid territory data for ${country}`);
+  }
+  const data = raw as Record<string, unknown>;
+  const allowedEmpires = new Set([
+    ...players.map(player => player.empire),
+    ...Object.values(currentMap).map(territory => territory.empire),
+    'Neutral', 'Neutral Nation', 'Contested', 'Ungoverned',
+  ]);
+  const allowedStatuses = new Set(['active', 'eliminated', 'contested', 'ungoverned', 'neutral']);
+  if (
+    typeof data.empire !== 'string' || !data.empire.trim() || !allowedEmpires.has(data.empire) ||
+    (data.leader !== undefined && typeof data.leader !== 'string') ||
+    (data.color !== undefined && (typeof data.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(data.color))) ||
+    (data.status !== undefined && (typeof data.status !== 'string' || !allowedStatuses.has(data.status)))
+  ) {
+    throw new Error(`AI returned invalid ownership, leader, color, or status for ${country}`);
+  }
+  return {
+    empire: data.empire,
+    leader: typeof data.leader === 'string' ? data.leader : '',
+    color: typeof data.color === 'string' ? data.color : '#6b7280',
+    status: (typeof data.status === 'string' ? data.status : 'active') as TerritoryMap[string]['status'],
+    since: currentMap[country]?.since ?? year,
+  };
+}
+
 const WORLD_SUMMARY_SYSTEM = `You are the lead editor of THE GLOBAL HERALD, the world's most authoritative international newspaper. Your job is to write the front page and world news section for the year that just ended, based on what actually happened across all player empires.
 
 Writing style:
@@ -1416,9 +1453,8 @@ export async function POST(req: NextRequest) {
                 const parsed = JSON.parse(jsonMatch[1]);
                 if (parsed.territories) {
                   const updatedMap: TerritoryMap = { ...regenMap };
-                  for (const [country, data] of Object.entries(parsed.territories as Record<string, { empire: string; leader: string; color: string; status: string }>)) {
-                    if (!Object.prototype.hasOwnProperty.call(regenMap, country)) continue;
-                    updatedMap[country] = { empire: data.empire, leader: data.leader ?? '', color: data.color ?? '#6b7280', status: (data.status as TerritoryMap[string]['status']) ?? 'active', since: regenMap[country]?.since ?? year };
+                  for (const [country, data] of Object.entries(parsed.territories as Record<string, unknown>)) {
+                    updatedMap[country] = normalizeGeneratedTerritory(country, data, regenMap, players, year);
                   }
                   newTerritories = updatedMap;
                 }
@@ -1514,9 +1550,8 @@ Rules:
             const parsed = JSON.parse(jsonMatch2[1]);
             if (!parsed.territories) throw new Error('No territories key');
             const updatedMap: TerritoryMap = { ...mapGenMap };
-            for (const [country, data] of Object.entries(parsed.territories as Record<string, { empire: string; leader: string; color: string; status: string }>)) {
-              if (!Object.prototype.hasOwnProperty.call(mapGenMap, country)) continue;
-              updatedMap[country] = { empire: data.empire, leader: data.leader ?? '', color: data.color ?? '#6b7280', status: (data.status as TerritoryMap[string]['status']) ?? 'active', since: mapGenMap[country]?.since ?? year };
+            for (const [country, data] of Object.entries(parsed.territories as Record<string, unknown>)) {
+              updatedMap[country] = normalizeGeneratedTerritory(country, data, mapGenMap, players, year);
             }
             // Preserve the WWII neutral-state category unless the report explicitly
             // records a real change in sovereignty or belligerent status.
@@ -1667,15 +1702,8 @@ Rules:
               const parsed = JSON.parse(jsonMatch[1]);
               if (parsed.territories) {
                 const updatedMap: TerritoryMap = { ...map };
-                for (const [country, data] of Object.entries(parsed.territories as Record<string, { empire: string; leader: string; color: string; status: string }>)) {
-                  if (!Object.prototype.hasOwnProperty.call(map, country)) continue;
-                  updatedMap[country] = {
-                    empire: data.empire,
-                    leader: data.leader ?? '',
-                    color: data.color ?? '#6b7280',
-                    status: (data.status as TerritoryMap[string]['status']) ?? 'active',
-                    since: map[country]?.since ?? year,
-                  };
+                for (const [country, data] of Object.entries(parsed.territories as Record<string, unknown>)) {
+                  updatedMap[country] = normalizeGeneratedTerritory(country, data, map, players, year);
                 }
                 newTerritories = updatedMap;
               }
