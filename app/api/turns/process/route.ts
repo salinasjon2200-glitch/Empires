@@ -1239,6 +1239,9 @@ export async function POST(req: NextRequest) {
   const gameId = getGameId(req);
   const k = gk(gameId);
   let processLockKey: string | null = null;
+  if (!['pk', 'news', 'advisors'].includes(phase)) {
+    return NextResponse.json({ error: 'Unknown processing phase.' }, { status: 400 });
+  }
   if (phase === 'pk') {
     const gameState = await dbGet<GameState>(k('game:state'));
     const processingYear = gameState?.currentYear ?? 2032;
@@ -1264,15 +1267,15 @@ export async function POST(req: NextRequest) {
         );
       }
     }
-    processLockKey = k('turn:process-lock');
-    const acquired = await dbSetNX(processLockKey, { startedAt: Date.now() }, 900);
-    if (!acquired) {
-      processLockKey = null;
-      return NextResponse.json(
-        { error: 'This turn is already being processed. Wait for the current run to finish before starting another.' },
-        { status: 409 },
-      );
-    }
+  }
+  processLockKey = k('turn:process-lock');
+  const acquired = await dbSetNX(processLockKey, { startedAt: Date.now(), phase }, 900);
+  if (!acquired) {
+    processLockKey = null;
+    return NextResponse.json(
+      { error: 'A turn-processing phase is already running. Wait for it to finish before starting another.' },
+      { status: 409 },
+    );
   }
   const encoder = new TextEncoder();
 
