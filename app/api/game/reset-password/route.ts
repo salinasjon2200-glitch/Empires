@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { dbGet, dbSet } from '@/lib/db';
+import { dbGet, dbSet, dbKeys, dbDel } from '@/lib/db';
 import { hashPassword, extractGMToken } from '@/lib/auth';
 import { Player } from '@/lib/types';
 import { getGameId, gk } from '@/lib/game';
@@ -24,5 +24,24 @@ export async function POST(req: NextRequest) {
   players[idx].passwordHash = await hashPassword(newPassword);
   await dbSet(k('game:players'), players);
 
-  return NextResponse.json({ success: true });
+  // A password reset is a credential revocation: invalidate every existing
+  // session for this empire in this game so an old token cannot bypass it.
+  let sessionsInvalidated = true;
+  try {
+    const sessionKeys = await dbKeys('session:*');
+    const matching: string[] = [];
+    for (const sessionKey of sessionKeys) {
+      const session = await dbGet<{ gameId?: string; empireName?: string }>(sessionKey);
+      const belongsToGame = session?.gameId === gameId || (gameId === 's2' && !session?.gameId);
+      if (session && belongsToGame && session.empireName === players[idx].empire) {
+        matching.push(sessionKey);
+      }
+    }
+    await Promise.all(matching.map(sessionKey => dbDel(sessionKey)));
+  } catch (error) {
+    sessionsInvalidated = false;
+    console.error('Password reset succeeded but existing sessions could not all be invalidated:', error);
+  }
+
+  return NextResponse.json({ success: true, sessionsInvalidated });
 }
