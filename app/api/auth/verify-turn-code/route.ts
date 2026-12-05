@@ -31,6 +31,9 @@ export async function POST(req: NextRequest) {
     }
 
     const k = gk(gameId);
+    if (await dbGet(k('turn:process-lock'))) {
+      return NextResponse.json({ valid: false, error: 'Turn codes cannot be redeemed while a turn is processing.' }, { status: 409 });
+    }
     const gameState = await dbGet<GameState>(k('game:state'));
     const year = gameState?.currentYear ?? parseInt(process.env.NEXT_PUBLIC_STARTING_YEAR ?? '2032');
     const turnId = gameState ? getTurnStorageId(gameState) : year;
