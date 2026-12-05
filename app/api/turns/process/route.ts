@@ -40,11 +40,12 @@ function normalizeGeneratedTerritory(
   }
   const data = raw as Record<string, unknown>;
   const reservedEmpires = ['Neutral', 'Neutral Nation', 'Contested', 'Ungoverned'];
+  const eliminatedEmpires = new Set(players.filter(player => player.status === 'eliminated').map(player => player.empire));
   const allowedEmpires = new Set([
     ...players.filter(player => player.status === 'active').map(player => player.empire),
     ...Object.values(currentMap)
       .map(territory => territory.empire)
-      .filter(empire => reservedEmpires.includes(empire)),
+      .filter(empire => !eliminatedEmpires.has(empire)),
     ...reservedEmpires,
   ]);
   const allowedStatuses = new Set(['active', 'eliminated', 'contested', 'ungoverned', 'neutral']);
