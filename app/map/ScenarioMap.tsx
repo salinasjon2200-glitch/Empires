@@ -62,8 +62,15 @@ export default function ScenarioMap({ scenario }: { scenario: ScenarioMapId }) {
         const data = await response.json();
         setTerritories(data.territories ?? {});
       } else {
+        const gmPassword = localStorage.getItem('empires-gm');
+        const sessionToken = localStorage.getItem('empires-session');
+        const authHeaders = gmPassword
+          ? { Authorization: 'Bearer ' + gmPassword }
+          : sessionToken
+            ? { Authorization: 'Bearer ' + sessionToken }
+            : {};
         const [scenarioResponse, mapResponse] = await Promise.all([
-          fetch('/api/scenario/cold-war', { cache: 'no-store' }),
+          fetch('/api/scenario/cold-war', { headers: authHeaders, cache: 'no-store' }),
           fetch('/api/map/territories', { cache: 'no-store' }),
         ]);
         if (!scenarioResponse.ok) throw new Error('Could not load Cold War influence data.');
