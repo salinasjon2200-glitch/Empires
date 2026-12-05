@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet } from '@/lib/db';
 import { getSession, extractToken } from '@/lib/auth';
 import { GameState, TurnCodes } from '@/lib/types';
-import { getGameId, gk } from '@/lib/game';
+import { getGameId, gk, getTurnStorageId } from '@/lib/game';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,8 +26,9 @@ export async function POST(req: NextRequest) {
     const k = gk(gameId);
     const gameState = await dbGet<GameState>(k('game:state'));
     const year = gameState?.currentYear ?? parseInt(process.env.NEXT_PUBLIC_STARTING_YEAR ?? '2032');
+    const turnId = gameState ? getTurnStorageId(gameState) : year;
 
-    const codes = await dbGet<TurnCodes>(k(`turn:${year}:codes`)) ?? {};
+    const codes = await dbGet<TurnCodes>(k(`turn:${turnId}:codes`)) ?? {};
     const normalizedCode = turnCode.trim().toUpperCase();
     const code = codes[normalizedCode];
 
@@ -38,9 +39,9 @@ export async function POST(req: NextRequest) {
     }
 
     codes[normalizedCode] = { ...code, used: true, usedAt: Date.now() };
-    await dbSet(k(`turn:${year}:codes`), codes);
+    await dbSet(k(`turn:${turnId}:codes`), codes);
 
-    return NextResponse.json({ valid: true, burned: true });
+    return NextResponse.json({ valid: true, burned: true, year, turnId });
   } catch (e) {
     console.error('verify-turn-code error:', e);
     return NextResponse.json({ error: 'Server error' }, { status: 500 });
