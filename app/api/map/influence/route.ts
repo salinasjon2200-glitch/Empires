@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   if (!extractGMToken(req)) return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
   const body = await req.json().catch(() => null);
-  if (!body || typeof body.influence !== 'object' || Array.isArray(body.influence)) {
+  if (!body || !body.influence || typeof body.influence !== 'object' || Array.isArray(body.influence)) {
     return NextResponse.json({ error: 'A complete neutral influence map is required.' }, { status: 400 });
   }
 
