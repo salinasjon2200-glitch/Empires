@@ -58,7 +58,29 @@ export async function dbGet<T>(key: string): Promise<T | null> {
   ensureDataDir();
   const fp = filePath(key);
   if (!fs.existsSync(fp)) return null;
-  try { return JSON.parse(fs.readFileSync(fp, 'utf-8')) as T; } catch { return null; }
+
+  // Redis expires process locks automatically. Mirror that behavior in the
+  // local file backend so an expired or damaged lock cannot block a game
+  // forever during local development.
+  const isProcessLock = key === 'turn:process-lock' || key.endsWith(':turn:process-lock');
+  try {
+    const parsed = JSON.parse(fs.readFileSync(fp, 'utf-8')) as T;
+    if (isProcessLock) {
+      const expiresAt = parsed && typeof parsed === 'object'
+        ? (parsed as { expiresAt?: unknown }).expiresAt
+        : undefined;
+      if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+        fs.unlinkSync(fp);
+        return null;
+      }
+    }
+    return parsed;
+  } catch {
+    if (isProcessLock) {
+      try { fs.unlinkSync(fp); } catch { /* A concurrent cleanup may already have removed it. */ }
+    }
+    return null;
+  }
 }
 
 export async function dbSet(key: string, value: unknown): Promise<void> {
