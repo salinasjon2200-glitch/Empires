@@ -12,9 +12,10 @@ export async function GET(req: NextRequest) {
 
   const territories = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
   const state = await dbGet<GameState>(k('game:state'));
+  const processing = await dbGet(k('turn:process-lock'));
   // One-time-compatible migration for WWII games created before Neutral was
-  // represented as its own territory category.
-  if (state?.scenarioId === 'wwii-1941') {
+  // represented as its own territory category. Never write during turn processing.
+  if (!processing && state?.scenarioId === 'wwii-1941') {
     let changed = false;
     // Only the scenario's explicit neutral roster (and the legacy
     // "Neutral Nation" placeholder) should be migrated. Do not convert every
