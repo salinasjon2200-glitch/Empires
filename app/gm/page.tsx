@@ -2296,7 +2296,7 @@ async function runAlerts(targetYear: number) {
                   >
                     <option value="">— Select year —</option>
                     {[...archive].sort((a, b) => b - a).map(yr => (
-                      <option key={yr} value={yr}>{yr}</option>
+                      <option key={yr} value={yr}>{formatTurnId(yr)}</option>
                     ))}
                   </select>
                 </div>
@@ -2410,7 +2410,7 @@ async function runAlerts(targetYear: number) {
                   >
                     <option value="">— Select year —</option>
                     {[...archive].sort((a, b) => b - a).map(yr => (
-                      <option key={yr} value={yr}>{yr}</option>
+                      <option key={yr} value={yr}>{formatTurnId(yr)}</option>
                     ))}
                   </select>
                 </div>
