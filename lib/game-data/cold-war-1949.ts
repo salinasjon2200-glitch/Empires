@@ -197,7 +197,7 @@ export const COLD_WAR_LEADERS: ColdWarLeader[] = [
   { faction: 'USA', name: 'Hissene Habre', startYear: 1981, endYear: 1983, territory: 'Central Africa' },
   { faction: 'USA', name: 'Guillermo Endara', startYear: 1988, endYear: 1990, territory: 'Panama' },
   { faction: 'USA', name: 'Syngman Rhee', startYear: 1949, endYear: 1960, territory: 'South Korea', startsInGame: true },
-  { faction: 'USA', name: 'Chiang Kai-shek', startYear: 1947, endYear: 1950 , territory: 'Taiwan' },
+  { faction: 'USA', name: 'Chiang Kai-shek', startYear: 1947, endYear: 1950, territory: 'Taiwan' },
   { faction: 'USA', name: 'Ngo Dinh Diem', startYear: 1954, endYear: 1956, territory: 'South Vietnam' },
   { faction: 'USA', name: 'Ferdinand Marcos', startYear: 1964, endYear: 1966, territory: 'Philippines' },
   { faction: 'USA', name: 'Rafael Trujillo', startYear: 1949, endYear: 1961, territory: 'Dominican Republic/Haiti', startsInGame: true },
