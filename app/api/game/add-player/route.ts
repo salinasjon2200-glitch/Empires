@@ -70,22 +70,35 @@ export async function POST(req: NextRequest) {
     territories: factionTerritories,
   };
 
+  const previousPlayers = [...players];
+  const previousMap = { ...map };
   players.push(newPlayer);
-  await dbSet(k('game:players'), players);
-  if (coldWar) {
-    map[empire] = { empire, leader: name, color: newPlayer.color, status: 'active', since: 1949 };
-    await dbSet(k('map:territories'), map);
-  } else {
-    for (const country of factionTerritories) {
-      map[country] = {
-        ...(map[country] ?? { empire, color: newPlayer.color, status: 'active' as const, since: state?.currentYear ?? 2029 }),
-        empire,
-        leader: name,
-        color: newPlayer.color,
-        status: 'active',
-      };
+  try {
+    await dbSet(k('game:players'), players);
+    if (coldWar) {
+      map[empire] = { empire, leader: name, color: newPlayer.color, status: 'active', since: 1949 };
+    } else {
+      for (const country of factionTerritories) {
+        map[country] = {
+          ...(map[country] ?? { empire, color: newPlayer.color, status: 'active' as const, since: state?.currentYear ?? 2029 }),
+          empire,
+          leader: name,
+          color: newPlayer.color,
+          status: 'active',
+        };
+      }
     }
     await dbSet(k('map:territories'), map);
+  } catch (error) {
+    const rollbackErrors: unknown[] = [];
+    try { await dbSet(k('game:players'), previousPlayers); } catch (rollbackError) { rollbackErrors.push(rollbackError); }
+    try { await dbSet(k('map:territories'), previousMap); } catch (rollbackError) { rollbackErrors.push(rollbackError); }
+    console.error('Manual player creation failed; rollback errors:', { error, rollbackErrors });
+    return NextResponse.json({
+      error: rollbackErrors.length
+        ? 'Player creation failed and cleanup was incomplete. Inspect the game before retrying.'
+        : 'Player creation failed. No player was added; please try again.',
+    }, { status: 500 });
   }
 
   return NextResponse.json({ success: true, player: { name, empire, color: newPlayer.color } });
