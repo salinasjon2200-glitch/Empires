@@ -76,6 +76,7 @@ const COUNTRY_NAME_MAP: Record<string, string> = {
 // are always preferred, so this only activates for region-based scenarios.
 const REGION_TERRITORY_ALIASES: Record<string, string | string[]> = {
   'United Kingdom': 'Great Britain',
+  'Israel': 'Palestine',
   'Gibraltar': 'Great Britain',
   'Iran': 'Persia',
   'Russia': 'USSR', 'Ukraine': 'USSR', 'Belarus': 'USSR',
