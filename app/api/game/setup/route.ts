@@ -161,8 +161,6 @@ export async function POST(req: NextRequest) {
     if (coldWarInfluence) {
       await dbSet(k('scenario:influence'), coldWarInfluence);
     }
-  }
-
   } else {
     for (const country of startingTerritories) {
       map[country] = {
