@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet } from '@/lib/db';
 import { getSession, extractToken } from '@/lib/auth';
-import { GameState, TurnCodes } from '@/lib/types';
+import { GameState, TurnCodes, Player } from '@/lib/types';
 import { getGameId, gk, getTurnStorageId } from '@/lib/game';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +18,13 @@ export async function POST(req: NextRequest) {
     const gameId = getGameId(req);
     if (session.gameId ? session.gameId !== gameId : gameId !== 's2') {
       return NextResponse.json({ error: 'Session belongs to another game' }, { status: 403 });
+    }
+    const players = await dbGet<Player[]>(gk(gameId)('game:players')) ?? [];
+    const registeredPlayer = players.find(player =>
+      player.name === session.playerName && player.empire === session.empireName,
+    );
+    if (!registeredPlayer || registeredPlayer.status !== 'active') {
+      return NextResponse.json({ error: 'Only active registered players can redeem turn codes.' }, { status: 403 });
     }
     if (typeof turnCode !== 'string' || !turnCode.trim()) {
       return NextResponse.json({ valid: false, error: 'Enter a valid turn code.' }, { status: 400 });
