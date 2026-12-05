@@ -23,6 +23,9 @@ export async function POST(req: NextRequest) {
 
     const gameId = getGameId(req);
     const k = gk(gameId);
+    if (await dbGet(k('turn:process-lock'))) {
+      return NextResponse.json({ error: 'Cannot change a leader while a turn is processing.' }, { status: 409 });
+    }
     const players = await dbGet<Player[]>(k('game:players')) ?? [];
     const playerIndex = players.findIndex(player => player.empire === oldEmpireName);
     if (playerIndex < 0) {
