@@ -75,6 +75,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const normalizedName = name.trim();
+  const existingIndex = await dbGet<GameInstance[]>('games:index') ?? [];
+  if (existingIndex.some(game => game.name.trim().toLowerCase() === normalizedName.toLowerCase())) {
+    return NextResponse.json({ error: 'A game with that name already exists.' }, { status: 409 });
+  }
+
   const normalizedScenario: 'main' | 'cold-war-1949' | 'wwii-1941' =
     scenarioId === 'cold-war-1949' ? 'cold-war-1949' : scenarioId === 'wwii-1941' ? 'wwii-1941' : 'main';
   const effectiveStartYear = normalizedScenario === 'cold-war-1949' ? 1949 : normalizedScenario === 'wwii-1941' ? 1941 : (startYear ?? 2029);
@@ -93,7 +99,7 @@ export async function POST(req: NextRequest) {
 
   const instance: GameInstance = {
     id,
-    name,
+    name: normalizedName,
     startYear: effectiveStartYear,
     scenarioId: normalizedScenario,
     crisesEnabled: effectiveCrisesEnabled,
@@ -216,7 +222,7 @@ export async function POST(req: NextRequest) {
   await dbSet(`${id}:turn:archive`, []);
   await dbSet(`${id}:chat:public`, []);
 
-  const index = await dbGet<GameInstance[]>('games:index') ?? [];
+  const index = existingIndex;
   index.push(instance);
   await dbSet('games:index', index);
 
