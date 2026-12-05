@@ -163,7 +163,12 @@ export async function POST(req: NextRequest) {
           blocCapabilities: getStartingCapabilities(),
           blocCapabilitySubstats: getStartingCapabilitySubstats(),
         }
-      : {}),
+      : scenarioId === 'wwii-1941'
+        ? {
+            blocCapabilities: WWII_1941_SCENARIO.startingCapabilities,
+            blocCapabilitySubstats: WWII_1941_SCENARIO.startingCapabilitySubstats,
+          }
+        : {}),
     theme: keepSettings ? (currentState?.theme ?? 'dark-military') : 'dark-military',
     biddingOpen: openBidding,
     ...(openBidding && biddingClosesAt ? { biddingClosesAt } : {}),
