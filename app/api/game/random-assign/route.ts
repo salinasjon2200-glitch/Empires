@@ -27,30 +27,49 @@ export async function POST(req: NextRequest) {
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
   const territories: TerritoryMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
+  const gameState = await dbGet<{ currentYear?: number }>(k('game:state'));
+  const simulationYear = gameState?.currentYear ?? 2032;
+  const assignedCountries = new Set<string>();
 
-  for (const a of assignments) {
-    const player = players.find(p => p.name === a.playerName);
-    if (!player) continue;
-    territories[a.country] = {
+  for (const assignment of assignments) {
+    if (
+      !assignment ||
+      typeof assignment.playerName !== 'string' ||
+      typeof assignment.country !== 'string' ||
+      !assignment.country.trim()
+    ) {
+      return NextResponse.json({ error: 'Every assignment must include a valid playerName and country.' }, { status: 400 });
+    }
+    if (assignedCountries.has(assignment.country)) {
+      return NextResponse.json({ error: `Country assigned more than once: ${assignment.country}` }, { status: 400 });
+    }
+    assignedCountries.add(assignment.country);
+    const player = players.find(p => p.name === assignment.playerName && p.status === 'active');
+    if (!player) {
+      return NextResponse.json({ error: `Player is missing or eliminated: ${assignment.playerName}` }, { status: 400 });
+    }
+    if (!Object.prototype.hasOwnProperty.call(territories, assignment.country)) {
+      return NextResponse.json({ error: `Unknown map territory: ${assignment.country}` }, { status: 400 });
+    }
+    territories[assignment.country] = {
       empire: player.empire,
       leader: player.name,
       color: player.color,
       status: 'active',
-      since: (await dbGet<{ currentYear: number }>(k('game:state')))?.currentYear ?? 2032,
+      since: simulationYear,
     };
   }
 
   await dbSet(k('map:territories'), territories);
 
-  // Update player territory lists
+  // Update active players from the resulting map; eliminated players stay empty.
   const updatedPlayers = players.map(p => ({
     ...p,
-    // Derive the full territory list from the resulting map. The randomizer
-    // assigns only selected countries; it must not erase the player's other
-    // territories or neutral/unselected countries from the game.
-    territories: Object.entries(territories)
-      .filter(([, territory]) => territory.empire === p.empire)
-      .map(([country]) => country),
+    territories: p.status === 'active'
+      ? Object.entries(territories)
+          .filter(([, territory]) => territory.empire === p.empire && territory.status === 'active')
+          .map(([country]) => country)
+      : [],
   }));
   await dbSet(k('game:players'), updatedPlayers);
 
