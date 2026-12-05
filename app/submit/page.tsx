@@ -366,8 +366,14 @@ export default function SubmitPage() {
                               }
                               const nextText = [draft.text.trim(), `Play ${leaderName}`].filter(Boolean).join('; ');
                               if (nextText.length > ACTION_MAX_LENGTH || totalActionCharacters - draft.text.length + nextText.length > ACTION_TOTAL_MAX_LENGTH) { setError(`There is not enough room for that leader card within the ${ACTION_TOTAL_MAX_LENGTH}-character total action limit. Shorten another order first.`); return; }
+                              const requiredPriority = draft.priority === 0 ? 10 : draft.priority;
+                              const availablePriority = priorityBudget - (priorityTotal - draft.priority);
+                              if (draft.priority === 0 && availablePriority < requiredPriority) {
+                                setError(`You need at least ${requiredPriority} unassigned Priority Points to add a leader appointment. Free up Priority Points or assign this card to an active diplomatic order.`);
+                                return;
+                              }
                               setError('');
-                              updateSlot(slot.id, { text: nextText });
+                              updateSlot(slot.id, { text: nextText, priority: requiredPriority });
                             }}>
                               <textarea className="input" style={{ minHeight: 72, outline: scenarioId === 'cold-war-1949' && slot.category === 'diplomatic' ? '1px dashed var(--accent)' : undefined }} placeholder={scenarioId === 'cold-war-1949' && slot.category === 'diplomatic' ? 'Drop an available leader card here, then add any other diplomatic instructions…' : draft.priority === 0 ? 'Set priority above 0 to use this slot…' : 'Describe this action… (1000 characters total across all orders)'} value={draft.text} maxLength={ACTION_MAX_LENGTH} disabled={draft.priority === 0} onChange={e => updateSlot(slot.id, { text: e.target.value })} />
                             </div>
