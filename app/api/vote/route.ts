@@ -36,6 +36,9 @@ export async function POST(req: NextRequest) {
   if (!sessionMatchesGame(session, gameId)) {
     return NextResponse.json({ error: 'Session belongs to another game' }, { status: 403 });
   }
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'Theme voting is closed while a turn is processing.' }, { status: 409 });
+  }
 
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
   const player = players.find(p => p.name === session.playerName && p.empire === session.empireName);
