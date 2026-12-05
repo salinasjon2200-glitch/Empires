@@ -600,7 +600,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       // Historical leader appointments are a guaranteed diplomatic action when the
       // requested leader belongs to the acting superpower and is available this year.
       const requestedLeader = state.coldWarState && action.category.toLowerCase() === 'diplomatic' &&
-        !/\\b(?:do not|don't|never|avoid|cancel|refuse to)\\s+(?:play|appoint|deploy|activate|place)\\b/i.test(action.text)
+        !/\b(?:do not|don't|never|avoid|cancel|refuse to)\s+(?:play|appoint|deploy|activate|place)\b/i.test(action.text)
         ? COLD_WAR_LEADERS.find((leader) =>
             leader.faction === action.empire &&
             leader.startYear <= year &&
@@ -609,7 +609,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
             (COLD_WAR_1949_SCENARIO.territories as readonly string[]).includes(leader.territory) &&
             !state.coldWarState.activeLeaders.some(active => active.name === leader.name) &&
             action.text.toLowerCase().includes(leader.name.toLowerCase()) &&
-            /\\b(play|appoint|deploy|activate|place)\\b/i.test(action.text),
+            /\b(play|appoint|deploy|activate|place)\b/i.test(action.text),
           )
         : undefined;
       if (requestedLeader) {
