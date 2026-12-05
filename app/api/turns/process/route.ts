@@ -896,13 +896,17 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
             state.blocCapabilitySubstats,
             capabilityChanges,
           );
+          const activeEmpireNames = new Set(activePlayers.map(player => player.empire));
+          const activeCapabilities = Object.fromEntries(
+            Object.entries(updated.capabilities).filter(([bloc]) => activeEmpireNames.has(bloc)),
+          ) as typeof updated.capabilities;
           const winner = gameState?.scenarioId === 'main'
-            ? Object.keys(updated.capabilities).find((bloc) => hasWonByCapability(bloc, updated.capabilities)) ?? null
+            ? Object.keys(activeCapabilities).find((bloc) => hasWonByCapability(bloc, activeCapabilities)) ?? null
             : null;
           let victoryReason = state.mainGameVictoryReason;
           if (winner) {
-            const own = updated.capabilities[winner];
-            const rivals = Object.entries(updated.capabilities).filter(([name]) => name !== winner);
+            const own = activeCapabilities[winner];
+            const rivals = Object.entries(activeCapabilities).filter(([name]) => name !== winner);
             const rivalMilitary = rivals.reduce((sum, [, value]) => sum + value.military, 0);
             const rivalEconomic = rivals.reduce((sum, [, value]) => sum + value.economic, 0);
             const militaryWin = own.military > rivalMilitary;
