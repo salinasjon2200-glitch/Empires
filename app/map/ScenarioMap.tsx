@@ -19,7 +19,7 @@ function territoryFromInfluence(shares: InfluenceShares): TerritoryMap[string] {
   const foreignLead = Math.max(usa, ussr);
 
   if (foreignLead <= native) {
-    return { empire: 'Neutral', leader: 'Local influence', color: COLD_WAR_1949_SCENARIO.neutralColor, status: 'neutral', since: 1949 };
+    return { empire: 'Neutral', leader: 'Local influence', color: #c5a24a, status: 'neutral', since: 1949 };
   }
   if (Math.abs(usa - ussr) < 8) {
     return { empire: 'Contested', leader: 'USA / USSR influence contest', color: '#6b7280', status: 'contested', since: 1949 };
@@ -148,7 +148,7 @@ export default function ScenarioMap({ scenario }: { scenario: ScenarioMapId }) {
                 <span className="flex items-center gap-2"><i className="inline-block w-3 h-3 rounded-sm" style={{ background: COLD_WAR_1949_SCENARIO.colors.USA }} />USA influence</span>
                 <span className="flex items-center gap-2"><i className="inline-block w-3 h-3 rounded-sm" style={{ background: COLD_WAR_1949_SCENARIO.colors.USSR }} />USSR influence</span>
                 <span className="flex items-center gap-2"><i className="inline-block w-3 h-3 rounded-sm" style={{ background: '#6b7280' }} />Contested</span>
-                <span className="flex items-center gap-2"><i className="inline-block w-3 h-3 rounded-sm" style={{ background: COLD_WAR_1949_SCENARIO.neutralColor }} />Neutral</span>
+                <span className="flex items-center gap-2"><i className="inline-block w-3 h-3 rounded-sm" style={{ background: #c5a24a }} />Neutral</span>
               </>
             ) : (
               <>
