@@ -113,7 +113,20 @@ export async function POST(req: NextRequest) {
   }
   const effectiveInitialAICompute =
     typeof initialAICompute === 'number' ? initialAICompute : null;
-  const id = uuidv4().slice(0, 8);
+  let id = '';
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidate = uuidv4().slice(0, 8);
+    if (existingIndex.some(game => game.id === candidate)) continue;
+    // Also protect orphaned namespaces that are not present in games:index.
+    const candidateKeys = await dbKeys(`${candidate}:*`);
+    if (candidateKeys.length === 0) {
+      id = candidate;
+      break;
+    }
+  }
+  if (!id) {
+    return NextResponse.json({ error: 'Could not allocate a unique game ID. Please try again.' }, { status: 503 });
+  }
   createdGameId = id;
 
   const instance: GameInstance = {
