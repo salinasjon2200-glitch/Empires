@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbGet, dbSet, dbSetNX, dbDel } from '@/lib/db';
 import { extractGMToken } from '@/lib/auth';
-import { GameState, Player, TerritoryMap, WarChest } from '@/lib/types';
+import { GameInstance, GameState, Player, TerritoryMap, WarChest } from '@/lib/types';
 import { getGameId, gk, getTurnStorageId, getLastCompletedTurnStorageId } from '@/lib/game';
 import Anthropic from '@anthropic-ai/sdk';
 import { getActionSlotsForBloc, getPriorityPointsForBloc, validateActionSubmission } from '@/lib/engine/actions';
@@ -1709,7 +1709,15 @@ Rules:
         // ── Commit year advance + war chest BEFORE the long stream ────────────
         // This guarantees the year increments even if generation times out.
         // If PK generation fails the GM can re-run "Regenerate PK" for year `year`.
-        const turnCost = Math.round(activePlayers.length * 0.25 * 100) / 100;
+        const gameInstances = await dbGet<GameInstance[]>('games:index') ?? [];
+        const gameInstance = gameInstances.find((entry) => entry.id === gameId);
+        const perPlayerTurnCost =
+          typeof gameInstance?.warChestPerPlayer === 'number' &&
+          Number.isFinite(gameInstance.warChestPerPlayer) &&
+          gameInstance.warChestPerPlayer >= 0
+            ? gameInstance.warChestPerPlayer
+            : 0.25;
+        const turnCost = Math.round(activePlayers.length * perPlayerTurnCost * 100) / 100;
         const completedAt = Date.now();
         const chest = await dbGet<WarChest>(k('war:chest'));
         if (chest) {
