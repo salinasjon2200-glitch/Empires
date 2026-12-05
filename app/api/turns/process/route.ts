@@ -611,7 +611,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
             leader.endYear >= year &&
             !!leader.territory &&
             (COLD_WAR_1949_SCENARIO.territories as readonly string[]).includes(leader.territory) &&
-            !state.coldWarState.activeLeaders.some(active => active.name === leader.name) &&
+            !(state.coldWarState?.activeLeaders ?? []).some(active => active.name === leader.name) &&
             action.text.toLowerCase().includes(leader.name.toLowerCase()) &&
             /\b(play|appoint|deploy|activate|place)\b/i.test(action.text),
           )
