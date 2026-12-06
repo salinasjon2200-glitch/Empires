@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { dbGet, dbSet } from '@/lib/db';
+import { dbGet, dbSet, dbSetNX, dbDel } from '@/lib/db';
 import { getSession, extractToken, extractGMToken } from '@/lib/auth';
 import { GameState, Player, TerritoryMap } from '@/lib/types';
 import { getGameId, gk, getTurnStorageId } from '@/lib/game';
@@ -74,6 +74,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Turn processing has started. Your actions can no longer be changed for this turn.' }, { status: 409 });
   }
 
+  // Serialize submissions so concurrent edits cannot overwrite each other,
+  // and coordinate with the turn processor before changing action records.
+  const submissionLockKey = k('turn:submission-lock');
+  if (!(await dbSetNX(submissionLockKey, { startedAt: Date.now() }, 60))) {
+    return NextResponse.json({ error: 'Another action submission is being saved. Please retry in a moment.' }, { status: 409 });
+  }
+  if (await dbGet(k('turn:process-lock'))) {
+    await dbDel(submissionLockKey);
+    return NextResponse.json({ error: 'Turn processing has started. Your actions can no longer be changed for this turn.' }, { status: 409 });
+  }
+
+  try {
   const players = await dbGet<Player[]>(k('game:players')) ?? [];
   const empire = players.find((p) =>
     p.empire === session.empireName &&
@@ -200,4 +212,9 @@ export async function POST(req: NextRequest) {
   actions[session.playerName] = action.trim();
   await dbSet(k(`turn:${turnId}:actions`), actions);
   return NextResponse.json({ success: true, updated: isEdit });
+  } finally {
+    await dbDel(submissionLockKey).catch(error => {
+      console.error('Could not release action-submission lock:', error);
+    });
+  }
 }
