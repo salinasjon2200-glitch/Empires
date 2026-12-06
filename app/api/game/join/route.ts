@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomInt } from 'node:crypto';
-import { dbGet, dbSet, dbDel } from '@/lib/db';
+import { dbGet, dbSet, dbDel, dbSetNX } from '@/lib/db';
 import { hashPassword, createSession } from '@/lib/auth';
 import { Player, GameState, TerritoryMap } from '@/lib/types';
 import { PLAYER_COLORS } from '@/lib/constants';
@@ -17,6 +17,16 @@ export async function POST(req: NextRequest) {
   if (await dbGet(k('turn:process-lock'))) {
     return NextResponse.json({ error: 'This game is not accepting new players while a turn is processing.' }, { status: 409 });
   }
+
+  // Serialize registrations so simultaneous requests cannot claim the same
+  // faction or overwrite one another's player/map updates.
+  const registrationLockKey = k('join:registration-lock');
+  const registrationLockAcquired = await dbSetNX(registrationLockKey, { startedAt: Date.now() }, 30);
+  if (!registrationLockAcquired) {
+    return NextResponse.json({ error: 'Another player is joining this game. Please try again in a moment.' }, { status: 409 });
+  }
+
+  try {
   const body = await req.json().catch(() => null);
   if (!body || body.action !== 'register') return NextResponse.json({ error: 'Invalid registration request.' }, { status: 400 });
   const { name, password, email, joinCode } = body;
@@ -113,4 +123,9 @@ export async function POST(req: NextRequest) {
     fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: 'Empires <onboarding@resend.dev>', to: ['stanleyloomis451@gmail.com'], subject: `New Empires Player: ${empire} (${player.name})`, html }) }).catch(error => console.error('Email notification failed:', error));
   }
   return NextResponse.json({ success: true, sessionToken, name: player.name, empire, color, playersJoined: joinedCount, maxPlayers: limit, gameFull });
+  } finally {
+    await dbDel(registrationLockKey).catch(error => {
+      console.error('Could not release player-registration lock:', error);
+    });
+  }
 }
