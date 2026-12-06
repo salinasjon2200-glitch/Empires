@@ -59,6 +59,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Another War Chest update is in progress. Please retry.' }, { status: 409 });
   }
   try {
+  // Close the race where turn processing starts after the initial check but
+  // before this request acquires the War Chest lock.
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'War Chest changes are locked while a turn is processing.' }, { status: 409 });
+  }
 
   const { amount, contributorName, method } = await req.json();
   const numericAmount = Number(amount);
@@ -112,6 +117,11 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Another War Chest update is in progress. Please retry.' }, { status: 409 });
   }
   try {
+  // Close the race where turn processing starts after the initial check but
+  // before this request acquires the War Chest lock.
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'War Chest changes are locked while a turn is processing.' }, { status: 409 });
+  }
 
   const { amount, reason } = await req.json();
   const numericAmount = Number(amount);
@@ -161,6 +171,11 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Another War Chest update is in progress. Please retry.' }, { status: 409 });
   }
   try {
+  // Close the race where turn processing starts after the initial check but
+  // before this request acquires the War Chest lock.
+  if (await dbGet(k('turn:process-lock'))) {
+    return NextResponse.json({ error: 'War Chest changes are locked while a turn is processing.' }, { status: 409 });
+  }
 
   const { cost } = await req.json();
   const numericCost = Number(cost);
