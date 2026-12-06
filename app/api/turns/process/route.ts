@@ -1295,6 +1295,15 @@ export async function POST(req: NextRequest) {
       { status: 409 },
     );
   }
+  // Do not begin a turn while a War Chest contribution or deduction is in flight.
+  if (await dbGet(k('war:chest:write-lock'))) {
+    await dbDel(processLockKey);
+    processLockKey = null;
+    return NextResponse.json(
+      { error: 'A War Chest update is still being saved. Wait a moment and retry turn processing.' },
+      { status: 409 },
+    );
+  }
   const encoder = new TextEncoder();
 
   const SCHOOL_MODIFIER = `\n\nThis is an educational simulation for a school setting. Evaluate military actions and their consequences realistically but avoid graphic descriptions of civilian casualties, war crimes, genocide, or biological/chemical weapons used on civilian populations. Conflicts have real strategic consequences but are described at a policy and strategic level rather than a humanitarian one. Keep content appropriate for a high school classroom.`;
