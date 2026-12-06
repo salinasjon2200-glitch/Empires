@@ -345,7 +345,9 @@ export default function SubmitPage() {
                     )}
                     <div className="space-y-3">
                       {slotDefinitions.map(slot => {
-                        const draft = actionSlots.find(item => item.slotId === slot.id)!;
+                        // Scenario changes can render new slot IDs one frame before the syncing effect runs.
+                        // Use an empty draft for newly introduced slots so WWII players never crash on undefined.
+                        const draft = actionSlots.find(item => item.slotId === slot.id) ?? { slotId: slot.id, text: '', priority: 0 };
                         return (
                           <div key={slot.id} className="rounded p-3 space-y-2" style={{ border: '1px solid var(--border)', background: 'var(--surface2)' }}>
                             <div className="flex items-center justify-between gap-3">
