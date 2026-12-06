@@ -25,6 +25,12 @@ export async function POST(req: NextRequest) {
   if (!registrationLockAcquired) {
     return NextResponse.json({ error: 'Another player is joining this game. Please try again in a moment.' }, { status: 409 });
   }
+  // Recheck after acquiring the registration lock: turn processing may have
+  // started between the initial check and this lock acquisition.
+  if (await dbGet(k('turn:process-lock'))) {
+    await dbDel(registrationLockKey);
+    return NextResponse.json({ error: 'This game is not accepting new players while a turn is processing.' }, { status: 409 });
+  }
 
   try {
   const body = await req.json().catch(() => null);
