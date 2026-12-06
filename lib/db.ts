@@ -59,8 +59,8 @@ export async function dbGet<T>(key: string): Promise<T | null> {
   const fp = filePath(key);
   if (!fs.existsSync(fp)) return null;
 
-  // Redis expires process locks automatically. Mirror that behavior in the
-  // local file backend so an expired or damaged lock cannot block a game
+  // Redis expires coordination locks automatically. Mirror that behavior in
+  // the local file backend so expired or damaged locks cannot block a game
   // forever during local development.
   const isExpiringLock = key === 'turn:process-lock' ||
     key.endsWith(':turn:process-lock') ||
