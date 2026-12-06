@@ -52,6 +52,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'War Chest changes are locked while a turn is processing.' }, { status: 409 });
   }
 
+  // Contributions and deductions are read/modify/write operations on one
+  // record. Serialize them so concurrent GM requests cannot erase each other.
+  const chestLockKey = k('war:chest:write-lock');
+  if (!(await dbSetNX(chestLockKey, { startedAt: Date.now() }, 30))) {
+    return NextResponse.json({ error: 'Another War Chest update is in progress. Please retry.' }, { status: 409 });
+  }
+  try {
+
   const { amount, contributorName, method } = await req.json();
   const numericAmount = Number(amount);
   if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
@@ -80,6 +88,11 @@ export async function POST(req: NextRequest) {
 
   await dbSet(k('war:chest'), chest);
   return NextResponse.json({ ok: true, warChest: chest });
+  } finally {
+    await dbDel(chestLockKey).catch(error => {
+      console.error('Could not release War Chest write lock:', error);
+    });
+  }
 }
 
 // GM manual deduction (negative contribution — logged in history)
@@ -91,6 +104,14 @@ export async function DELETE(req: NextRequest) {
   if (await dbGet(k('turn:process-lock'))) {
     return NextResponse.json({ error: 'War Chest changes are locked while a turn is processing.' }, { status: 409 });
   }
+
+  // Contributions and deductions are read/modify/write operations on one
+  // record. Serialize them so concurrent GM requests cannot erase each other.
+  const chestLockKey = k('war:chest:write-lock');
+  if (!(await dbSetNX(chestLockKey, { startedAt: Date.now() }, 30))) {
+    return NextResponse.json({ error: 'Another War Chest update is in progress. Please retry.' }, { status: 409 });
+  }
+  try {
 
   const { amount, reason } = await req.json();
   const numericAmount = Number(amount);
@@ -116,6 +137,11 @@ export async function DELETE(req: NextRequest) {
 
   await dbSet(k('war:chest'), chest);
   return NextResponse.json({ ok: true, warChest: chest });
+  } finally {
+    await dbDel(chestLockKey).catch(error => {
+      console.error('Could not release War Chest write lock:', error);
+    });
+  }
 }
 
 // Called after processing to deduct actual API cost
@@ -127,6 +153,14 @@ export async function PATCH(req: NextRequest) {
   if (await dbGet(k('turn:process-lock'))) {
     return NextResponse.json({ error: 'War Chest changes are locked while a turn is processing.' }, { status: 409 });
   }
+
+  // Contributions and deductions are read/modify/write operations on one
+  // record. Serialize them so concurrent GM requests cannot erase each other.
+  const chestLockKey = k('war:chest:write-lock');
+  if (!(await dbSetNX(chestLockKey, { startedAt: Date.now() }, 30))) {
+    return NextResponse.json({ error: 'Another War Chest update is in progress. Please retry.' }, { status: 409 });
+  }
+  try {
 
   const { cost } = await req.json();
   const numericCost = Number(cost);
@@ -147,4 +181,10 @@ export async function PATCH(req: NextRequest) {
 
   await dbSet(k('war:chest'), chest);
   return NextResponse.json({ ok: true, warChest: chest });
+  } finally {
+    await dbDel(chestLockKey).catch(error => {
+      console.error('Could not release War Chest write lock:', error);
+    });
+  }
 }
+
