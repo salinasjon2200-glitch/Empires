@@ -1545,6 +1545,10 @@ export async function POST(req: NextRequest) {
             const perfectKnowledge = pkFullText.replace(/```json[\s\S]*?```/g, '').trim();
             const existingSummary = await dbGet<{ publicSummary: string }>(k(`turn:${turnId}:summary`));
             await dbSet(k(`turn:${turnId}:summary`), { perfectKnowledge, publicSummary: existingSummary?.publicSummary ?? '' });
+            const persistedRegenPK = await dbGet<{ perfectKnowledge?: string }>(k(`turn:${turnId}:summary`));
+            if (!persistedRegenPK?.perfectKnowledge || persistedRegenPK.perfectKnowledge.length < 100) {
+              throw new Error(`Regenerated Perfect Knowledge could not be verified in storage for turn ${turnId}.`);
+            }
 
             if (newTerritories) {
               await dbSet(k('map:territories'), newTerritories);
