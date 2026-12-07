@@ -557,13 +557,19 @@ export default function GMPage() {
               setProcessLog(l => [...l, `  ✗ ${event.empire} — failed${event.error ? `: ${event.error}` : ''}`]);
             } else if (event.type === 'done') {
               // Directly load PK from the exact year the server saved it — no arithmetic guessing.
-              const loadPKFromYear = async (yr: number) => {
-                const r = await fetch(`/api/turns/${yr}/perfect-knowledge`, { headers: headers() });
-                if (r.ok) { const d = await r.json(); if ((d.perfectKnowledge ?? '').length > 100) setPrevPK(d.perfectKnowledge); }
+              const loadPKFromTurn = async (turnId: number) => {
+                const r = await fetch(`/api/turns/${turnId}/perfect-knowledge`, { headers: headers(), cache: 'no-store' });
+                if (r.ok) {
+                  const d = await r.json();
+                  if ((d.perfectKnowledge ?? '').length > 100) setPrevPK(d.perfectKnowledge);
+                  else setProcessError(`The server saved turn ${turnId}, but the website received an empty Perfect Knowledge document.`);
+                } else {
+                  setProcessError(`Perfect Knowledge was generated, but the website could not retrieve turn ${turnId} (HTTP ${r.status}).`);
+                }
               };
               if (event.phase === 'pk-regen') {
                 setProcessLog(l => [...l, `✓ Perfect Knowledge regenerated for Year ${event.year}.`]);
-                await loadPKFromYear(event.year);
+                await loadPKFromTurn(event.turnId ?? event.year);
                 loadAll();
               } else if (event.phase === 'map-gen') {
                 setProcessLog(l => [...l, `✓ Map updated from PK for Year ${event.year}.`]);
