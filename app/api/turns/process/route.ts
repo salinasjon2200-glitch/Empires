@@ -1559,7 +1559,7 @@ export async function POST(req: NextRequest) {
             controller.close();
             return;
           }
-          send({ type: 'done', success: true, year, nextYear: year + 1, phase: 'pk-regen' });
+          send({ type: 'done', success: true, year, turnId, nextYear: year + 1, phase: 'pk-regen' });
           controller.close();
           return;
         }
@@ -1663,7 +1663,7 @@ Rules:
             controller.close();
             return;
           }
-          send({ type: 'done', success: true, year, nextYear: year + 1, phase: 'map-gen' });
+          send({ type: 'done', success: true, year, turnId, nextYear: year + 1, phase: 'map-gen' });
           controller.close();
           return;
         }
@@ -1822,7 +1822,12 @@ Rules:
           await dbSet(k(`turn:${turnId}:processing`), { step: 'pk-done', completedAt });
 
           send({ type: 'step_done', step: 1, message: '✓ Perfect Knowledge complete.' });
-          send({ type: 'done', success: true, year, nextYear: year + 1, actualCost: turnCost, phase: 'pk' });
+          // Verify the exact record can be read back before reporting success.
+          const persistedPK = await dbGet<{ perfectKnowledge?: string }>(k(`turn:${turnId}:summary`));
+          if (!persistedPK?.perfectKnowledge || persistedPK.perfectKnowledge.length < 100) {
+            throw new Error(`Perfect Knowledge was generated but could not be verified in storage for turn ${turnId}.`);
+          }
+          send({ type: 'done', success: true, year, turnId, nextYear: year + 1, actualCost: turnCost, phase: 'pk' });
         } catch (e) {
           // Year already advanced above. GM can use "Regenerate PK" to retry generation.
           send({ type: 'error', message: `PK generation timed out or failed — year has advanced to ${year + 1}. Use "Regenerate Perfect Knowledge (Year ${year})" to retry. Error: ${e}` });
