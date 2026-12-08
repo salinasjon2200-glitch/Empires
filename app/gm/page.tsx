@@ -618,9 +618,15 @@ export default function GMPage() {
               }
               loadAll();
             } else if (event.type === 'resolution_complete') {
-              if (phase === 'pk') setActionsResolved(true);
-              setProcessLog(l => [...l, event.message ?? 'All actions resolved. Starting Perfect Knowledge generation...']);
-              setStreamingStatus('All action batches are complete. Starting the Perfect Knowledge document in a separate request...');
+              if (phase === 'pk') {
+                setActionsResolved(true);
+                setActionBatchProgress({
+                  processed: event.processed ?? actionBatchProgress.processed,
+                  total: event.totalActions ?? actionBatchProgress.total,
+                });
+              }
+              setProcessLog(l => [...l, event.message ?? 'All actions resolved. Press the separate PK button when ready.']);
+              setStreamingStatus('All action batches are complete. Press Generate Perfect Knowledge when ready.');
             } else if (event.type === 'batch_continue') {
               setActionBatchProgress({ processed: event.processed ?? 0, total: event.totalActions ?? 0 });
               setActionsResolved(false);
