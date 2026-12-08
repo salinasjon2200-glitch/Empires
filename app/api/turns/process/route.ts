@@ -1211,7 +1211,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     },
     shouldStop: (state) => Boolean(state.mainGameWinner || state.coldWarState?.winner),
   }, Math.random, {
-    maxActions: 10,
+    maxActions: Number.POSITIVE_INFINITY,
     resume: savedCheckpoint ?? (stage === 'results' && preparedActions ? {
       state: preparedActions.initialState,
       orderedActions: [],
