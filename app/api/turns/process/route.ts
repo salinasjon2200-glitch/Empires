@@ -582,7 +582,7 @@ async function resolveStructuredTurnActions(
     ? await dbGet<ActionResolutionCheckpoint<StructuredEngineState, StructuredEngineAction, string>>(k(`turn:${storageTurnId}:action-probability-checkpoint`))
     : await dbGet<ActionResolutionCheckpoint<StructuredEngineState, StructuredEngineAction, string>>(k(`turn:${storageTurnId}:action-resolution-checkpoint`));
   const preparedActions = stage === 'results'
-    ? await dbGet<{ initialState: StructuredEngineState; orderedActions: StructuredEngineAction[]; rolls: Record<string, { probabilities: OutcomeProbabilities; roll: { roll: number; outcome: ActionOutcome } }> }>(k(`turn:${storageTurnId}:action-stage-data`))
+    ? await dbGet<{ initialState: StructuredEngineState; orderedActions: StructuredEngineAction[]; rolls: Record<string, { probabilities: OutcomeProbabilities; roll: { roll: number; outcome: ActionOutcome } }>; defconChances?: Record<string, { lowerChance: number; raiseChance: number }>; guaranteedLeaders?: Record<string, ColdWarLeader> }>(k(`turn:${storageTurnId}:action-stage-data`))
     : null;
   if (stage === 'results' && !preparedActions) throw new Error('Action probabilities and server rolls must be completed before generating results.');
 
@@ -617,6 +617,16 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
   const mainGameEffectsCache = new Map<string, Record<ActionOutcome, MainGameActionEffects>>();
   const crisisChangesCache = new Map<string, Record<ActionOutcome, CrisisActionEffects>>();
   const guaranteedLeaderByAction = new Map<string, ColdWarLeader>();
+  if (stage === 'results' && preparedActions) {
+    for (const [id, chance] of Object.entries(preparedActions.defconChances ?? {})) defconChanceCache.set(id, chance);
+    for (const [id, leader] of Object.entries(preparedActions.guaranteedLeaders ?? {})) guaranteedLeaderByAction.set(id, leader);
+    for (const action of preparedActions.orderedActions) {
+      consequenceCache.set(action.id, Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, 'Awaiting actual result.'])));
+      coldWarEffectsCache.set(action.id, Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { influenceChanges: [], territoryControlChanges: [], spaceRaceMilestones: [], leaderOperations: [], statChanges: [] }])) as Record<ActionOutcome, ColdWarActionEffects>);
+      mainGameEffectsCache.set(action.id, Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { capabilityChanges: [] }])) as Record<ActionOutcome, MainGameActionEffects>);
+      crisisChangesCache.set(action.id, Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { operationalSecurityDelta: 0, serverIndependenceDelta: 0, computeDelta: 0, thinkingSpeedMultiplier: 1 }])) as Record<ActionOutcome, CrisisActionEffects>);
+    }
+  }
 
   const resolved = await resolveActionsInPriorityOrder<
     StructuredEngineState,
@@ -1214,6 +1224,8 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       initialState,
       orderedActions: resolved.orderedActions,
       probabilities: Object.fromEntries(resolved.results.map(item => [item.action.id, item.probabilities])),
+      defconChances: Object.fromEntries(defconChanceCache),
+      guaranteedLeaders: Object.fromEntries(guaranteedLeaderByAction),
       rolls: {},
     });
     await dbDel(k(`turn:${storageTurnId}:action-probability-checkpoint`));
