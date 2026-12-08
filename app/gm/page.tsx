@@ -505,6 +505,12 @@ export default function GMPage() {
   }
 
   async function runPhase(phase: 'pk' | 'action-probabilities' | 'action-rolls' | 'action-results' | 'news' | 'advisors' | 'pk-regen' | 'map-gen', retryOnly = false, requestPhaseOverride?: string) {
+    if (phase === 'action-probabilities') {
+      setPhase1Done(false);
+      setPhase2Done(false);
+      setPhase3Done(false);
+      setActionBatchProgress({ processed: 0, total: 0 });
+    }
     if (phase === 'pk' && requestPhaseOverride !== 'pk-generate') {
       if (phase1Done) { setActionBatchProgress({ processed: 0, total: 0 }); setActionsResolved(false); }
       setPhase1Done(false); setPhase2Done(false); setPhase3Done(false);
