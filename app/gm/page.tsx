@@ -31,11 +31,13 @@ export default function GMPage() {
   const [actions, setActions] = useState<Record<string, string>>({});
   const [prevPK, setPrevPK] = useState('');
   const [processing, setProcessing] = useState(false);
-  const [processPhase, setProcessPhase] = useState<'pk' | 'news' | 'advisors' | 'pk-regen' | 'map-gen' | null>(null);
+  const [processPhase, setProcessPhase] = useState<'pk' | 'action-probabilities' | 'action-rolls' | 'action-results' | 'news' | 'advisors' | 'pk-regen' | 'map-gen' | null>(null);
   const [phase1Done, setPhase1Done] = useState(false);
   const [phase2Done, setPhase2Done] = useState(false);
   const [phase3Done, setPhase3Done] = useState(false);
   const [actionBatchProgress, setActionBatchProgress] = useState({ processed: 0, total: 0 });
+  const [actionProbabilitiesDone, setActionProbabilitiesDone] = useState(false);
+  const [actionRollsDone, setActionRollsDone] = useState(false);
   const [actionsResolved, setActionsResolved] = useState(false);
   const [processLog, setProcessLog] = useState<string[]>([]);
   const [processError, setProcessError] = useState('');
@@ -225,11 +227,12 @@ export default function GMPage() {
     // Use the currently selected game for every game-specific request.
     const h = headers();
 
-    const [stateR, playersR, mapR, actionsR] = await Promise.all([
+    const [stateR, playersR, mapR, actionsR, stageR] = await Promise.all([
       fetch('/api/game/state', { headers: h }),
       fetch('/api/game/setup', { headers: h }),
       fetch('/api/map/territories', { headers: h }),
       fetch('/api/turns/actions', { headers: h }),
+      fetch('/api/turns/process', { headers: h, cache: 'no-store' }),
     ]);
 
     let currentYear = 2032;
@@ -267,6 +270,18 @@ export default function GMPage() {
     if (actionsR.ok) {
       const d = await actionsR.json();
       setActions(d.actions ?? {});
+    }
+    if (stageR.ok) {
+      const d = await stageR.json();
+      setActionProbabilitiesDone(Boolean(d.probabilitiesDone));
+      setActionRollsDone(Boolean(d.rollsDone));
+      setActionsResolved(Boolean(d.resultsDone));
+      setActionBatchProgress({ processed: d.processed ?? 0, total: d.total ?? 0 });
+    } else {
+      setActionProbabilitiesDone(false);
+      setActionRollsDone(false);
+      setActionsResolved(false);
+      setActionBatchProgress({ processed: 0, total: 0 });
     }
 
     const [archR, wcR] = await Promise.all([
@@ -489,7 +504,7 @@ export default function GMPage() {
       .catch(() => setProcessLog(l => [...l, '⚠️ Could not reach server to verify state.']));
   }
 
-  async function runPhase(phase: 'pk' | 'news' | 'advisors' | 'pk-regen' | 'map-gen', retryOnly = false, requestPhaseOverride?: string) {
+  async function runPhase(phase: 'pk' | 'action-probabilities' | 'action-rolls' | 'action-results' | 'news' | 'advisors' | 'pk-regen' | 'map-gen', retryOnly = false, requestPhaseOverride?: string) {
     if (phase === 'pk' && requestPhaseOverride !== 'pk-generate') {
       if (phase1Done) { setActionBatchProgress({ processed: 0, total: 0 }); setActionsResolved(false); }
       setPhase1Done(false); setPhase2Done(false); setPhase3Done(false);
@@ -497,7 +512,10 @@ export default function GMPage() {
     setProcessing(true);
     setProcessPhase(phase);
     setProcessLog(l => [...l,
-      phase === 'pk' ? `━━ PHASE 1: Perfect Knowledge ━━`
+      phase === 'action-probabilities' ? `━━ ACTION STAGE 1: Calculate probabilities ━━`
+      : phase === 'action-rolls' ? `━━ ACTION STAGE 2: Server d100 rolls ━━`
+      : phase === 'action-results' ? `━━ ACTION STAGE 3: Generate actual results ━━`
+      : phase === 'pk' ? `━━ PERFECT KNOWLEDGE ━━`
       : phase === 'news' ? `━━ PHASE 2: World News Report ━━`
       : phase === 'pk-regen' ? `━━ REGEN: Perfect Knowledge ━━`
       : phase === 'map-gen' ? `━━ MAP GENERATOR ━━`
@@ -550,7 +568,7 @@ export default function GMPage() {
             const event = JSON.parse(line);
             if (event.type === 'progress') {
               setProcessLog(l => [...l, event.message]);
-              if (phase === 'pk' && event.step === 1) setStreamingStatus(event.message);
+              if ((phase === 'pk' || phase === 'action-probabilities' || phase === 'action-results') && event.step === 1) setStreamingStatus(event.message);
               if (event.step !== streamingStep) {
                 setStreamingText('');
                 setStreamingStep(event.step);
@@ -563,7 +581,7 @@ export default function GMPage() {
             } else if (event.type === 'token') {
               setStreamingStep(event.step);
               setStreamingText(t => t + event.text);
-              if (phase === 'pk' && event.step === 0) setStreamingStatus('Claude is streaming action-evaluation output in real time.');
+              if ((phase === 'pk' || phase === 'action-probabilities' || phase === 'action-results') && event.step === 0) setStreamingStatus('Claude is streaming action-stage output in real time.');
               if (phase === 'pk' && event.step === 1) setStreamingStatus('Claude is streaming the Perfect Knowledge document in real time.');
             } else if (event.type === 'step_done') {
               setProcessLog(l => [...l, event.message]);
@@ -617,8 +635,17 @@ export default function GMPage() {
                 setPhase2Done(false);
               }
               loadAll();
+            } else if (event.type === 'probabilities_complete') {
+              setActionProbabilitiesDone(true);
+              setActionRollsDone(false);
+              setActionsResolved(false);
+              setActionBatchProgress({ processed: 0, total: event.totalActions ?? 0 });
+              setProcessLog(l => [...l, event.message ?? 'All action probabilities saved.']);
+            } else if (event.type === 'rolls_complete') {
+              setActionRollsDone(true);
+              setProcessLog(l => [...l, event.message ?? 'All d100 rolls saved.']);
             } else if (event.type === 'resolution_complete') {
-              if (phase === 'pk') {
+              if (phase === 'action-results' || phase === 'pk') {
                 setActionsResolved(true);
                 setActionBatchProgress({
                   processed: event.processed ?? actionBatchProgress.processed,
@@ -630,7 +657,7 @@ export default function GMPage() {
             } else if (event.type === 'batch_continue') {
               setActionBatchProgress({ processed: event.processed ?? 0, total: event.totalActions ?? 0 });
               setActionsResolved(false);
-              setProcessLog(l => [...l, event.message ?? `Saved ${event.processed} of ${event.totalActions} actions. Ready for the next batch when you are.`]);
+              setProcessLog(l => [...l, event.message ?? `Saved ${event.processed} of ${event.totalActions} actual results. Ready for the next batch when you are.`]);
               setStreamingStatus(`Batch saved: ${event.processed}/${event.totalActions} actions. Press the next button when ready.`);
             } else if (event.type === 'error') {
               setProcessError(event.message);
@@ -2000,51 +2027,59 @@ async function runAlerts(targetYear: number) {
             {processError && <p className="danger text-sm">{processError}</p>}
 
             <div className="space-y-3">
-              {/* Phase 1 — Perfect Knowledge */}
-              <div className="card space-y-2" style={{ borderColor: phase1Done ? 'var(--success)' : 'var(--border)' }}>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-semibold text-sm display-font" style={{ color: 'var(--accent)', letterSpacing: '0.05em' }}>
-                      PHASE 1 — Perfect Knowledge
-                    </p>
-                    <p className="text-xs mt-0.5" style={{ color: 'var(--text2)' }}>
-                      Resolve actions in priority order, ten at a time. Each button press runs one separate Vercel request. Generate PK only after all action batches are complete.
-                    </p>
-                  </div>
-                  {phase1Done && <span className="badge badge-success" style={{ fontSize: '0.6rem' }}>DONE</span>}
+              {/* Three explicit action-resolution stages, followed by one PK generation. */}
+              <div className="card space-y-3" style={{ borderColor: actionsResolved ? 'var(--success)' : 'var(--border)' }}>
+                <div>
+                  <p className="font-semibold text-sm display-font" style={{ color: 'var(--accent)', letterSpacing: '0.05em' }}>
+                    ACTION RESOLUTION — THREE GM-CONTROLLED STAGES
+                  </p>
+                  <p className="text-xs mt-1" style={{ color: 'var(--text2)' }}>
+                    Run each stage in order. Probabilities are calculated together against the same pre-turn snapshot; the server then saves every d100 roll; Claude generates only the outcomes that actually rolled. Results are applied in priority order, ten at a time.
+                  </p>
                 </div>
                 {actionBatchProgress.total > 0 && (
                   <p className="text-xs" style={{ color: 'var(--text2)' }}>
-                    Action resolution checkpoint: {actionBatchProgress.processed}/{actionBatchProgress.total} actions saved.
+                    Actual results checkpoint: {actionBatchProgress.processed}/{actionBatchProgress.total} actions saved.
                   </p>
                 )}
-                <button
-                  className="btn-primary w-full py-2"
-                  onClick={() => runPhase('pk')}
-                  disabled={processing || !warChestReady || actionsResolved}
-                >
-                  {processing && processPhase === 'pk'
-                    ? 'Resolving this batch… do not close this page'
-                    : !warChestReady ? `War Chest insufficient (${warChest?.balance.toFixed(2)} / ${warChest?.threshold.toFixed(2)})`
-                    : actionsResolved ? 'All actions resolved — generate PK below'
-                    : actionBatchProgress.total > 0 ? `Resolve next 10 actions (${actionBatchProgress.processed + 1}–${Math.min(actionBatchProgress.processed + 10, actionBatchProgress.total)} of ${actionBatchProgress.total})`
-                    : `Resolve first 10 actions — Turn ${year}`}
-                </button>
-                <button
-                  className="btn-primary w-full py-2"
-                  style={{ opacity: actionsResolved ? 1 : 0.55 }}
-                  onClick={() => runPhase('pk', false, 'pk-generate')}
-                  disabled={processing || !actionsResolved || phase1Done}
-                >
-                  {processing && processPhase === 'pk' ? 'Generating Perfect Knowledge…' : 'Generate Perfect Knowledge (final step)'}
-                </button>
-                {processing && processPhase === 'pk' && (
-                  <button
-                    className="btn-ghost w-full py-1 text-xs"
-                    style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }}
-                    onClick={forceEndPhase}
-                  >
-                    ⚡ Force End Phase 1
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span>1. Calculate probabilities for all actions</span>
+                    <span style={{ color: actionProbabilitiesDone ? 'var(--success)' : 'var(--text2)' }}>{actionProbabilitiesDone ? '✓ SAVED' : 'WAITING'}</span>
+                  </div>
+                  <button className="btn-primary w-full py-2" onClick={() => runPhase('action-probabilities')} disabled={processing || !warChestReady || actionProbabilitiesDone}>
+                    {processing && processPhase === 'action-probabilities' ? 'Calculating all probabilities…' : actionProbabilitiesDone ? 'Probabilities calculated' : '1 — Calculate all action probabilities'}
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span>2. Server rolls and saves every d100</span>
+                    <span style={{ color: actionRollsDone ? 'var(--success)' : 'var(--text2)' }}>{actionRollsDone ? '✓ SAVED' : 'WAITING'}</span>
+                  </div>
+                  <button className="btn-primary w-full py-2" onClick={() => runPhase('action-rolls')} disabled={processing || !actionProbabilitiesDone || actionRollsDone}>
+                    {processing && processPhase === 'action-rolls' ? 'Rolling and saving…' : actionRollsDone ? 'All rolls saved' : '2 — Roll all actions (server d100)'}
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span>3. Claude generates only the rolled outcomes</span>
+                    <span style={{ color: actionsResolved ? 'var(--success)' : 'var(--text2)' }}>{actionsResolved ? '✓ COMPLETE' : 'WAITING'}</span>
+                  </div>
+                  <button className="btn-primary w-full py-2" onClick={() => runPhase('action-results')} disabled={processing || !actionRollsDone || actionsResolved}>
+                    {processing && processPhase === 'action-results' ? 'Generating actual results…' : actionsResolved ? 'All actual results saved' : actionBatchProgress.processed > 0 ? `3 — Generate next 10 results (${Math.min(actionBatchProgress.processed + 1, actionBatchProgress.total)}–${Math.min(actionBatchProgress.processed + 10, actionBatchProgress.total)})` : '3 — Generate actual results (first 10)'}
+                  </button>
+                </div>
+                <div className="pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+                  <p className="text-xs mb-2" style={{ color: 'var(--text2)' }}>
+                    Once every actual result is saved, generate one Perfect Knowledge document containing all actions, probabilities, rolls, and consequences.
+                  </p>
+                  <button className="btn-primary w-full py-2" onClick={() => runPhase('pk', false, 'pk-generate')} disabled={processing || !actionsResolved || phase1Done}>
+                    {processing && processPhase === 'pk' ? 'Generating the single Perfect Knowledge document…' : phase1Done ? 'Perfect Knowledge generated' : '4 — Generate one Perfect Knowledge document'}
+                  </button>
+                </div>
+                {processing && (processPhase === 'action-probabilities' || processPhase === 'action-rolls' || processPhase === 'action-results' || processPhase === 'pk') && (
+                  <button className="btn-ghost w-full py-1 text-xs" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={forceEndPhase}>
+                    ⚡ Force End Current Stage
                   </button>
                 )}
               </div>
