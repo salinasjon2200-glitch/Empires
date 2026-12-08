@@ -34,6 +34,8 @@ export interface ActionResolutionBatchOptions<TState, TAction, TResult> {
   onCheckpoint?: (checkpoint: ActionResolutionCheckpoint<TState, TAction, TResult>) => Promise<void>;
   /** Reuse authoritative probabilities and server rolls prepared in earlier GM-controlled stages. */
   precomputed?: Record<string, { probabilities: OutcomeProbabilities; roll: ActionRoll }>;
+  /** Probability-only preparation must not consume randomness or create a real roll. */
+  skipRoll?: boolean;
   /** Optional previously judged execution order, used after the GM advances between stages. */
   fixedOrder?: TAction[];
 }
@@ -161,7 +163,7 @@ export async function resolveActionsInPriorityOrder<
     const prepared = batchOptions.precomputed?.[action.id];
     const probabilities = prepared?.probabilities ?? await adapter.evaluate(action, state, results);
     validateOutcomeProbabilities(probabilities);
-    const roll = prepared?.roll ?? rollActionOutcome(probabilities, random);
+    const roll = prepared?.roll ?? (batchOptions.skipRoll ? { roll: 1, outcome: 'critical-failure' as const } : rollActionOutcome(probabilities, random));
     const applied = await adapter.apply(action, roll, probabilities, state);
     state = applied.state;
     orderedActions.push(action);
