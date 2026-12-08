@@ -272,8 +272,10 @@ export default function GMPage() {
       const d = await actionsR.json();
       setActions(d.actions ?? {});
     }
+    let currentTurnHasActionStages = false;
     if (stageR.ok) {
       const d = await stageR.json();
+      currentTurnHasActionStages = Boolean(d.probabilitiesDone || d.probabilityProcessed > 0 || d.rollsDone || d.resultsDone);
       setActionProbabilitiesDone(Boolean(d.probabilitiesDone));
       setProbabilityProgress({ processed: d.probabilityProcessed ?? 0, total: d.probabilityTotal ?? 0 });
       setActionRollsDone(Boolean(d.rollsDone));
@@ -354,8 +356,8 @@ export default function GMPage() {
       }
 
       // Restore phase completion state
-      setPhase1Done(hasPK);
-      setPhase2Done(hasPK && hasNews);
+      setPhase1Done(hasPK && !currentTurnHasActionStages);
+      setPhase2Done(hasPK && hasNews && !currentTurnHasActionStages);
 
       if (hasPK && hasNews) {
         const playersList = (
