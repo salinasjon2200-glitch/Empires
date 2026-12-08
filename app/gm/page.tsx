@@ -551,9 +551,14 @@ export default function GMPage() {
                 setStreamingStep(event.step);
               }
               if (event.total) setAdvisorProgress({ index: event.index ?? 0, total: event.total });
+            } else if (event.type === 'stream_reset') {
+              setStreamingText('');
+              setStreamingStep(1);
+              setStreamingStatus('Claude is beginning the Perfect Knowledge document...');
             } else if (event.type === 'token') {
               setStreamingText(t => t + event.text);
-              if (phase === 'pk' && event.step === 1) setStreamingStatus('Claude is streaming its response into this page in real time.');
+              if (phase === 'pk' && event.step === 0) setStreamingStatus('Claude is streaming action-evaluation output in real time.');
+              if (phase === 'pk' && event.step === 1) setStreamingStatus('Claude is streaming the Perfect Knowledge document in real time.');
             } else if (event.type === 'step_done') {
               setProcessLog(l => [...l, event.message]);
               setStreamingText('');
