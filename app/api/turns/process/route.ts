@@ -1784,7 +1784,7 @@ Rules:
         }
         await dbSet(k('game:state'), { ...state, processingComplete: false, currentYear: state?.scenarioId === 'wwii-1941' ? (season === 'Winter' ? year + 1 : year) : year + 1, currentSeason: season ? (season === 'Spring' ? 'Summer' : season === 'Summer' ? 'Fall' : season === 'Fall' ? 'Winter' : 'Spring') : state?.currentSeason, lastCompletedTurnId: turnId, lastTurnCompletedAt: completedAt });
 
-        send({ type: 'progress', step: 1, message: `Generating Perfect Knowledge document for ${turnLabel}...` });
+        send({ type: 'progress', step: 1, message: `Preparing Claude to generate Perfect Knowledge for ${turnLabel}. Its first streamed text must be “Here.”` });
         await dbSet(k(`turn:${turnId}:processing`), { step: 1, startedAt: Date.now() });
 
         // Load full game history from archive so the AI has complete institutional memory
@@ -1848,7 +1848,7 @@ Using the full game history above for continuity and memory, generate the exhaus
             }
           }
 
-          const perfectKnowledge = pkFullText.replace(/```json[\s\S]*?```/g, '').trim();
+          const perfectKnowledge = pkFullText.replace(/^\s*Here\.\s*/i, '').replace(/```json[\s\S]*?```/g, '').trim();
 
           if (newTerritories) {
             await dbSet(k('map:territories'), newTerritories);
