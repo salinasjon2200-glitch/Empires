@@ -585,6 +585,7 @@ async function resolveStructuredTurnActions(
     ? await dbGet<{ initialState: StructuredEngineState; orderedActions: StructuredEngineAction[]; rolls: Record<string, { probabilities: OutcomeProbabilities; roll: { roll: number; outcome: ActionOutcome } }>; defconChances?: Record<string, { lowerChance: number; raiseChance: number }>; guaranteedLeaders?: Record<string, ColdWarLeader> }>(k(`turn:${storageTurnId}:action-stage-data`))
     : null;
   if (stage === 'results' && !preparedActions) throw new Error('Action probabilities and server rolls must be completed before generating results.');
+  if (stage === 'results' && Object.keys(preparedActions.rolls ?? {}).length !== preparedActions.orderedActions.length) throw new Error('Every action must have a saved server d100 roll before result generation begins.');
 
 
   const scenarioEvaluationRules = isWWIIScenario
