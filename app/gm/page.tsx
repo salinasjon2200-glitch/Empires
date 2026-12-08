@@ -2067,7 +2067,7 @@ async function runAlerts(targetYear: number) {
                     <span style={{ color: actionProbabilitiesDone ? 'var(--success)' : 'var(--text2)' }}>{actionProbabilitiesDone ? '✓ SAVED' : 'WAITING'}</span>
                   </div>
                   <button className="btn-primary w-full py-2" onClick={() => runPhase('action-probabilities')} disabled={processing || !warChestReady || actionProbabilitiesDone}>
-                    {processing && processPhase === 'action-probabilities' ? 'Calculating probabilities…' : actionProbabilitiesDone ? 'Probabilities calculated' : probabilityProgress.total > 0 ? '1 — Calculate all probabilities'}
+                    {processing && processPhase === 'action-probabilities' ? 'Calculating probabilities…' : actionProbabilitiesDone ? 'Probabilities calculated' : '1 — Calculate all probabilities'}
                   </button>
                 </div>
                 <div className="space-y-1">
@@ -2085,7 +2085,7 @@ async function runAlerts(targetYear: number) {
                     <span style={{ color: actionsResolved ? 'var(--success)' : 'var(--text2)' }}>{actionsResolved ? '✓ COMPLETE' : 'WAITING'}</span>
                   </div>
                   <button className="btn-primary w-full py-2" onClick={() => runPhase('action-results')} disabled={processing || !actionRollsDone || actionsResolved}>
-                    {processing && processPhase === 'action-results' ? 'Generating actual results…' : actionsResolved ? 'All actual results saved' : actionBatchProgress.processed > 0 ? '3 — Generate all actual results'}
+                    {processing && processPhase === 'action-results' ? 'Generating actual results…' : actionsResolved ? 'All actual results saved' : '3 — Generate all actual results'}
                   </button>
                 </div>
                 <div className="pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
