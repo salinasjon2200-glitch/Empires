@@ -605,7 +605,7 @@ Return ONLY JSON with this shape:
   "defcon": { "lowerChance": 0, "raiseChance": 0 }
 }
 
-The six probabilities MUST be whole-number percentages between 0 and 100 and add up to exactly 100. This stage calculates probabilities ONLY. Do NOT generate consequences, hypothetical outcomes, conditional effects, capability changes, crisis changes, influence changes, leader operations, Space Race effects, or any other outcome-specific result. The server will make the d100 roll after receiving your probabilities. A separate Claude request will generate only the actual result after the server roll. Assess probabilities using current world context, live capabilities and sub-stats, affected nations, faction modifiers, controlled territories, resources, dependencies, all submitted actions, and all previously resolved actions. Higher-priority actions have already occurred and their recorded results are authoritative. Account for narrow, reasonable automatic defensive reactions without consuming action slots. In Cold War turns, return DEFCON lowerChance and raiseChance as integer percentages from 0 to 100 with a combined total no greater than 100; for other scenarios both must be zero. Do not assume an action succeeds merely because it was submitted. Ambitious covert operations should have very low default chances unless current facts justify otherwise.`
+The six probabilities MUST be whole-number percentages between 0 and 100 and add up to exactly 100. This stage calculates probabilities ONLY. Do NOT generate consequences, hypothetical outcomes, conditional effects, capability changes, crisis changes, influence changes, leader operations, Space Race effects, or any other outcome-specific result. The server will make the d100 roll after receiving your probabilities. A separate Claude request will generate only the actual result after the server roll. Assess all submitted actions against the same saved pre-turn world-state snapshot: current world context, live capabilities and sub-stats, affected nations, faction modifiers, controlled territories, resources, dependencies, and the full set of submitted actions. No action in this turn has yet been rolled or resolved during this stage; do not assume higher-priority actions have already succeeded. Priority determines the later order in which actual rolled outcomes are applied. Account for narrow, reasonable automatic defensive reactions without consuming action slots. In Cold War turns, return DEFCON lowerChance and raiseChance as integer percentages from 0 to 100 with a combined total no greater than 100; for other scenarios both must be zero. Do not assume an action succeeds merely because it was submitted. Ambitious covert operations should have very low default chances unless current facts justify otherwise.`
 
   const tieSystem = `You are the strategic execution-order judge for a grand-strategy simulation.
 Return ONLY JSON: {"orderedIds":["id-1","id-2"]}.
@@ -1967,7 +1967,9 @@ Rules:
               processed: structuredResolution.processed,
               totalActions: structuredResolution.totalActions,
               nextBatch: Math.floor(structuredResolution.processed / 10) + 1,
-              message: `✓ Saved actions 1–${structuredResolution.processed} of ${structuredResolution.totalActions}. Starting the next batch in a fresh Vercel request...`,
+              message: phase === 'action-probabilities'
+                ? `✓ Saved probabilities for actions 1–${structuredResolution.processed} of ${structuredResolution.totalActions}. Press the same button to calculate the next batch.`
+                : `✓ Saved actual results for actions 1–${structuredResolution.processed} of ${structuredResolution.totalActions}. Press the same button to generate the next batch.`,
             });
             closeResponse();
             return;
