@@ -38,6 +38,7 @@ export default function GMPage() {
   const [processLog, setProcessLog] = useState<string[]>([]);
   const [processError, setProcessError] = useState('');
   const [streamingText, setStreamingText] = useState('');
+  const [streamingStatus, setStreamingStatus] = useState('');
   const [streamingStep, setStreamingStep] = useState(0);
   const [advisorProgress, setAdvisorProgress] = useState({ index: 0, total: 0 });
   const [eliminateTarget, setEliminateTarget] = useState('');
@@ -499,6 +500,7 @@ export default function GMPage() {
       : `━━ PHASE 3: Advisor Reports ━━`]);
     setProcessError('');
     setStreamingText('');
+    setStreamingStatus(phase === 'pk' ? 'Waiting for the server to start Claude…' : '');
     setStreamingStep(0);
     setAdvisorProgress({ index: 0, total: 0 });
 
@@ -543,6 +545,7 @@ export default function GMPage() {
             const event = JSON.parse(line);
             if (event.type === 'progress') {
               setProcessLog(l => [...l, event.message]);
+              if (phase === 'pk' && event.step === 1) setStreamingStatus(event.message);
               if (event.step !== streamingStep) {
                 setStreamingText('');
                 setStreamingStep(event.step);
@@ -550,9 +553,11 @@ export default function GMPage() {
               if (event.total) setAdvisorProgress({ index: event.index ?? 0, total: event.total });
             } else if (event.type === 'token') {
               setStreamingText(t => t + event.text);
+              if (phase === 'pk' && event.step === 1) setStreamingStatus('Claude is streaming its response into this page in real time.');
             } else if (event.type === 'step_done') {
               setProcessLog(l => [...l, event.message]);
               setStreamingText('');
+              setStreamingStatus('');
             } else if (event.type === 'advisor_done') {
               setProcessLog(l => [...l, `  ✓ ${event.empire} (${event.index}/${event.total})`]);
               setAdvisorProgress({ index: event.index, total: event.total });
@@ -1954,13 +1959,14 @@ async function runAlerts(targetYear: number) {
             )}
 
             {/* Live streaming text */}
-            {streamingText && (
+            {(streamingText || (processing && processPhase === 'pk' && streamingStep === 1)) && (
               <div className="card space-y-2">
                 <p className="label text-xs" style={{ color: 'var(--accent)' }}>
                   {streamingStep === 1 ? 'Perfect Knowledge' : streamingStep === 2 ? 'World News Report' : streamingStep === 3 ? 'Advisor Reports' : 'Streaming...'} — live output
                 </p>
+                {streamingStatus && <p className="text-xs" style={{ color: 'var(--text2)' }}>{streamingStatus}</p>}
                 <div className="font-mono text-xs leading-relaxed overflow-y-auto whitespace-pre-wrap" style={{ maxHeight: 240, color: 'var(--text2)' }}>
-                  {streamingText}
+                  {streamingText || 'Waiting for Claude’s first streamed text (“Here.”)…'}
                   <span style={{ opacity: 0.6 }}>▊</span>
                 </div>
               </div>
