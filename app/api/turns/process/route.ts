@@ -959,7 +959,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         actualOutcomeSystem,
         "CURRENT WORLD STATE AFTER PRIOR ACTIONS:\\n" + JSON.stringify(state) +
         "\\n\\nALL SUBMITTED ACTIONS:\\n" + JSON.stringify(state.allActions) +
-        "\\n\\nCURRENT ACTION:\\n" + JSON.stringify(action) +
+        "\\n\\nACTIVE SCENARIO:\\n" + (gameState?.scenarioId ?? "main") + "\\n\\nCURRENT ACTION:\\n" + JSON.stringify(action) +
         "\\n\\nAUTHORITATIVE PROBABILITIES:\\n" + JSON.stringify(actualProbabilities) +
         "\\n\\nAUTHORITATIVE SERVER ROLL: d100=" + actualRoll.roll + "; selected outcome=" + actualRoll.outcome +
         "\\n\\nGenerate only the actual consequence and effects for this exact rolled outcome.",
