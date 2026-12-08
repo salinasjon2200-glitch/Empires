@@ -618,6 +618,13 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
   const mainGameEffectsCache = new Map<string, Record<ActionOutcome, MainGameActionEffects>>();
   const crisisChangesCache = new Map<string, Record<ActionOutcome, CrisisActionEffects>>();
   const guaranteedLeaderByAction = new Map<string, ColdWarLeader>();
+  const savedProbabilityMetadata = stage === 'probabilities'
+    ? await dbGet<{ defconChances?: Record<string, { lowerChance: number; raiseChance: number }>; guaranteedLeaders?: Record<string, ColdWarLeader> }>(k(`turn:${storageTurnId}:action-probability-metadata`))
+    : null;
+  if (stage === 'probabilities' && savedProbabilityMetadata) {
+    for (const [id, chance] of Object.entries(savedProbabilityMetadata.defconChances ?? {})) defconChanceCache.set(id, chance);
+    for (const [id, leader] of Object.entries(savedProbabilityMetadata.guaranteedLeaders ?? {})) guaranteedLeaderByAction.set(id, leader);
+  }
   if (stage === 'results' && preparedActions) {
     for (const [id, chance] of Object.entries(preparedActions.defconChances ?? {})) defconChanceCache.set(id, chance);
     for (const [id, leader] of Object.entries(preparedActions.guaranteedLeaders ?? {})) guaranteedLeaderByAction.set(id, leader);
@@ -1213,6 +1220,12 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     skipRoll: stage === 'probabilities',
     onCheckpoint: async (checkpoint) => {
       await dbSet(k(stage === 'probabilities' ? `turn:${storageTurnId}:action-probability-checkpoint` : `turn:${storageTurnId}:action-resolution-checkpoint`), checkpoint);
+      if (stage === 'probabilities') {
+        await dbSet(k(`turn:${storageTurnId}:action-probability-metadata`), {
+          defconChances: Object.fromEntries(defconChanceCache),
+          guaranteedLeaders: Object.fromEntries(guaranteedLeaderByAction),
+        });
+      }
       // The resolved action and its exact roll are now durably checkpointed.
       if (stage === 'results') await dbDel(k(`turn:${storageTurnId}:pending-action-roll`));
     },
@@ -1231,6 +1244,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       rolls: {},
     });
     await dbDel(k(`turn:${storageTurnId}:action-probability-checkpoint`));
+    await dbDel(k(`turn:${storageTurnId}:action-probability-metadata`));
     return { formatted: '', results: resolved.results, complete: true, processed: resolved.results.length, totalActions: resolved.results.length };
   }
 
