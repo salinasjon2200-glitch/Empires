@@ -556,6 +556,7 @@ export default function GMPage() {
               setStreamingStep(1);
               setStreamingStatus('Claude is beginning the Perfect Knowledge document...');
             } else if (event.type === 'token') {
+              setStreamingStep(event.step);
               setStreamingText(t => t + event.text);
               if (phase === 'pk' && event.step === 0) setStreamingStatus('Claude is streaming action-evaluation output in real time.');
               if (phase === 'pk' && event.step === 1) setStreamingStatus('Claude is streaming the Perfect Knowledge document in real time.');
