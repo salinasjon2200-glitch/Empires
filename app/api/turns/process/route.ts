@@ -2167,18 +2167,6 @@ export async function GET(req: NextRequest) {
   const year = state?.currentYear ?? 2032;
   const turnId = state ? getTurnStorageId(state) : year;
   const status = await dbGet(k(`turn:${turnId}:processing`));
-  return NextResponse.json({ status, year, turnId, season: state?.currentSeason ?? null });
-}
-
-
-export async function GET(req: NextRequest) {
-  if (!extractGMToken(req)) {
-    return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
-  }
-  const gameId = getGameId(req);
-  const k = gk(gameId);
-  const state = await dbGet<GameState>(k('game:state'));
-  const turnId = state ? getTurnStorageId(state) : (state?.currentYear ?? 2032);
   const stageData = await dbGet<{
     orderedActions?: Array<{ id: string }>;
     rolls?: Record<string, unknown>;
@@ -2193,7 +2181,10 @@ export async function GET(req: NextRequest) {
   const rolled = Object.keys(stageData?.rolls ?? {}).length;
   const processed = resultCheckpoint?.results?.length ?? finalResolution?.results?.length ?? 0;
   return NextResponse.json({
+    status,
+    year,
     turnId,
+    season: state?.currentSeason ?? null,
     probabilitiesDone: Array.isArray(stageData?.orderedActions),
     rollsDone: Array.isArray(stageData?.orderedActions) && rolled === total,
     resultsDone: Boolean(finalResolution?.formatted),
@@ -2201,3 +2192,6 @@ export async function GET(req: NextRequest) {
     total: total || resultCheckpoint?.totalActions || 0,
   });
 }
+
+
+
