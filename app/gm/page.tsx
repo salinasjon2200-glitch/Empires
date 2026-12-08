@@ -531,6 +531,7 @@ export default function GMPage() {
     const reader = r.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
+    let continuePKBatch = false;
 
     try {
       while (true) {
@@ -612,6 +613,10 @@ export default function GMPage() {
                 setPhase2Done(false);
               }
               loadAll();
+            } else if (event.type === 'batch_continue') {
+              continuePKBatch = phase === 'pk';
+              setProcessLog(l => [...l, event.message ?? `Saved ${event.processed} of ${event.totalActions} actions. Continuing in a fresh request...`]);
+              setStreamingStatus(`Action batch complete: ${event.processed}/${event.totalActions}. Preparing the next batch...`);
             } else if (event.type === 'error') {
               setProcessError(event.message);
               if (event.turnId) {
@@ -636,9 +641,14 @@ export default function GMPage() {
       setProcessError(`Stream read error: ${e}`);
     }
 
-    // Always sync UI from Redis when the stream ends — even on timeout or error.
-    // The server may have committed the year advance / PK save before the connection dropped.
+    // Each ten-action batch is a separate Vercel invocation. Keep the GM
+    // workflow active and start the next request only after this one has closed.
     await loadAll();
+    if (continuePKBatch && phase === 'pk') {
+      phaseAbortRef.current = null;
+      await runPhase('pk');
+      return;
+    }
 
     phaseAbortRef.current = null;
     setProcessing(false);
