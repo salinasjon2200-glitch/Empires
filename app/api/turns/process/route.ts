@@ -1530,7 +1530,9 @@ export async function POST(req: NextRequest) {
               system: effectivePKSystem,
               messages: [{
                 role: 'user',
-                content: `TURN BEING PROCESSED: ${turnLabel}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${regenPKHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering ${turnLabel}):\n${buildTerritoryContext(regenMap)}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year, season)}\n\nPLAYER ACTIONS FOR ${turnLabel}:\n${actionLines}\n\nAUTHORITATIVE SERVER-ROLLED ACTION RESOLUTION:\n${regenResolutionText || '[No structured d100 actions were recorded for this year.]'}\n\nUsing the full game history above for continuity and memory, regenerate the exhaustive Perfect Knowledge document for ${turnLabel}, then the territory JSON block.`,
+                content: `TURN BEING PROCESSED: ${turnLabel}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${regenPKHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering ${turnLabel}):\n${buildTerritoryContext(regenMap)}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year, season)}\n\nPLAYER ACTIONS FOR ${turnLabel}:\n${actionLines}\n\nAUTHORITATIVE SERVER-ROLLED ACTION RESOLUTION:\n${regenResolutionText || '[No structured d100 actions were recorded for this year.]'}\n\nIMPORTANT STREAMING HANDSHAKE: Your very first output must be exactly `Here.` on its own line. Emit `Here.` immediately as the first text token, before drafting or analyzing the document, then continue directly with the requested Perfect Knowledge document and territory JSON. `Here.` is only a connection confirmation and must not be repeated in the document body.
+
+Using the full game history above for continuity and memory, regenerate the exhaustive Perfect Knowledge document for ${turnLabel}, then the territory JSON block.`,
               }],
             });
             const pkStartedAt = Date.now();
@@ -1565,7 +1567,7 @@ export async function POST(req: NextRequest) {
               } catch {}
             }
 
-            const perfectKnowledge = pkFullText.replace(/```json[\s\S]*?```/g, '').trim();
+            const perfectKnowledge = pkFullText.replace(/^\s*Here\.\s*/i, '').replace(/```json[\s\S]*?```/g, '').trim();
             const existingSummary = await dbGet<{ publicSummary: string }>(k(`turn:${turnId}:summary`));
             await dbSet(k(`turn:${turnId}:summary`), { perfectKnowledge, publicSummary: existingSummary?.publicSummary ?? '' });
             const persistedRegenPK = await dbGet<{ perfectKnowledge?: string }>(k(`turn:${turnId}:summary`));
@@ -1799,7 +1801,9 @@ Rules:
             system: effectivePKSystem,
             messages: [{
               role: 'user',
-              content: `TURN BEING PROCESSED: ${turnLabel}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${pkHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering ${turnLabel}):\n${territoryContext}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year, season)}\n\nPLAYER ACTIONS FOR ${turnLabel}:\n${actionLines}\n\nAUTHORITATIVE SERVER-ROLLED ACTION RESOLUTION:\n${structuredResolutionText || '[No structured d100 actions were submitted for this year.]'}\n\nUsing the full game history above for continuity and memory, generate the exhaustive Perfect Knowledge document for ${turnLabel}, then the territory JSON block.`,
+              content: `TURN BEING PROCESSED: ${turnLabel}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${pkHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering ${turnLabel}):\n${territoryContext}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year, season)}\n\nPLAYER ACTIONS FOR ${turnLabel}:\n${actionLines}\n\nAUTHORITATIVE SERVER-ROLLED ACTION RESOLUTION:\n${structuredResolutionText || '[No structured d100 actions were submitted for this year.]'}\n\nIMPORTANT STREAMING HANDSHAKE: Your very first output must be exactly `Here.` on its own line. Emit `Here.` immediately as the first text token, before drafting or analyzing the document, then continue directly with the requested Perfect Knowledge document and territory JSON. `Here.` is only a connection confirmation and must not be repeated in the document body.
+
+Using the full game history above for continuity and memory, generate the exhaustive Perfect Knowledge document for ${turnLabel}, then the territory JSON block.`,
             }],
           });
 
@@ -1820,8 +1824,7 @@ Rules:
           }
           const pkFinalMessage = await pkStream.finalMessage();
           console.info('[turn-ai] Perfect Knowledge stream completed', {
-            requestId: pkFinalMessage._request_id ?? null,
-            model: pkFinalMessage.model,
+                        model: pkFinalMessage.model,
             inputTokens: pkFinalMessage.usage?.input_tokens,
             outputTokens: pkFinalMessage.usage?.output_tokens,
             generatedCharacters: pkFullText.length,
@@ -1905,7 +1908,8 @@ Rules:
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
       'Transfer-Encoding': 'chunked',
-      'Cache-Control': 'no-cache',
+      'Cache-Control': 'no-cache, no-transform',
+      'X-Accel-Buffering': 'no',
       'X-Content-Type-Options': 'nosniff',
     },
   });
