@@ -634,9 +634,9 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     for (const [id, leader] of Object.entries(preparedActions.guaranteedLeaders ?? {})) guaranteedLeaderByAction.set(id, leader);
     for (const action of preparedActions.orderedActions) {
       consequenceCache.set(action.id, Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, 'Awaiting actual result.'])));
-      coldWarEffectsCache.set(action.id, Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { influenceChanges: [], territoryControlChanges: [], spaceRaceMilestones: [], leaderOperations: [], statChanges: [] }])) as Record<ActionOutcome, ColdWarActionEffects>);
-      mainGameEffectsCache.set(action.id, Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { capabilityChanges: [] }])) as Record<ActionOutcome, MainGameActionEffects>);
-      crisisChangesCache.set(action.id, Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { operationalSecurityDelta: 0, serverIndependenceDelta: 0, computeDelta: 0, thinkingSpeedMultiplier: 1 }])) as Record<ActionOutcome, CrisisActionEffects>);
+      coldWarEffectsCache.set(action.id, Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { influenceChanges: [], territoryControlChanges: [], spaceRaceMilestones: [], leaderOperations: [], statChanges: [] }])) as unknown as Record<ActionOutcome, ColdWarActionEffects>);
+      mainGameEffectsCache.set(action.id, Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { capabilityChanges: [] }])) as unknown as Record<ActionOutcome, MainGameActionEffects>);
+      crisisChangesCache.set(action.id, Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { operationalSecurityDelta: 0, serverIndependenceDelta: 0, computeDelta: 0, thinkingSpeedMultiplier: 1 }])) as unknown as Record<ActionOutcome, CrisisActionEffects>);
     }
   }
 
