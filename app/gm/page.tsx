@@ -600,6 +600,19 @@ export default function GMPage() {
               loadAll();
             } else if (event.type === 'error') {
               setProcessError(event.message);
+              if (event.turnId) {
+                try {
+                  const draftResponse = await fetch(`/api/turns/${event.turnId}/perfect-knowledge`, { headers: headers(), cache: 'no-store' });
+                  if (draftResponse.ok) {
+                    const draftData = await draftResponse.json();
+                    if (typeof draftData.draft === 'string' && draftData.draft.length > 100) {
+                      setStreamingStep(1);
+                      setStreamingText(draftData.draft);
+                      setProcessLog(l => [...l, `⚠️ Recovered ${draftData.draft.length.toLocaleString()} characters of saved PK draft (${draftData.draftStatus ?? 'saved'}).`]);
+                    }
+                  }
+                } catch { /* keep the original generation error visible */ }
+              }
             }
           } catch { /* malformed line — skip */ }
         }
@@ -2004,9 +2017,11 @@ async function runAlerts(targetYear: number) {
                     <button className="btn-ghost text-xs flex-shrink-0" style={{ fontSize: '0.65rem', padding: '0.25rem 0.6rem' }}
                       title="Use if Phase 1 completed but connection dropped"
                       onClick={async () => {
-                        const r = await fetch(`/api/turns/${completedTurnId}/perfect-knowledge`, { headers: headers() });
-                        if (r.ok) { setPhase1Done(true); setProcessLog(l => [...l, '⚡ Phase 2 unlocked — PK confirmed in database.']); }
-                        else setProcessLog(l => [...l, `✗ No PK found for ${completedTurnLabel}. Run Phase 1 first.`]);
+                        const r = await fetch(`/api/turns/${completedTurnId}/perfect-knowledge`, { headers: headers(), cache: 'no-store' });
+                        const data = r.ok ? await r.json() : null;
+                        if (data?.isComplete) { setPhase1Done(true); setProcessLog(l => [...l, '⚡ Phase 2 unlocked — completed PK confirmed in database.']); }
+                        else if (data?.draft?.length > 100) setProcessLog(l => [...l, `⚠️ A ${data.draft.length.toLocaleString()}-character PK draft exists (${data.draftStatus}); it is not complete yet.`]);
+                        else setProcessLog(l => [...l, `✗ No completed PK found for ${completedTurnLabel}. Run Phase 1 first.`]);
                       }}>Force unlock</button>
                   )}
                 </div>
