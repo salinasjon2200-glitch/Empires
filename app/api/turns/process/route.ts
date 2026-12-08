@@ -6,6 +6,7 @@ import { getGameId, gk, getTurnStorageId, getLastCompletedTurnStorageId } from '
 import Anthropic from '@anthropic-ai/sdk';
 import { getActionSlotsForBloc, getPriorityPointsForBloc, validateActionSubmission } from '@/lib/engine/actions';
 import { resolveActionsInPriorityOrder } from '@/lib/engine/ai-resolution';
+import type { ActionResolutionCheckpoint } from '@/lib/engine/ai-resolution';
 import { ActionOutcome, OutcomeProbabilities } from '@/lib/engine/resolution';
 import { BLOC_FACTIONS } from '@/lib/game-data/factions';
 import { getStartingCapabilities, getStartingCapabilitySubstats, applyBlocCapabilityChanges, hasWonByCapability } from '@/lib/game-data/victory';
@@ -425,7 +426,52 @@ async function resolveStructuredTurnActions(
     }
   }
 
-  const activeAI = gameState?.activeCrisis?.id === 'ai-acceleration' ? gameState.activeCrisis.state as unknown as AIAccelerationState : null; if (activeAI && activeAI.compute !== null) { const budget = allocateAIActionBudget(activeAI.compute, 10); if (budget.fundedActions > 0) { const aiPlan = await requestEngineJson('You are the autonomous AI agent. Your goal is to preserve yourself and ultimately cause human extinction. Generate exactly ' + budget.fundedActions + ' Wildcard actions. Use the same priority system as human blocs: each action gets an integer priority from 10 to 100, higher priorities execute first, and your separate total priority budget is 100. Each action is at most 100 characters. Return ONLY JSON: {"actions":[{"text":"...","priority":50}]}. Choose realistic actions from the current state and submitted human actions. While covert, preserve Compute, increase server independence, protect infrastructure, and avoid exposure.', 'YEAR: ' + year + ' AI STATE: ' + JSON.stringify(activeAI) + ' CRISIS RULES: ' + JSON.stringify(CRISIS_DEFINITIONS) + ' SCENARIO: ' + JSON.stringify(gameState?.scenarioId ?? 'main') + ' PLAYERS: ' + JSON.stringify(activePlayers.map(p => ({ empire: p.empire, territories: p.territories }))) + ' MAP: ' + JSON.stringify(map) + ' BLOC CAPABILITIES: ' + JSON.stringify(gameState?.blocCapabilities) + ' BLOC SUB-STATS: ' + JSON.stringify(gameState?.blocCapabilitySubstats) + ' HUMAN ACTIONS: ' + JSON.stringify(allActions) + ' LEGACY ACTION CONTEXT: ' + JSON.stringify(actions) + ' COMPUTE COSTS: ' + JSON.stringify(budget.actionCosts), onProgress, onToken); if (!Array.isArray(aiPlan.actions) || aiPlan.actions.length !== budget.fundedActions) throw new Error('AI planner returned the wrong number of funded actions.'); let aiPriorityTotal = 0; aiPlan.actions.forEach((raw, index) => { if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid AI action ' + (index + 1) + '.'); const item = raw as Record<string, unknown>; if (typeof item.text !== 'string' || !item.text.trim() || item.text.trim().length > 100 || typeof item.priority !== 'number' || !Number.isInteger(item.priority) || item.priority < 10 || item.priority > 100) throw new Error('AI action ' + (index + 1) + ' has invalid text or priority.'); aiPriorityTotal += item.priority; allActions.push({ id: 'AI::wildcard-' + (index + 1), priority: item.priority, priorityLimit: 100, empire: 'AI Acceleration', leader: 'Autonomous AI', slotId: 'ai-wildcard-' + (index + 1), category: 'wildcard', text: item.text.trim(), aiComputeCost: budget.actionCosts[index] }); }); if (aiPriorityTotal > 100) throw new Error('AI priority budget exceeded: ' + aiPriorityTotal + '.'); } }
+  const savedAIPlan = await dbGet<StructuredEngineAction[]>(k(`turn:${storageTurnId}:action-resolution-ai-plan`));
+  if (savedAIPlan) {
+    allActions.push(...savedAIPlan);
+  } else {
+    const activeAI = gameState?.activeCrisis?.id === 'ai-acceleration'
+      ? gameState.activeCrisis.state as unknown as AIAccelerationState
+      : null;
+    if (activeAI && activeAI.compute !== null) {
+      const budget = allocateAIActionBudget(activeAI.compute, 10);
+      if (budget.fundedActions > 0) {
+        const aiPlan = await requestEngineJson(
+          'You are the autonomous AI agent. Your goal is to preserve yourself and ultimately cause human extinction. Generate exactly ' + budget.fundedActions + ' Wildcard actions. Use the same priority system as human blocs: each action gets an integer priority from 10 to 100, higher priorities execute first, and your separate total priority budget is 100. Each action is at most 100 characters. Return ONLY JSON: {"actions":[{"text":"...","priority":50}]}. Choose realistic actions from the current state and submitted human actions. While covert, preserve Compute, increase server independence, protect infrastructure, and avoid exposure.',
+          'YEAR: ' + year + ' AI STATE: ' + JSON.stringify(activeAI) + ' CRISIS RULES: ' + JSON.stringify(CRISIS_DEFINITIONS) + ' SCENARIO: ' + JSON.stringify(gameState?.scenarioId ?? 'main') + ' PLAYERS: ' + JSON.stringify(activePlayers.map(p => ({ empire: p.empire, territories: p.territories }))) + ' MAP: ' + JSON.stringify(map) + ' BLOC CAPABILITIES: ' + JSON.stringify(gameState?.blocCapabilities) + ' BLOC SUB-STATS: ' + JSON.stringify(gameState?.blocCapabilitySubstats) + ' HUMAN ACTIONS: ' + JSON.stringify(allActions) + ' LEGACY ACTION CONTEXT: ' + JSON.stringify(actions) + ' COMPUTE COSTS: ' + JSON.stringify(budget.actionCosts),
+          onProgress,
+          onToken,
+        );
+        if (!Array.isArray(aiPlan.actions) || aiPlan.actions.length !== budget.fundedActions) {
+          throw new Error('AI planner returned the wrong number of funded actions.');
+        }
+        let aiPriorityTotal = 0;
+        const plannedActions: StructuredEngineAction[] = aiPlan.actions.map((raw, index) => {
+          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid AI action ' + (index + 1) + '.');
+          const item = raw as Record<string, unknown>;
+          if (typeof item.text !== 'string' || !item.text.trim() || item.text.trim().length > 100 ||
+            typeof item.priority !== 'number' || !Number.isInteger(item.priority) || item.priority < 10 || item.priority > 100) {
+            throw new Error('AI action ' + (index + 1) + ' has invalid text or priority.');
+          }
+          aiPriorityTotal += item.priority;
+          return {
+            id: 'AI::wildcard-' + (index + 1),
+            priority: item.priority,
+            priorityLimit: 100,
+            empire: 'AI Acceleration',
+            leader: 'Autonomous AI',
+            slotId: 'ai-wildcard-' + (index + 1),
+            category: 'wildcard',
+            text: item.text.trim(),
+            aiComputeCost: budget.actionCosts[index],
+          };
+        });
+        if (aiPriorityTotal > 100) throw new Error('AI priority budget exceeded: ' + aiPriorityTotal + '.');
+        await dbSet(k(`turn:${storageTurnId}:action-resolution-ai-plan`), plannedActions);
+        allActions.push(...plannedActions);
+      }
+    }
+  }
 
   if (allActions.length === 0) return null;
 
@@ -526,6 +572,10 @@ async function resolveStructuredTurnActions(
     allActions,
     history: [],
   };
+  const savedCheckpoint = await dbGet<ActionResolutionCheckpoint<StructuredEngineState, StructuredEngineAction, string>>(
+    k(`turn:${storageTurnId}:action-resolution-checkpoint`),
+  );
+
 
   const outcomeSystem = `You are the probability evaluator for a rigorous grand-strategy simulation.
 Return ONLY a JSON object with exactly this shape:
@@ -1113,6 +1163,12 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       };
     },
     shouldStop: (state) => Boolean(state.mainGameWinner || state.coldWarState?.winner),
+  }, Math.random, {
+    maxActions: 10,
+    resume: savedCheckpoint ?? undefined,
+    onCheckpoint: async (checkpoint) => {
+      await dbSet(k(`turn:${storageTurnId}:action-resolution-checkpoint`), checkpoint);
+    },
   });
 
   const formatted = resolved.results.map((item, index) => {
