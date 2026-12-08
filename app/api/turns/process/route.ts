@@ -1531,7 +1531,7 @@ export async function POST(req: NextRequest) {
         // GM-controlled stage 2: the server rolls every action only after all
         // probabilities have been saved. Repeated requests reuse these rolls.
         if (phase === 'action-rolls') {
-          const turnId = state ? getTurnStorageId(state) : (state?.currentYear ?? 2032);
+          const turnId = state ? getTurnStorageId(state) : 2032;
           const stageKey = k(`turn:${turnId}:action-stage-data`);
           const stageData = await dbGet<{
             orderedActions: Array<{ id: string }>;
