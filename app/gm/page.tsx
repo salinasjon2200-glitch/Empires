@@ -37,6 +37,7 @@ export default function GMPage() {
   const [phase3Done, setPhase3Done] = useState(false);
   const [actionBatchProgress, setActionBatchProgress] = useState({ processed: 0, total: 0 });
   const [actionProbabilitiesDone, setActionProbabilitiesDone] = useState(false);
+  const [probabilityProgress, setProbabilityProgress] = useState({ processed: 0, total: 0 });
   const [actionRollsDone, setActionRollsDone] = useState(false);
   const [actionsResolved, setActionsResolved] = useState(false);
   const [processLog, setProcessLog] = useState<string[]>([]);
@@ -274,11 +275,13 @@ export default function GMPage() {
     if (stageR.ok) {
       const d = await stageR.json();
       setActionProbabilitiesDone(Boolean(d.probabilitiesDone));
+      setProbabilityProgress({ processed: d.probabilityProcessed ?? 0, total: d.probabilityTotal ?? 0 });
       setActionRollsDone(Boolean(d.rollsDone));
       setActionsResolved(Boolean(d.resultsDone));
       setActionBatchProgress({ processed: d.processed ?? 0, total: d.total ?? 0 });
     } else {
       setActionProbabilitiesDone(false);
+      setProbabilityProgress({ processed: 0, total: 0 });
       setActionRollsDone(false);
       setActionsResolved(false);
       setActionBatchProgress({ processed: 0, total: 0 });
@@ -643,6 +646,7 @@ export default function GMPage() {
               loadAll();
             } else if (event.type === 'probabilities_complete') {
               setActionProbabilitiesDone(true);
+              setProbabilityProgress({ processed: event.processed ?? event.totalActions ?? 0, total: event.totalActions ?? 0 });
               setActionRollsDone(false);
               setActionsResolved(false);
               setActionBatchProgress({ processed: 0, total: event.totalActions ?? 0 });
@@ -661,7 +665,11 @@ export default function GMPage() {
               setProcessLog(l => [...l, event.message ?? 'All actions resolved. Press the separate PK button when ready.']);
               setStreamingStatus('All action batches are complete. Press Generate Perfect Knowledge when ready.');
             } else if (event.type === 'batch_continue') {
-              setActionBatchProgress({ processed: event.processed ?? 0, total: event.totalActions ?? 0 });
+              if (phase === 'action-probabilities') {
+                setProbabilityProgress({ processed: event.processed ?? 0, total: event.totalActions ?? 0 });
+              } else {
+                setActionBatchProgress({ processed: event.processed ?? 0, total: event.totalActions ?? 0 });
+              }
               setActionsResolved(false);
               setProcessLog(l => [...l, event.message ?? `Saved ${event.processed} of ${event.totalActions} actual results. Ready for the next batch when you are.`]);
               setStreamingStatus(`Batch saved: ${event.processed}/${event.totalActions} actions. Press the next button when ready.`);
@@ -2043,6 +2051,9 @@ async function runAlerts(targetYear: number) {
                     Run each stage in order. Probabilities are calculated together against the same pre-turn snapshot; the server then saves every d100 roll; Claude generates only the outcomes that actually rolled. Results are applied in priority order, ten at a time.
                   </p>
                 </div>
+                {probabilityProgress.total > 0 && !actionProbabilitiesDone && (
+                  <p className="text-xs" style={{ color: 'var(--text2)' }}>Probability checkpoint: {probabilityProgress.processed}/{probabilityProgress.total} actions calculated.</p>
+                )}
                 {actionBatchProgress.total > 0 && (
                   <p className="text-xs" style={{ color: 'var(--text2)' }}>
                     Actual results checkpoint: {actionBatchProgress.processed}/{actionBatchProgress.total} actions saved.
@@ -2054,7 +2065,7 @@ async function runAlerts(targetYear: number) {
                     <span style={{ color: actionProbabilitiesDone ? 'var(--success)' : 'var(--text2)' }}>{actionProbabilitiesDone ? '✓ SAVED' : 'WAITING'}</span>
                   </div>
                   <button className="btn-primary w-full py-2" onClick={() => runPhase('action-probabilities')} disabled={processing || !warChestReady || actionProbabilitiesDone}>
-                    {processing && processPhase === 'action-probabilities' ? 'Calculating all probabilities…' : actionProbabilitiesDone ? 'Probabilities calculated' : '1 — Calculate all action probabilities'}
+                    {processing && processPhase === 'action-probabilities' ? 'Calculating probabilities…' : actionProbabilitiesDone ? 'Probabilities calculated' : probabilityProgress.total > 0 ? `1 — Calculate next 10 probabilities (${Math.min(probabilityProgress.processed + 1, probabilityProgress.total)}–${Math.min(probabilityProgress.processed + 10, probabilityProgress.total)})` : '1 — Calculate first 10 probabilities'}
                   </button>
                 </div>
                 <div className="space-y-1">
