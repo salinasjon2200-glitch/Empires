@@ -341,7 +341,7 @@ async function resolveStructuredTurnActions(
   storageTurnId: number,
   onProgress?: (message: string) => void,
   onToken?: (text: string) => void,
-): Promise<{ formatted: string; results: unknown[] } | null> {
+): Promise<{ formatted: string; results: unknown[]; complete: boolean; processed: number; totalActions: number } | null> {
   const existing = await dbGet<{
     formatted?: string;
     results?: unknown[];
@@ -387,7 +387,7 @@ async function resolveStructuredTurnActions(
         });
       }
     }
-    return { formatted: existing.formatted, results: existing.results ?? [] };
+    return { formatted: existing.formatted, results: existing.results ?? [], complete: true, processed: existing.results?.length ?? 0, totalActions: existing.results?.length ?? 0 };
   }
 
   const savedSubmissions =
@@ -1171,6 +1171,33 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     },
   });
 
+  if (!resolved.complete) {
+    const checkpoint = resolved.checkpoint;
+    if (resolved.finalState.coldWarState) await dbSet(k('scenario:state'), resolved.finalState.coldWarState);
+    if (resolved.finalState.coldWarInfluence) await dbSet(k('scenario:influence'), resolved.finalState.coldWarInfluence);
+    if (resolved.finalState.coldWarStats) await dbSet(k('scenario:stats'), resolved.finalState.coldWarStats);
+    if (gameState) {
+      const updatedGameState: GameState = {
+        ...gameState,
+        ...(resolved.finalState.blocCapabilities ? { blocCapabilities: resolved.finalState.blocCapabilities } : {}),
+        ...(resolved.finalState.blocCapabilitySubstats ? { blocCapabilitySubstats: resolved.finalState.blocCapabilitySubstats } : {}),
+        activeCrisis: resolved.finalState.activeCrisis,
+        ...(resolved.finalState.mainGameWinner ? {
+          winner: resolved.finalState.mainGameWinner,
+          victoryReason: resolved.finalState.mainGameVictoryReason ?? undefined,
+        } : {}),
+      };
+      await dbSet(k('game:state'), updatedGameState);
+    }
+    return {
+      formatted: '',
+      results: resolved.results,
+      complete: false,
+      processed: resolved.results.length,
+      totalActions: checkpoint.totalActions,
+    };
+  }
+
   const formatted = resolved.results.map((item, index) => {
     const p = item.probabilities;
     const probabilityText = ACTION_OUTCOMES
@@ -1226,6 +1253,8 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     resolvedAt: Date.now(),
   };
   await dbSet(k(`turn:${storageTurnId}:action-resolution`), finalRecord);
+  await dbDel(k(`turn:${storageTurnId}:action-resolution-checkpoint`));
+  await dbDel(k(`turn:${storageTurnId}:action-resolution-ai-plan`));
 
   // Persist only after the authoritative resolution record exists. If a later
   // write fails, the retry path above restores this exact final state.
@@ -1251,7 +1280,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     };
     await dbSet(k('game:state'), updatedGameState);
   }
-  return { formatted: finalRecord.formatted, results: resolved.results };
+  return { formatted: finalRecord.formatted, results: resolved.results, complete: true, processed: resolved.results.length, totalActions: allActions.length };
 }
 
 
@@ -1813,7 +1842,8 @@ Rules:
           }
         }
 
-        if (state) {
+        const savedActionCheckpoint = await dbGet(k(`turn:${turnId}:action-resolution-checkpoint`));
+        if (state && !savedActionCheckpoint) {
           const crisisUpdate = advanceGlobalCrisis(state, year);
           if (crisisUpdate.state !== state) {
             state = crisisUpdate.state;
@@ -1834,6 +1864,17 @@ Rules:
             message => send({ type: 'progress', step: 1, message }),
             text => send({ type: 'token', step: 0, text }),
           );
+          if (structuredResolution && !structuredResolution.complete) {
+            send({
+              type: 'batch_continue',
+              processed: structuredResolution.processed,
+              totalActions: structuredResolution.totalActions,
+              nextBatch: Math.floor(structuredResolution.processed / 10) + 1,
+              message: `✓ Saved actions 1–${structuredResolution.processed} of ${structuredResolution.totalActions}. Starting the next batch in a fresh Vercel request...`,
+            });
+            closeResponse();
+            return;
+          }
           structuredResolutionText = structuredResolution?.formatted ?? '';
           // Reload the state persisted by the action engine so the year advance cannot overwrite capability changes or a recorded winner.
           state = await dbGet<GameState>(k('game:state')) ?? state;
