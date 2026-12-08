@@ -490,7 +490,10 @@ export default function GMPage() {
   }
 
   async function runPhase(phase: 'pk' | 'news' | 'advisors' | 'pk-regen' | 'map-gen', retryOnly = false, requestPhaseOverride?: string) {
-    if (phase === 'pk' && requestPhaseOverride !== 'pk-generate') { setPhase1Done(false); setPhase2Done(false); setPhase3Done(false); }
+    if (phase === 'pk' && requestPhaseOverride !== 'pk-generate') {
+      if (phase1Done) { setActionBatchProgress({ processed: 0, total: 0 }); setActionsResolved(false); }
+      setPhase1Done(false); setPhase2Done(false); setPhase3Done(false);
+    }
     setProcessing(true);
     setProcessPhase(phase);
     setProcessLog(l => [...l,
@@ -533,8 +536,6 @@ export default function GMPage() {
     const reader = r.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    let continuePKBatch = false;
-    let continuePKGeneration = false;
 
     try {
       while (true) {
@@ -2014,13 +2015,13 @@ async function runAlerts(targetYear: number) {
                 <button
                   className="btn-primary w-full py-2"
                   onClick={() => runPhase('pk')}
-                  disabled={processing || !warChestReady || actionsResolved || phase1Done}
+                  disabled={processing || !warChestReady || actionsResolved}
                 >
                   {processing && processPhase === 'pk'
                     ? 'Resolving this batch… do not close this page'
                     : !warChestReady ? `War Chest insufficient (${warChest?.balance.toFixed(2)} / ${warChest?.threshold.toFixed(2)})`
                     : actionsResolved ? 'All actions resolved — generate PK below'
-                    : actionBatchProgress.total > 0 ? `Resolve next 10 actions (${Math.min(actionBatchProgress.processed + 10, actionBatchProgress.total)}–${Math.min(actionBatchProgress.processed + 10, actionBatchProgress.total)} of ${actionBatchProgress.total})`
+                    : actionBatchProgress.total > 0 ? `Resolve next 10 actions (${actionBatchProgress.processed + 1}–${Math.min(actionBatchProgress.processed + 10, actionBatchProgress.total)} of ${actionBatchProgress.total})`
                     : `Resolve first 10 actions — Turn ${year}`}
                 </button>
                 <button
