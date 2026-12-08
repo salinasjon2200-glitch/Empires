@@ -426,12 +426,17 @@ async function resolveStructuredTurnActions(
     }
   }
 
-  const savedAIPlan = await dbGet<StructuredEngineAction[]>(k(`turn:${storageTurnId}:action-resolution-ai-plan`));
+  const isMainScenario = !gameState?.scenarioId || gameState.scenarioId === 'main';
+  const isWWIIScenario = gameState?.scenarioId === 'wwii-1941';
+  const isColdWarScenario = gameState?.scenarioId === 'cold-war-1949';
+  const scenarioCrisisActive = isMainScenario ? gameState?.activeCrisis ?? null : null;
+
+  const savedAIPlan = isMainScenario ? await dbGet<StructuredEngineAction[]>(k(`turn:${storageTurnId}:action-resolution-ai-plan`)) : null;
   if (savedAIPlan) {
     allActions.push(...savedAIPlan);
   } else {
-    const activeAI = gameState?.activeCrisis?.id === 'ai-acceleration'
-      ? gameState.activeCrisis.state as unknown as AIAccelerationState
+    const activeAI = isMainScenario && scenarioCrisisActive?.id === 'ai-acceleration'
+      ? scenarioCrisisActive.state as unknown as AIAccelerationState
       : null;
     if (activeAI && activeAI.compute !== null) {
       const budget = allocateAIActionBudget(activeAI.compute, 10);
@@ -540,9 +545,9 @@ async function resolveStructuredTurnActions(
     scenarioId: gameState?.scenarioId ?? 'main',
     season: gameState?.currentSeason ?? null,
     scenarioContext,
-    crisesEnabled: gameState?.crisesEnabled ?? true,
-    crisisDefinitions: CRISIS_DEFINITIONS,
-    activeCrisis: gameState?.activeCrisis ?? null,
+    crisesEnabled: isMainScenario ? gameState?.crisesEnabled ?? true : false,
+    crisisDefinitions: isMainScenario ? CRISIS_DEFINITIONS : [],
+    activeCrisis: scenarioCrisisActive,
     players: safePlayers,
     territoryMap: map,
     neutralNationControl: safePlayers.map((player) => ({
@@ -565,7 +570,7 @@ async function resolveStructuredTurnActions(
     blocCapabilitySubstats,
     mainGameWinner: gameState?.winner ?? null,
     mainGameVictoryReason: gameState?.victoryReason ?? null,
-    activeCrisis: gameState?.activeCrisis ?? null,
+    activeCrisis: scenarioCrisisActive,
     coldWarState,
     coldWarInfluence,
     coldWarStats,
@@ -577,7 +582,14 @@ async function resolveStructuredTurnActions(
   );
 
 
+  const scenarioEvaluationRules = isWWIIScenario
+    ? `SCENARIO FIREWALL — WWII 1941: This is a WWII seasonal campaign, NOT the Cold War and NOT the AI Acceleration/global-crisis game. Do not evaluate, discuss, calculate, or return Cold War mechanics: no DEFCON, influence, Space Race, Cold War leaders, or Cold War stat effects. Do not evaluate or return global-crisis/AI Acceleration mechanics: no crisis actor, Compute, operational security, server independence, AI thinking speed, or crisis changes. Ignore any stale scenario/crisis data. Return zero DEFCON chances, empty Cold War effect arrays, and zero crisis changes. Evaluate only WWII-relevant action consequences and the applicable WWII national capability effects.`
+    : isColdWarScenario
+      ? `SCENARIO FIREWALL — COLD WAR 1949: Evaluate Cold War mechanics only. Do not evaluate global crises or AI Acceleration; return zero crisis changes and do not introduce crisis actors.`
+      : `SCENARIO FIREWALL — MAIN GAME: Use main-game mechanics and global crises only when an active crisis is explicitly present. Do not evaluate Cold War mechanics; return empty Cold War effect arrays and zero DEFCON chances.`;
+
   const outcomeSystem = `You are the probability evaluator for a rigorous grand-strategy simulation.
+${scenarioEvaluationRules}
 Return ONLY a JSON object with exactly this shape:
 {
   "probabilities": {
@@ -1843,7 +1855,7 @@ Rules:
         }
 
         const savedActionCheckpoint = await dbGet(k(`turn:${turnId}:action-resolution-checkpoint`));
-        if (state && phase === 'pk' && !savedActionCheckpoint) {
+        if (state && (!state.scenarioId || state.scenarioId === 'main') && phase === 'pk' && !savedActionCheckpoint) {
           const crisisUpdate = advanceGlobalCrisis(state, year);
           if (crisisUpdate.state !== state) {
             state = crisisUpdate.state;
