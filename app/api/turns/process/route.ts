@@ -1326,7 +1326,7 @@ export async function POST(req: NextRequest) {
       }
       function closeResponse() {
         if (responseCancelled) return;
-        try { closeResponse(); } catch { responseCancelled = true; }
+        try { controller.close(); } catch { responseCancelled = true; }
       }
 
       try {
