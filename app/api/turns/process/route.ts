@@ -306,7 +306,6 @@ async function requestEngineJson(
     }
     const response = await stream.finalMessage();
     console.info('[turn-ai] action evaluator stream completed', {
-      requestId: response._request_id ?? null,
       model: response.model,
       inputTokens: response.usage?.input_tokens,
       outputTokens: response.usage?.output_tokens,
