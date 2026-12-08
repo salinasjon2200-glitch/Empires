@@ -487,7 +487,7 @@ export default function GMPage() {
       .catch(() => setProcessLog(l => [...l, '⚠️ Could not reach server to verify state.']));
   }
 
-  async function runPhase(phase: 'pk' | 'news' | 'advisors' | 'pk-regen' | 'map-gen', retryOnly = false) {
+  async function runPhase(phase: 'pk' | 'news' | 'advisors' | 'pk-regen' | 'map-gen', retryOnly = false, requestPhaseOverride?: string) {
     if (phase === 'pk') { setPhase1Done(false); setPhase2Done(false); setPhase3Done(false); }
     setProcessing(true);
     setProcessPhase(phase);
@@ -512,7 +512,7 @@ export default function GMPage() {
       r = await fetch('/api/turns/process', {
         method: 'POST',
         headers: headers(),
-        body: JSON.stringify({ previousPerfectKnowledge: prevPK, phase, retryOnly }),
+        body: JSON.stringify({ previousPerfectKnowledge: prevPK, phase: requestPhaseOverride ?? phase, retryOnly }),
         signal: abortController.signal,
       });
     } catch (e) {
@@ -532,6 +532,7 @@ export default function GMPage() {
     const decoder = new TextDecoder();
     let buffer = '';
     let continuePKBatch = false;
+    let continuePKGeneration = false;
 
     try {
       while (true) {
@@ -613,6 +614,10 @@ export default function GMPage() {
                 setPhase2Done(false);
               }
               loadAll();
+            } else if (event.type === 'resolution_complete') {
+              continuePKGeneration = phase === 'pk';
+              setProcessLog(l => [...l, event.message ?? 'All actions resolved. Starting Perfect Knowledge generation...']);
+              setStreamingStatus('All action batches are complete. Starting the Perfect Knowledge document in a separate request...');
             } else if (event.type === 'batch_continue') {
               continuePKBatch = phase === 'pk';
               setProcessLog(l => [...l, event.message ?? `Saved ${event.processed} of ${event.totalActions} actions. Continuing in a fresh request...`]);
@@ -647,6 +652,11 @@ export default function GMPage() {
     if (continuePKBatch && phase === 'pk') {
       phaseAbortRef.current = null;
       await runPhase('pk');
+      return;
+    }
+    if (continuePKGeneration && phase === 'pk') {
+      phaseAbortRef.current = null;
+      await runPhase('pk', false, 'pk-generate');
       return;
     }
 
