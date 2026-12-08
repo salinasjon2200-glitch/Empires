@@ -7,7 +7,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { getActionSlotsForBloc, getPriorityPointsForBloc, validateActionSubmission } from '@/lib/engine/actions';
 import { resolveActionsInPriorityOrder } from '@/lib/engine/ai-resolution';
 import type { ActionResolutionCheckpoint } from '@/lib/engine/ai-resolution';
-import { ActionOutcome, OutcomeProbabilities } from '@/lib/engine/resolution';
+import { ActionOutcome, OutcomeProbabilities, rollActionOutcome } from '@/lib/engine/resolution';
 import { BLOC_FACTIONS } from '@/lib/game-data/factions';
 import { getStartingCapabilities, getStartingCapabilitySubstats, applyBlocCapabilityChanges, hasWonByCapability } from '@/lib/game-data/victory';
 import type { BlocCapabilitySubstats, BlocCapabilityChange } from '@/lib/game-data/victory';
@@ -341,6 +341,7 @@ async function resolveStructuredTurnActions(
   storageTurnId: number,
   onProgress?: (message: string) => void,
   onToken?: (text: string) => void,
+  stage: 'probabilities' | 'results' = 'results',
 ): Promise<{ formatted: string; results: unknown[]; complete: boolean; processed: number; totalActions: number } | null> {
   const existing = await dbGet<{
     formatted?: string;
@@ -577,9 +578,13 @@ async function resolveStructuredTurnActions(
     allActions,
     history: [],
   };
-  const savedCheckpoint = await dbGet<ActionResolutionCheckpoint<StructuredEngineState, StructuredEngineAction, string>>(
-    k(`turn:${storageTurnId}:action-resolution-checkpoint`),
-  );
+  const savedCheckpoint = stage === 'probabilities'
+    ? await dbGet<ActionResolutionCheckpoint<StructuredEngineState, StructuredEngineAction, string>>(k(`turn:${storageTurnId}:action-probability-checkpoint`))
+    : await dbGet<ActionResolutionCheckpoint<StructuredEngineState, StructuredEngineAction, string>>(k(`turn:${storageTurnId}:action-resolution-checkpoint`));
+  const preparedActions = stage === 'results'
+    ? await dbGet<{ initialState: StructuredEngineState; orderedActions: StructuredEngineAction[]; rolls: Record<string, { probabilities: OutcomeProbabilities; roll: { roll: number; outcome: ActionOutcome } }> }>(k(`turn:${storageTurnId}:action-stage-data`))
+    : null;
+  if (stage === 'results' && !preparedActions) throw new Error('Action probabilities and server rolls must be completed before generating results.');
 
 
   const scenarioEvaluationRules = isWWIIScenario
@@ -938,6 +943,9 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       return probabilities;
     },
     apply: async (action, roll, probabilities, state) => {
+      if (stage === 'probabilities') {
+        return { state, result: 'Awaiting the server roll and actual-result phase.' };
+      }
       // Save the roll before calling Claude. An interrupted retry must reuse it.
       const pendingRollKey = k('turn:' + storageTurnId + ':pending-action-roll');
       const pendingRoll = await dbGet<{ actionId: string; roll: { roll: number; outcome: ActionOutcome }; probabilities: OutcomeProbabilities }>(pendingRollKey);
@@ -1186,14 +1194,36 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     },
     shouldStop: (state) => Boolean(state.mainGameWinner || state.coldWarState?.winner),
   }, Math.random, {
-    maxActions: 10,
-    resume: savedCheckpoint ?? undefined,
+    maxActions: stage === 'probabilities' ? Number.POSITIVE_INFINITY : 10,
+    resume: savedCheckpoint ?? (stage === 'results' && preparedActions ? {
+      state: preparedActions.initialState,
+      orderedActions: [],
+      results: [],
+      remainingActions: [],
+      currentTieOrder: preparedActions.orderedActions,
+      totalActions: preparedActions.orderedActions.length,
+    } : undefined),
+    precomputed: stage === 'results' ? preparedActions?.rolls : undefined,
     onCheckpoint: async (checkpoint) => {
-      await dbSet(k(`turn:${storageTurnId}:action-resolution-checkpoint`), checkpoint);
+      await dbSet(k(stage === 'probabilities' ? `turn:${storageTurnId}:action-probability-checkpoint` : `turn:${storageTurnId}:action-resolution-checkpoint`), checkpoint);
       // The resolved action and its exact roll are now durably checkpointed.
-      await dbDel(k(`turn:${storageTurnId}:pending-action-roll`));
+      if (stage === 'results') await dbDel(k(`turn:${storageTurnId}:pending-action-roll`));
     },
   });
+
+  if (stage === 'probabilities') {
+    if (!resolved.complete) {
+      return { formatted: '', results: resolved.results, complete: false, processed: resolved.results.length, totalActions: resolved.checkpoint.totalActions };
+    }
+    await dbSet(k(`turn:${storageTurnId}:action-stage-data`), {
+      initialState,
+      orderedActions: resolved.orderedActions,
+      probabilities: Object.fromEntries(resolved.results.map(item => [item.action.id, item.probabilities])),
+      rolls: {},
+    });
+    await dbDel(k(`turn:${storageTurnId}:action-probability-checkpoint`));
+    return { formatted: '', results: resolved.results, complete: true, processed: resolved.results.length, totalActions: resolved.results.length };
+  }
 
   if (!resolved.complete) {
     const checkpoint = resolved.checkpoint;
