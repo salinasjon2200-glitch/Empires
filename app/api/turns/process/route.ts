@@ -1200,7 +1200,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     },
     shouldStop: (state) => Boolean(state.mainGameWinner || state.coldWarState?.winner),
   }, Math.random, {
-    maxActions: stage === 'probabilities' ? Number.POSITIVE_INFINITY : 10,
+    maxActions: 10,
     resume: savedCheckpoint ?? (stage === 'results' && preparedActions ? {
       state: preparedActions.initialState,
       orderedActions: [],
@@ -2174,6 +2174,9 @@ export async function GET(req: NextRequest) {
   const resultCheckpoint = await dbGet<ActionResolutionCheckpoint<unknown, { id: string }, unknown>>(
     k(`turn:${turnId}:action-resolution-checkpoint`),
   );
+  const probabilityCheckpoint = await dbGet<ActionResolutionCheckpoint<unknown, { id: string }, unknown>>(
+    k(`turn:${turnId}:action-probability-checkpoint`),
+  );
   const finalResolution = await dbGet<{ formatted?: string; results?: unknown[] }>(
     k(`turn:${turnId}:action-resolution`),
   );
@@ -2186,6 +2189,8 @@ export async function GET(req: NextRequest) {
     turnId,
     season: state?.currentSeason ?? null,
     probabilitiesDone: Array.isArray(stageData?.orderedActions),
+    probabilityProcessed: probabilityCheckpoint?.results?.length ?? 0,
+    probabilityTotal: probabilityCheckpoint?.totalActions ?? 0,
     rollsDone: Array.isArray(stageData?.orderedActions) && rolled === total,
     resultsDone: Boolean(finalResolution?.formatted),
     processed,
