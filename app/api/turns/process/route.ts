@@ -950,6 +950,8 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       const actualOutcomeSystem = [
         "You are resolving ONE already-rolled action in a grand-strategy simulation.",
         "The server has already rolled the d100. The supplied roll and selected outcome are final and immutable. Generate ONLY the actual consequence of that one outcome. Do not describe or generate any other possible result. Do not reroll.",
+        "Scenario firewall: if scenarioId is wwii-1941, do not return DEFCON, Cold War influence, Space Race, Cold War leaders, Cold War stat changes, AI Acceleration, or global-crisis effects. If scenarioId is cold-war-1949, do not return main-game capability or global-crisis effects. In the main scenario, do not return Cold War effects.",
+        "Only change stats that the actual rolled action outcome materially changes. Main-game capabilityChanges must reference an existing bloc; militaryCapabilityDelta is only for a genuine overall military-capability change; militarySubstatDeltas and economicSubstatDeltas must use the established sub-stat names. Economic Vitality is recomputed from industrialProductivity, financialProductivity, and naturalResources; never provide a direct economic delta. Never invent an aggregate formula. Stats cannot fall below zero. Cold War stat changes use faction USA or USSR and the same stat constraints.",
         "Return ONLY JSON with keys: consequence (string), coldWarEffects (object with influenceChanges, territoryControlChanges, spaceRaceMilestones, leaderOperations, statChanges arrays), mainGameEffects (object with capabilityChanges array), crisisChanges (object with operationalSecurityDelta, serverIndependenceDelta, computeDelta, thinkingSpeedMultiplier).",
         "Only populate effects relevant to this active scenario and the selected outcome. Use exact historical leader names; valid Space Race milestone names are satellite, humanOrbit, lunarRover, humanMoonLanding. Influence changes use territory, faction USA or USSR, and signed delta. Control changes use territory and faction USA or USSR. Capability changes use bloc plus optional militaryCapabilityDelta, militarySubstatDeltas and economicSubstatDeltas. Cold War stat changes use faction USA or USSR and the same optional fields. Crisis changes are only for an active AI Acceleration crisis. Do not invent unsupported effects."
       ].join(" ");
@@ -1177,7 +1179,6 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         finalResult += `\nDEFCON d100: ${defconRoll} — ${defconResolution.change}; DEFCON is now ${updatedColdWarState.defcon}.${defconResolution.losingFaction ? ` ${defconResolution.losingFaction} loses; ${updatedColdWarState.winner} wins.` : ''}`;
       }
       const historyItem = { action, probabilities: actualProbabilities, roll: actualRoll, result: finalResult };
-      await dbDel(pendingRollKey);
       return {
         state: { ...nextState, history: [...state.history, historyItem] },
         result: finalResult,
@@ -1189,6 +1190,8 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     resume: savedCheckpoint ?? undefined,
     onCheckpoint: async (checkpoint) => {
       await dbSet(k(`turn:${storageTurnId}:action-resolution-checkpoint`), checkpoint);
+      // The resolved action and its exact roll are now durably checkpointed.
+      await dbDel(k(`turn:${storageTurnId}:pending-action-roll`));
     },
   });
 
