@@ -21,13 +21,21 @@ export async function GET(req: NextRequest, { params }: { params: { year: string
   const summary = await dbGet<{ publicSummary: string; perfectKnowledge: string }>(
     k(`turn:${year}:summary`)
   );
+  const draft = await dbGet<{ text?: string; status?: string; updatedAt?: number; error?: string }>(
+    k(`turn:${year}:pk-draft`)
+  );
 
-  if (!summary?.perfectKnowledge) {
+  if (!summary?.perfectKnowledge && !draft?.text) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
   return NextResponse.json({
-    perfectKnowledge: summary.perfectKnowledge,
+    perfectKnowledge: summary?.perfectKnowledge ?? '',
+    draft: draft?.text ?? '',
+    draftStatus: draft?.status ?? null,
+    draftUpdatedAt: draft?.updatedAt ?? null,
+    draftError: draft?.error ?? null,
+    isComplete: Boolean(summary?.perfectKnowledge && summary.perfectKnowledge.length > 100),
     year,
   });
 }
