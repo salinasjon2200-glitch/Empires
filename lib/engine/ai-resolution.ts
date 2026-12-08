@@ -32,6 +32,10 @@ export interface ActionResolutionBatchOptions<TState, TAction, TResult> {
   maxActions?: number;
   resume?: ActionResolutionCheckpoint<TState, TAction, TResult>;
   onCheckpoint?: (checkpoint: ActionResolutionCheckpoint<TState, TAction, TResult>) => Promise<void>;
+  /** Reuse authoritative probabilities and server rolls prepared in earlier GM-controlled stages. */
+  precomputed?: Record<string, { probabilities: OutcomeProbabilities; roll: ActionRoll }>;
+  /** Optional previously judged execution order, used after the GM advances between stages. */
+  fixedOrder?: TAction[];
 }
 
 export interface ActionResolutionAdapter<TState, TAction extends EngineAction, TResult> {
@@ -139,6 +143,11 @@ export async function resolveActionsInPriorityOrder<
   while (remainingActions.length > 0 || currentTieOrder.length > 0) {
     if (processedThisBatch >= maxActions) break;
 
+    if (currentTieOrder.length === 0 && batchOptions.fixedOrder?.length) {
+      currentTieOrder = [...batchOptions.fixedOrder];
+      batchOptions.fixedOrder = undefined;
+    }
+
     if (currentTieOrder.length === 0) {
       const nextPriority = Math.max(...remainingActions.map(action => action.priority));
       const tied = remainingActions.filter(action => action.priority === nextPriority);
@@ -149,9 +158,10 @@ export async function resolveActionsInPriorityOrder<
     }
 
     const action = currentTieOrder.shift()!;
-    const probabilities = await adapter.evaluate(action, state, results);
+    const prepared = batchOptions.precomputed?.[action.id];
+    const probabilities = prepared?.probabilities ?? await adapter.evaluate(action, state, results);
     validateOutcomeProbabilities(probabilities);
-    const roll = rollActionOutcome(probabilities, random);
+    const roll = prepared?.roll ?? rollActionOutcome(probabilities, random);
     const applied = await adapter.apply(action, roll, probabilities, state);
     state = applied.state;
     orderedActions.push(action);
