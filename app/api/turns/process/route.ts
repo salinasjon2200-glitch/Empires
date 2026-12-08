@@ -650,12 +650,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       onProgress?.(`Claude is evaluating ${action.empire} — ${action.category} (priority ${action.priority})...`);
       const response = await requestEngineJson(
         outcomeSystem,
-        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT MAIN-GAME CAPABILITIES:\n${JSON.stringify(state.blocCapabilities)}\n\nCURRENT MAIN-GAME CAPABILITY SUB-STATS:\n${JSON.stringify(state.blocCapabilitySubstats)}\n\nCURRENT GLOBAL CRISIS STATE:\n${JSON.stringify(state.activeCrisis)}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nCURRENT COLD WAR NATIONAL CAPABILITIES (AUTHORITATIVE AND UPDATED AFTER EACH RESOLVED ACTION):\n${JSON.stringify(state.coldWarStats)}\n\nCURRENT COLD WAR INFLUENCE MAP:\n${JSON.stringify(state.coldWarInfluence)}\n\nALL BLOC ACTIONS THIS TURN:\n${JSON.stringify(state.allActions)}\n\nPREVIOUSLY RESOLVED ACTIONS (authoritative; include their actual d100 rolls and consequences):\n${JSON.stringify(priorResults.map((item) => ({
-          action: item.action,
-          probabilities: item.probabilities,
-          roll: item.roll,
-          result: item.result,
-        })))}\n\nCURRENT ACTION TO EVALUATE:\n${JSON.stringify(action)}\n\nCalculate ONLY the six outcome probabilities for this action in the current, updated circumstances. Do not generate any outcome descriptions or consequences yet.`,
+        `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT MAIN-GAME CAPABILITIES:\n${JSON.stringify(state.blocCapabilities)}\n\nCURRENT MAIN-GAME CAPABILITY SUB-STATS:\n${JSON.stringify(state.blocCapabilitySubstats)}\n\nCURRENT GLOBAL CRISIS STATE:\n${JSON.stringify(state.activeCrisis)}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nCURRENT COLD WAR NATIONAL CAPABILITIES (AUTHORITATIVE AND UPDATED AFTER EACH RESOLVED ACTION):\n${JSON.stringify(state.coldWarStats)}\n\nCURRENT COLD WAR INFLUENCE MAP:\n${JSON.stringify(state.coldWarInfluence)}\n\nALL BLOC ACTIONS THIS TURN:\n${JSON.stringify(state.allActions)}\n\nPREVIOUSLY RESOLVED ACTIONS: None. This is the probability-only stage; every action is evaluated against the same saved pre-turn world-state snapshot. Do not assume any action has succeeded yet.\n\nCURRENT ACTION TO EVALUATE:\n${JSON.stringify(action)}\n\nCalculate ONLY the six outcome probabilities for this action in the current, updated circumstances. Do not generate any outcome descriptions or consequences yet.`,
         onProgress,
         onToken,
       );
@@ -1511,7 +1506,7 @@ export async function POST(req: NextRequest) {
             probabilities: Record<string, OutcomeProbabilities>;
             rolls: Record<string, { probabilities: OutcomeProbabilities; roll: { roll: number; outcome: ActionOutcome } }>;
           }>(stageKey);
-          if (!stageData || !stageData.orderedActions?.length) {
+          if (!stageData || !Array.isArray(stageData.orderedActions)) {
             send({ type: 'error', message: 'Calculate action probabilities before rolling.' });
             closeResponse();
             return;
@@ -1911,7 +1906,7 @@ Rules:
           return;
         }
 
-        if (phase === 'pk' && state?.scenarioId === 'cold-war-1949') {
+        if (phase === 'action-probabilities' && state?.scenarioId === 'cold-war-1949') {
           const scenarioState = await dbGet<Record<string, unknown>>(k('scenario:state'));
           if (scenarioState && Array.isArray(scenarioState.activeLeaders)) {
             const activeLeaders = expireColdWarLeaders(
@@ -1924,8 +1919,8 @@ Rules:
           }
         }
 
-        const savedActionCheckpoint = await dbGet(k(`turn:${turnId}:action-resolution-checkpoint`));
-        if (state && (!state.scenarioId || state.scenarioId === 'main') && phase === 'pk' && !savedActionCheckpoint) {
+        const savedActionCheckpoint = await dbGet(k(`turn:${turnId}:action-probability-checkpoint`));
+        if (state && (!state.scenarioId || state.scenarioId === 'main') && phase === 'action-probabilities' && !savedActionCheckpoint) {
           const crisisUpdate = advanceGlobalCrisis(state, year);
           if (crisisUpdate.state !== state) {
             state = crisisUpdate.state;
@@ -1940,7 +1935,7 @@ Rules:
 
         let structuredResolutionText = '';
         try {
-          send({ type: 'progress', step: 1, message: 'Evaluating structured actions, resolving priority ties, and rolling d100 outcomes...' });
+          send({ type: 'progress', step: 1, message: phase === 'action-probabilities' ? 'Calculating probabilities for all submitted actions...' : phase === 'action-results' ? 'Generating actual consequences for the saved server rolls...' : 'Preparing the Perfect Knowledge document...' });
           const structuredResolution = await resolveStructuredTurnActions(
             year, players, map, actions, state, k, turnId,
             message => send({ type: 'progress', step: 1, message }),
@@ -2160,4 +2155,36 @@ export async function GET(req: NextRequest) {
   const turnId = state ? getTurnStorageId(state) : year;
   const status = await dbGet(k(`turn:${turnId}:processing`));
   return NextResponse.json({ status, year, turnId, season: state?.currentSeason ?? null });
+}
+
+
+export async function GET(req: NextRequest) {
+  if (!extractGMToken(req)) {
+    return NextResponse.json({ error: 'GM auth required' }, { status: 401 });
+  }
+  const gameId = getGameId(req);
+  const k = gk(gameId);
+  const state = await dbGet<GameState>(k('game:state'));
+  const turnId = state ? getTurnStorageId(state) : (state?.currentYear ?? 2032);
+  const stageData = await dbGet<{
+    orderedActions?: Array<{ id: string }>;
+    rolls?: Record<string, unknown>;
+  }>(k(`turn:${turnId}:action-stage-data`));
+  const resultCheckpoint = await dbGet<ActionResolutionCheckpoint<unknown, { id: string }, unknown>>(
+    k(`turn:${turnId}:action-resolution-checkpoint`),
+  );
+  const finalResolution = await dbGet<{ formatted?: string; results?: unknown[] }>(
+    k(`turn:${turnId}:action-resolution`),
+  );
+  const total = stageData?.orderedActions?.length ?? 0;
+  const rolled = Object.keys(stageData?.rolls ?? {}).length;
+  const processed = resultCheckpoint?.results?.length ?? finalResolution?.results?.length ?? 0;
+  return NextResponse.json({
+    turnId,
+    probabilitiesDone: Array.isArray(stageData?.orderedActions),
+    rollsDone: Array.isArray(stageData?.orderedActions) && rolled === total,
+    resultsDone: Boolean(finalResolution?.formatted),
+    processed,
+    total: total || resultCheckpoint?.totalActions || 0,
+  });
 }
