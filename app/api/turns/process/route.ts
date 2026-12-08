@@ -286,7 +286,7 @@ async function requestEngineJson(system: string, user: string, onStatus?: (messa
   const startedAt = Date.now();
   onStatus?.('Waiting for Claude action evaluator...');
   try {
-    const response = await client.messages.create({ model: 'claude-sonnet-4-6', max_tokens: 2600, system, messages: [{ role: 'user', content: user }], timeout: 120_000 });
+    const response = await client.messages.create({ model: 'claude-sonnet-4-6', max_tokens: 2600, system, messages: [{ role: 'user', content: user }] }, { timeout: 120_000 });
     console.info('[turn-ai] action evaluator completed', { requestId: response._request_id ?? null, model: response.model, inputTokens: response.usage?.input_tokens, outputTokens: response.usage?.output_tokens, durationMs: Date.now() - startedAt });
     const raw = response.content
     .filter((block) => block.type === 'text')
