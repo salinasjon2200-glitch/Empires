@@ -577,7 +577,7 @@ export default function GMPage() {
               } else if (event.phase === 'pk') {
                 setProcessLog(l => [...l, `✓ Phase 1 complete. Year ${event.year} → ${event.nextYear}.`]);
                 setProcessLog(l => [...l, `Ready for Phase 2: World News Report.`]);
-                await loadPKFromYear(event.year);
+                await loadPKFromTurn(event.turnId ?? event.year);
                 setPhase1Done(true);
               } else if (event.phase === 'news') {
                 setProcessLog(l => [...l, `✓ Phase 2 complete. World News Report published.`]);
