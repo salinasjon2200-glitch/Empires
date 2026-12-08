@@ -471,12 +471,15 @@ export default function GMPage() {
           loadAll();
         } else {
           // Check if a PK document exists for the current year
-          const pkR = await fetch(`/api/turns/${completedId}/perfect-knowledge`, { headers: headers() });
-          if (pkR.ok) {
+          const pkR = await fetch(`/api/turns/${completedId}/perfect-knowledge`, { headers: headers(), cache: 'no-store' });
+          const pkData = pkR.ok ? await pkR.json() : null;
+          if (pkData?.isComplete) {
             setPhase1Done(true);
-            setProcessLog(l => [...l, `✓ PK found in DB for Year ${year}. Phase 1 likely complete. Ready for Phase 2.`]);
+            setProcessLog(l => [...l, `✓ Completed PK found in DB for Year ${year}. Phase 1 is ready for Phase 2.`]);
+          } else if (pkData?.draft?.length > 100) {
+            setProcessLog(l => [...l, `⚠️ Claude generated a ${pkData.draft.length.toLocaleString()}-character PK draft (${pkData.draftStatus}), but it was not finalized. Check the recovered draft above.`]);
           } else {
-            setProcessLog(l => [...l, `⚠️ No PK found in DB yet. Server may still be generating — wait a moment then use "Force unlock" on Phase 2 to check again.`]);
+            setProcessLog(l => [...l, `⚠️ No completed PK found in DB yet. Server may still be generating — wait a moment then check again.`]);
           }
         }
       })
