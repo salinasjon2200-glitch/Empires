@@ -938,17 +938,61 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       return probabilities;
     },
     apply: async (action, roll, probabilities, state) => {
-      // The exact conditional consequences generated alongside the
-      // probabilities are cached so the server roll alone selects the result.
+      // Save the roll before calling Claude. An interrupted retry must reuse it.
+      const pendingRollKey = k('turn:' + storageTurnId + ':pending-action-roll');
+      const pendingRoll = await dbGet<{ actionId: string; roll: { roll: number; outcome: ActionOutcome }; probabilities: OutcomeProbabilities }>(pendingRollKey);
+      const actualRoll = pendingRoll?.actionId === action.id ? pendingRoll.roll : roll;
+      const actualProbabilities = pendingRoll?.actionId === action.id ? pendingRoll.probabilities : probabilities;
+      if (!pendingRoll || pendingRoll.actionId !== action.id) {
+        await dbSet(pendingRollKey, { actionId: action.id, roll: actualRoll, probabilities: actualProbabilities });
+      }
+      onProgress?.('Server roll: d100=' + actualRoll.roll + ' (' + actualRoll.outcome + '). Claude is now generating only this result...');
+      const actualOutcomeSystem = [
+        "You are resolving ONE already-rolled action in a grand-strategy simulation.",
+        "The server has already rolled the d100. The supplied roll and selected outcome are final and immutable. Generate ONLY the actual consequence of that one outcome. Do not describe or generate any other possible result. Do not reroll.",
+        "Return ONLY JSON with keys: consequence (string), coldWarEffects (object with influenceChanges, territoryControlChanges, spaceRaceMilestones, leaderOperations, statChanges arrays), mainGameEffects (object with capabilityChanges array), crisisChanges (object with operationalSecurityDelta, serverIndependenceDelta, computeDelta, thinkingSpeedMultiplier).",
+        "Only populate effects relevant to this active scenario and the selected outcome. Use exact historical leader names; valid Space Race milestone names are satellite, humanOrbit, lunarRover, humanMoonLanding. Influence changes use territory, faction USA or USSR, and signed delta. Control changes use territory and faction USA or USSR. Capability changes use bloc plus optional militaryCapabilityDelta, militarySubstatDeltas and economicSubstatDeltas. Cold War stat changes use faction USA or USSR and the same optional fields. Crisis changes are only for an active AI Acceleration crisis. Do not invent unsupported effects."
+      ].join(" ");
+      const actualOutcomeResponse = await requestEngineJson(
+        actualOutcomeSystem,
+        "CURRENT WORLD STATE AFTER PRIOR ACTIONS:\\n" + JSON.stringify(state) +
+        "\\n\\nALL SUBMITTED ACTIONS:\\n" + JSON.stringify(state.allActions) +
+        "\\n\\nCURRENT ACTION:\\n" + JSON.stringify(action) +
+        "\\n\\nAUTHORITATIVE PROBABILITIES:\\n" + JSON.stringify(actualProbabilities) +
+        "\\n\\nAUTHORITATIVE SERVER ROLL: d100=" + actualRoll.roll + "; selected outcome=" + actualRoll.outcome +
+        "\\n\\nGenerate only the actual consequence and effects for this exact rolled outcome.",
+        onProgress,
+        onToken,
+      );
+      if (typeof actualOutcomeResponse.consequence !== 'string' || !actualOutcomeResponse.consequence.trim()) throw new Error('Claude omitted the actual rolled consequence for ' + action.id + '.');
+      const cw = (actualOutcomeResponse.coldWarEffects ?? {}) as Record<string, unknown>;
+      const mg = (actualOutcomeResponse.mainGameEffects ?? {}) as Record<string, unknown>;
+      const cr = (actualOutcomeResponse.crisisChanges ?? {}) as Record<string, unknown>;
+      const selectedCW = {
+        influenceChanges: cw.influenceChanges ?? [], territoryControlChanges: cw.territoryControlChanges ?? [],
+        spaceRaceMilestones: cw.spaceRaceMilestones ?? [], leaderOperations: cw.leaderOperations ?? [], statChanges: cw.statChanges ?? [],
+      };
+      if (Object.values(selectedCW).some(value => !Array.isArray(value))) throw new Error("Claude returned malformed Cold War effects for the rolled result.");
+      const selectedMain = mg.capabilityChanges ?? [];
+      if (!Array.isArray(selectedMain)) throw new Error("Claude returned malformed capability effects for the rolled result.");
+      const selectedCrisis = {
+        operationalSecurityDelta: cr.operationalSecurityDelta ?? 0, serverIndependenceDelta: cr.serverIndependenceDelta ?? 0,
+        computeDelta: cr.computeDelta ?? 0, thinkingSpeedMultiplier: cr.thinkingSpeedMultiplier ?? 1,
+      };
+      if (Object.values(selectedCrisis).some(value => typeof value !== "number" || !Number.isFinite(value))) throw new Error("Claude returned malformed crisis effects for the rolled result.");
+      consequenceCache.get(action.id)![actualRoll.outcome] = actualOutcomeResponse.consequence;
+      coldWarEffectsCache.get(action.id)![actualRoll.outcome] = selectedCW as ColdWarActionEffects;
+      mainGameEffectsCache.get(action.id)![actualRoll.outcome] = { capabilityChanges: selectedMain as BlocCapabilityChange[] };
+      crisisChangesCache.get(action.id)![actualRoll.outcome] = selectedCrisis as AIAccelerationChanges;
       const consequences = consequenceCache.get(action.id);
-      const result = consequences?.[roll.outcome];
+      const result = consequences?.[actualRoll.outcome];
       if (typeof result !== 'string' || !result.trim()) {
-        throw new Error(`No cached consequence exists for ${action.id} / ${roll.outcome}.`);
+        throw new Error(`No cached consequence exists for ${action.id} / ${actualRoll.outcome}.`);
       }
       let nextState = state;
       let finalResult = result;
       if (state.blocCapabilities && state.blocCapabilitySubstats) {
-        const capabilityChanges = mainGameEffectsCache.get(action.id)?.[roll.outcome]?.capabilityChanges;
+        const capabilityChanges = mainGameEffectsCache.get(action.id)?.[actualRoll.outcome]?.capabilityChanges;
         if (!capabilityChanges) throw new Error(`No main-game capability effects were cached for ${action.id}.`);
         if (capabilityChanges.length > 0) {
           const updated = applyBlocCapabilityChanges(
@@ -995,7 +1039,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         }
       }
       if (state.activeCrisis?.id === 'ai-acceleration') {
-        const crisisChanges = crisisChangesCache.get(action.id)?.[roll.outcome];
+        const crisisChanges = crisisChangesCache.get(action.id)?.[actualRoll.outcome];
         if (!crisisChanges) throw new Error(`No AI Acceleration changes were cached for ${action.id}.`);
         let updatedAIState = applyAIAccelerationChanges(
           state.activeCrisis.state as unknown as AIAccelerationState,
@@ -1016,7 +1060,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         if (crisisEnded) finalResult += '\nAI Acceleration ends because Compute reached 0.';
       }
       if (state.coldWarState && action.empire !== 'AI Acceleration') {
-        const scenarioEffects = coldWarEffectsCache.get(action.id)?.[roll.outcome];
+        const scenarioEffects = coldWarEffectsCache.get(action.id)?.[actualRoll.outcome];
         if (!scenarioEffects || !state.coldWarInfluence) {
           throw new Error(`Cold War effects or influence map are missing for ${action.id}.`);
         }
@@ -1132,7 +1176,8 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
         nextState = { ...nextState, coldWarState: updatedColdWarState, coldWarInfluence: updatedInfluence, coldWarStats: updatedColdWarStats };
         finalResult += `\nDEFCON d100: ${defconRoll} — ${defconResolution.change}; DEFCON is now ${updatedColdWarState.defcon}.${defconResolution.losingFaction ? ` ${defconResolution.losingFaction} loses; ${updatedColdWarState.winner} wins.` : ''}`;
       }
-      const historyItem = { action, probabilities, roll, result: finalResult };
+      const historyItem = { action, probabilities: actualProbabilities, roll: actualRoll, result: finalResult };
+      await dbDel(pendingRollKey);
       return {
         state: { ...nextState, history: [...state.history, historyItem] },
         result: finalResult,
