@@ -1240,7 +1240,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       return { formatted: '', results: resolved.results, complete: false, processed: resolved.results.length, totalActions: resolved.checkpoint.totalActions };
     }
     await dbSet(k(`turn:${storageTurnId}:action-stage-data`), {
-      initialState,
+      initialState: resolved.finalState,
       orderedActions: resolved.orderedActions,
       probabilities: Object.fromEntries(resolved.results.map(item => [item.action.id, item.probabilities])),
       defconChances: Object.fromEntries(defconChanceCache),
