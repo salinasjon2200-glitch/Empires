@@ -19,6 +19,21 @@ export interface ResolvedEngineAction<TAction, TResult> {
   result: TResult;
 }
 
+export interface ActionResolutionCheckpoint<TState, TAction, TResult> {
+  state: TState;
+  orderedActions: TAction[];
+  results: ResolvedEngineAction<TAction, TResult>[];
+  remainingActions: TAction[];
+  currentTieOrder: TAction[];
+  totalActions: number;
+}
+
+export interface ActionResolutionBatchOptions<TState, TAction, TResult> {
+  maxActions?: number;
+  resume?: ActionResolutionCheckpoint<TState, TAction, TResult>;
+  onCheckpoint?: (checkpoint: ActionResolutionCheckpoint<TState, TAction, TResult>) => Promise<void>;
+}
+
 export interface ActionResolutionAdapter<TState, TAction extends EngineAction, TResult> {
   /**
    * Called only for equal-priority actions, after all higher-priority actions
@@ -79,10 +94,13 @@ export async function resolveActionsInPriorityOrder<
   actions: TAction[],
   adapter: ActionResolutionAdapter<TState, TAction, TResult>,
   random: () => number = Math.random,
+  batchOptions: ActionResolutionBatchOptions<TState, TAction, TResult> = {},
 ): Promise<{
   finalState: TState;
   orderedActions: TAction[];
   results: ResolvedEngineAction<TAction, TResult>[];
+  complete: boolean;
+  checkpoint: ActionResolutionCheckpoint<TState, TAction, TResult>;
 }> {
   const ids = new Set(actions.map(action => action.id));
   if (ids.size !== actions.length) {
@@ -96,37 +114,76 @@ export async function resolveActionsInPriorityOrder<
   }
 
   const active = actions.filter(action => action.priority > 0);
+  const resume = batchOptions.resume;
+  let state = resume?.state ?? initialState;
+  const orderedActions = resume?.orderedActions ? [...resume.orderedActions] : [];
+  const results = resume?.results ? [...resume.results] : [];
+  let remainingActions = resume?.remainingActions ? [...resume.remainingActions] : [...active];
+  let currentTieOrder = resume?.currentTieOrder ? [...resume.currentTieOrder] : [];
+  const totalActions = resume?.totalActions ?? active.length;
+  const maxActions = batchOptions.maxActions ?? Number.POSITIVE_INFINITY;
+  let processedThisBatch = 0;
 
-  const groups = new Map<number, TAction[]>();
-  for (const action of active) {
-    const group = groups.get(action.priority) ?? [];
-    group.push(action);
-    groups.set(action.priority, group);
+  // Checkpoint IDs and action membership are validated before resuming. This
+  // prevents a stale checkpoint from being applied to a different action set.
+  const actionIds = new Set(actions.map(action => action.id));
+  const checkpointActions = [...orderedActions, ...remainingActions, ...currentTieOrder];
+  if (checkpointActions.some(action => !actionIds.has(action.id))) {
+    throw new Error('Saved action-resolution checkpoint does not match the submitted actions.');
+  }
+  if (new Set(checkpointActions.map(action => action.id)).size !== checkpointActions.length) {
+    throw new Error('Saved action-resolution checkpoint contains duplicate actions.');
   }
 
-  const priorities = [...groups.keys()].sort((a, b) => b - a);
-  let state = initialState;
-  const orderedActions: TAction[] = [];
-  const results: ResolvedEngineAction<TAction, TResult>[] = [];
+  let stoppedByVictory = false;
+  while (remainingActions.length > 0 || currentTieOrder.length > 0) {
+    if (processedThisBatch >= maxActions) break;
 
-  for (const priority of priorities) {
-    const tied = groups.get(priority)!;
-    const ordered = tied.length === 1 ? tied : await adapter.orderTie(tied, state);
-    assertValidTieOrder(tied, ordered);
+    if (currentTieOrder.length === 0) {
+      const nextPriority = Math.max(...remainingActions.map(action => action.priority));
+      const tied = remainingActions.filter(action => action.priority === nextPriority);
+      remainingActions = remainingActions.filter(action => action.priority !== nextPriority);
+      const ordered = tied.length === 1 ? tied : await adapter.orderTie(tied, state);
+      assertValidTieOrder(tied, ordered);
+      currentTieOrder = [...ordered];
+    }
 
-    for (const action of ordered) {
-      const probabilities = await adapter.evaluate(action, state, results);
-      validateOutcomeProbabilities(probabilities);
-      const roll = rollActionOutcome(probabilities, random);
-      const applied = await adapter.apply(action, roll, probabilities, state);
-      state = applied.state;
-      orderedActions.push(action);
-      results.push({ action, probabilities, roll, result: applied.result });
-      if (adapter.shouldStop?.(state)) {
-        return { finalState: state, orderedActions, results };
-      }
+    const action = currentTieOrder.shift()!;
+    const probabilities = await adapter.evaluate(action, state, results);
+    validateOutcomeProbabilities(probabilities);
+    const roll = rollActionOutcome(probabilities, random);
+    const applied = await adapter.apply(action, roll, probabilities, state);
+    state = applied.state;
+    orderedActions.push(action);
+    results.push({ action, probabilities, roll, result: applied.result });
+    processedThisBatch += 1;
+
+    const checkpoint: ActionResolutionCheckpoint<TState, TAction, TResult> = {
+      state,
+      orderedActions: [...orderedActions],
+      results: [...results],
+      remainingActions: [...remainingActions],
+      currentTieOrder: [...currentTieOrder],
+      totalActions,
+    };
+    await batchOptions.onCheckpoint?.(checkpoint);
+
+    if (adapter.shouldStop?.(state)) {
+      stoppedByVictory = true;
+      remainingActions = [];
+      currentTieOrder = [];
+      break;
     }
   }
 
-  return { finalState: state, orderedActions, results };
+  const checkpoint: ActionResolutionCheckpoint<TState, TAction, TResult> = {
+    state,
+    orderedActions,
+    results,
+    remainingActions,
+    currentTieOrder,
+    totalActions,
+  };
+  const complete = stoppedByVictory || (remainingActions.length === 0 && currentTieOrder.length === 0);
+  return { finalState: state, orderedActions, results, complete, checkpoint };
 }
