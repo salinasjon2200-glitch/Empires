@@ -1883,6 +1883,10 @@ Rules:
           }
           structuredResolutionText = structuredResolution?.formatted ?? '';
           if (phase === 'pk') {
+            if (processLockKey) {
+              await dbDel(processLockKey);
+              processLockKey = null;
+            }
             send({
               type: 'resolution_complete',
               message: '✓ All ordered actions have been resolved and checkpointed. Starting Perfect Knowledge generation in a separate Vercel request...',
