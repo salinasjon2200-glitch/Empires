@@ -1815,7 +1815,8 @@ Rules:
           chest.lastUpdated = completedAt;
           await dbSet(k('war:chest'), chest);
         }
-        await dbSet(k('game:state'), { ...state, processingComplete: false, currentYear: state?.scenarioId === 'wwii-1941' ? (season === 'Winter' ? year + 1 : year) : year + 1, currentSeason: season ? (season === 'Spring' ? 'Summer' : season === 'Summer' ? 'Fall' : season === 'Fall' ? 'Winter' : 'Spring') : state?.currentSeason, lastCompletedTurnId: turnId, lastTurnCompletedAt: completedAt });
+        await dbSet(k('game:state'), { ...state, processingComplete: false, currentYear: state?.scenarioId === 'wwii-1941' ? (season === 'Winter' ? year + 1 : year) : year + 1, currentSeason: season ? (season === 'Spring' ? 'Summer' : season === 'Summer' ? 'Fall' : season === 'Fall' ? 'Winter' : 'Spring') : state?.currentSeason, lastCompletedTurnId: turnId, lastTurnCompletedAt: completedAt });           send({ type: 'stream_reset' });
+
 
         send({ type: 'progress', step: 1, message: `Preparing Claude to generate Perfect Knowledge for ${turnLabel}. Its first streamed text must be “Here.”` });
         await dbSet(k(`turn:${turnId}:processing`), { step: 1, startedAt: Date.now() });
