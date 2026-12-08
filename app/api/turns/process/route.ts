@@ -1803,13 +1803,30 @@ Rules:
             }],
           });
 
+          const pkStartedAt = Date.now();
+          let lastDraftSaveAt = Date.now();
+          let lastDraftSaveLength = 0;
           for await (const chunk of pkStream) {
             if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {
               pkFullText += chunk.delta.text;
               send({ type: 'token', step: 1, text: chunk.delta.text });
+              if (pkFullText.length - lastDraftSaveLength >= 6000 || Date.now() - lastDraftSaveAt >= 5000) {
+                await dbSet(k(`turn:${turnId}:pk-draft`), { text: pkFullText, updatedAt: Date.now(), status: 'generating' });
+                lastDraftSaveLength = pkFullText.length;
+                lastDraftSaveAt = Date.now();
+                send({ type: 'progress', step: 1, message: `Claude has generated ${pkFullText.length.toLocaleString()} characters; checkpoint saved.` });
+              }
             }
           }
-          await pkStream.finalMessage();
+          const pkFinalMessage = await pkStream.finalMessage();
+          console.info('[turn-ai] Perfect Knowledge stream completed', {
+            requestId: pkFinalMessage._request_id ?? null,
+            model: pkFinalMessage.model,
+            inputTokens: pkFinalMessage.usage?.input_tokens,
+            outputTokens: pkFinalMessage.usage?.output_tokens,
+            generatedCharacters: pkFullText.length,
+            durationMs: Date.now() - pkStartedAt,
+          });
 
           // Extract and apply territory JSON
           const jsonMatch = pkFullText.match(/```json\s*([\s\S]*?)```/);
@@ -1858,9 +1875,13 @@ Rules:
           }
           send({ type: 'done', success: true, year, turnId, nextYear: year + 1, actualCost: turnCost, phase: 'pk' });
         } catch (e) {
-          // Year already advanced above. GM can use "Regenerate PK" to retry generation.
-          send({ type: 'error', message: `PK generation timed out or failed — year has advanced to ${year + 1}. Use "Regenerate Perfect Knowledge (Year ${year})" to retry. Error: ${e}` });
-          controller.close();
+          console.error('[turn-ai] Perfect Knowledge generation/persistence failed', { turnId, generatedCharacters: pkFullText.length, error: e instanceof Error ? e.message : String(e) });
+          if (pkFullText.length > 100) {
+            try { await dbSet(k(`turn:${turnId}:pk-draft`), { text: pkFullText, updatedAt: Date.now(), status: 'interrupted', error: e instanceof Error ? e.message : String(e) }); }
+            catch (checkpointError) { console.error('[turn-ai] Could not save interrupted PK draft', checkpointError); }
+          }
+          send({ type: 'error', turnId, message: `PK generation/persistence failed — year has advanced to ${year + 1}. Generated text checkpoint: ${pkFullText.length.toLocaleString()} characters. Error: ${e instanceof Error ? e.message : String(e)}` });
+          closeResponse();
           return;
         }
       } catch (e) {
