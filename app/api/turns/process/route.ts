@@ -1865,6 +1865,12 @@ Rules:
             text => send({ type: 'token', step: 0, text }),
           );
           if (structuredResolution && !structuredResolution.complete) {
+            // Release the per-game lock before closing the stream so the GM can
+            // immediately open the next independent Vercel invocation.
+            if (processLockKey) {
+              await dbDel(processLockKey);
+              processLockKey = null;
+            }
             send({
               type: 'batch_continue',
               processed: structuredResolution.processed,
