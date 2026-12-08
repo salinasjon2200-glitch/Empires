@@ -35,6 +35,8 @@ export default function GMPage() {
   const [phase1Done, setPhase1Done] = useState(false);
   const [phase2Done, setPhase2Done] = useState(false);
   const [phase3Done, setPhase3Done] = useState(false);
+  const [actionBatchProgress, setActionBatchProgress] = useState({ processed: 0, total: 0 });
+  const [actionsResolved, setActionsResolved] = useState(false);
   const [processLog, setProcessLog] = useState<string[]>([]);
   const [processError, setProcessError] = useState('');
   const [streamingText, setStreamingText] = useState('');
@@ -488,7 +490,7 @@ export default function GMPage() {
   }
 
   async function runPhase(phase: 'pk' | 'news' | 'advisors' | 'pk-regen' | 'map-gen', retryOnly = false, requestPhaseOverride?: string) {
-    if (phase === 'pk') { setPhase1Done(false); setPhase2Done(false); setPhase3Done(false); }
+    if (phase === 'pk' && requestPhaseOverride !== 'pk-generate') { setPhase1Done(false); setPhase2Done(false); setPhase3Done(false); }
     setProcessing(true);
     setProcessPhase(phase);
     setProcessLog(l => [...l,
@@ -615,13 +617,14 @@ export default function GMPage() {
               }
               loadAll();
             } else if (event.type === 'resolution_complete') {
-              continuePKGeneration = phase === 'pk';
+              if (phase === 'pk') setActionsResolved(true);
               setProcessLog(l => [...l, event.message ?? 'All actions resolved. Starting Perfect Knowledge generation...']);
               setStreamingStatus('All action batches are complete. Starting the Perfect Knowledge document in a separate request...');
             } else if (event.type === 'batch_continue') {
-              continuePKBatch = phase === 'pk';
-              setProcessLog(l => [...l, event.message ?? `Saved ${event.processed} of ${event.totalActions} actions. Continuing in a fresh request...`]);
-              setStreamingStatus(`Action batch complete: ${event.processed}/${event.totalActions}. Preparing the next batch...`);
+              setActionBatchProgress({ processed: event.processed ?? 0, total: event.totalActions ?? 0 });
+              setActionsResolved(false);
+              setProcessLog(l => [...l, event.message ?? `Saved ${event.processed} of ${event.totalActions} actions. Ready for the next batch when you are.`]);
+              setStreamingStatus(`Batch saved: ${event.processed}/${event.totalActions} actions. Press the next button when ready.`);
             } else if (event.type === 'error') {
               setProcessError(event.message);
               if (event.turnId) {
@@ -646,20 +649,9 @@ export default function GMPage() {
       setProcessError(`Stream read error: ${e}`);
     }
 
-    // Each ten-action batch is a separate Vercel invocation. Keep the GM
-    // workflow active and start the next request only after this one has closed.
+    // Each action batch and the final PK generation are now explicitly
+    // started by the GM with separate buttons / separate Vercel requests.
     await loadAll();
-    if (continuePKBatch && phase === 'pk') {
-      phaseAbortRef.current = null;
-      await runPhase('pk');
-      return;
-    }
-    if (continuePKGeneration && phase === 'pk') {
-      phaseAbortRef.current = null;
-      await runPhase('pk', false, 'pk-generate');
-      return;
-    }
-
     phaseAbortRef.current = null;
     setProcessing(false);
     setStreamingText('');
@@ -2009,21 +2001,35 @@ async function runAlerts(targetYear: number) {
                       PHASE 1 — Perfect Knowledge
                     </p>
                     <p className="text-xs mt-0.5" style={{ color: 'var(--text2)' }}>
-                      Generates the PK document, updates the map, advances the year. ~3–5 min.
+                      Resolve actions in priority order, ten at a time. Each button press runs one separate Vercel request. Generate PK only after all action batches are complete.
                     </p>
                   </div>
                   {phase1Done && <span className="badge badge-success" style={{ fontSize: '0.6rem' }}>DONE</span>}
                 </div>
+                {actionBatchProgress.total > 0 && (
+                  <p className="text-xs" style={{ color: 'var(--text2)' }}>
+                    Action resolution checkpoint: {actionBatchProgress.processed}/{actionBatchProgress.total} actions saved.
+                  </p>
+                )}
                 <button
                   className="btn-primary w-full py-2"
                   onClick={() => runPhase('pk')}
-                  disabled={processing || !warChestReady}
+                  disabled={processing || !warChestReady || actionsResolved || phase1Done}
                 >
                   {processing && processPhase === 'pk'
-                    ? 'Phase 1 running… do not close this page'
-                    : !warChestReady ? `War Chest insufficient ($${warChest?.balance.toFixed(2)} / $${warChest?.threshold.toFixed(2)})`
-                    : phase1Done ? `↺ Re-run Phase 1 — Turn ${year}`
-                    : `Run Phase 1 — Turn ${year}`}
+                    ? 'Resolving this batch… do not close this page'
+                    : !warChestReady ? `War Chest insufficient (${warChest?.balance.toFixed(2)} / ${warChest?.threshold.toFixed(2)})`
+                    : actionsResolved ? 'All actions resolved — generate PK below'
+                    : actionBatchProgress.total > 0 ? `Resolve next 10 actions (${Math.min(actionBatchProgress.processed + 10, actionBatchProgress.total)}–${Math.min(actionBatchProgress.processed + 10, actionBatchProgress.total)} of ${actionBatchProgress.total})`
+                    : `Resolve first 10 actions — Turn ${year}`}
+                </button>
+                <button
+                  className="btn-primary w-full py-2"
+                  style={{ opacity: actionsResolved ? 1 : 0.55 }}
+                  onClick={() => runPhase('pk', false, 'pk-generate')}
+                  disabled={processing || !actionsResolved || phase1Done}
+                >
+                  {processing && processPhase === 'pk' ? 'Generating Perfect Knowledge…' : 'Generate Perfect Knowledge (final step)'}
                 </button>
                 {processing && processPhase === 'pk' && (
                   <button
