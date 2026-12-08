@@ -1358,10 +1358,10 @@ export async function POST(req: NextRequest) {
   const gameId = getGameId(req);
   const k = gk(gameId);
   let processLockKey: string | null = null;
-  if (!['pk', 'news', 'advisors', 'pk-regen', 'map-gen'].includes(phase)) {
+  if (!['pk', 'pk-generate', 'news', 'advisors', 'pk-regen', 'map-gen'].includes(phase)) {
     return NextResponse.json({ error: 'Unknown processing phase.' }, { status: 400 });
   }
-  if (phase === 'pk') {
+  if (phase === 'pk' || phase === 'pk-generate') {
     const gameState = await dbGet<GameState>(k('game:state'));
     const processingYear = gameState?.currentYear ?? 2032;
     const processingTurnId = gameState ? getTurnStorageId(gameState) : processingYear;
@@ -1829,7 +1829,7 @@ Rules:
           return;
         }
 
-        if (state?.scenarioId === 'cold-war-1949') {
+        if (phase === 'pk' && state?.scenarioId === 'cold-war-1949') {
           const scenarioState = await dbGet<Record<string, unknown>>(k('scenario:state'));
           if (scenarioState && Array.isArray(scenarioState.activeLeaders)) {
             const activeLeaders = expireColdWarLeaders(
@@ -1843,7 +1843,7 @@ Rules:
         }
 
         const savedActionCheckpoint = await dbGet(k(`turn:${turnId}:action-resolution-checkpoint`));
-        if (state && !savedActionCheckpoint) {
+        if (state && phase === 'pk' && !savedActionCheckpoint) {
           const crisisUpdate = advanceGlobalCrisis(state, year);
           if (crisisUpdate.state !== state) {
             state = crisisUpdate.state;
@@ -1882,6 +1882,14 @@ Rules:
             return;
           }
           structuredResolutionText = structuredResolution?.formatted ?? '';
+          if (phase === 'pk') {
+            send({
+              type: 'resolution_complete',
+              message: '✓ All ordered actions have been resolved and checkpointed. Starting Perfect Knowledge generation in a separate Vercel request...',
+            });
+            closeResponse();
+            return;
+          }
           // Reload the state persisted by the action engine so the year advance cannot overwrite capability changes or a recorded winner.
           state = await dbGet<GameState>(k('game:state')) ?? state;
         } catch (resolutionError) {
