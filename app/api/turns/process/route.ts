@@ -1412,10 +1412,10 @@ export async function POST(req: NextRequest) {
   const gameId = getGameId(req);
   const k = gk(gameId);
   let processLockKey: string | null = null;
-  if (!['pk', 'pk-generate', 'news', 'advisors', 'pk-regen', 'map-gen'].includes(phase)) {
+  if (!['pk', 'pk-generate', 'action-probabilities', 'action-rolls', 'action-results', 'news', 'advisors', 'pk-regen', 'map-gen'].includes(phase)) {
     return NextResponse.json({ error: 'Unknown processing phase.' }, { status: 400 });
   }
-  if (phase === 'pk' || phase === 'pk-generate') {
+  if (phase === 'pk' || phase === 'pk-generate' || phase === 'action-probabilities' || phase === 'action-rolls' || phase === 'action-results') {
     const gameState = await dbGet<GameState>(k('game:state'));
     const processingYear = gameState?.currentYear ?? 2032;
     const processingTurnId = gameState ? getTurnStorageId(gameState) : processingYear;
@@ -1500,6 +1500,34 @@ export async function POST(req: NextRequest) {
         let state = await dbGet<GameState>(k('game:state'));
         const contentMode = state?.contentMode ?? 'unrestricted';
         const players = await dbGet<Player[]>(k('game:players')) ?? [];
+
+        // GM-controlled stage 2: the server rolls every action only after all
+        // probabilities have been saved. Repeated requests reuse these rolls.
+        if (phase === 'action-rolls') {
+          const turnId = state ? getTurnStorageId(state) : (state?.currentYear ?? 2032);
+          const stageKey = k(`turn:${turnId}:action-stage-data`);
+          const stageData = await dbGet<{
+            orderedActions: Array<{ id: string }>;
+            probabilities: Record<string, OutcomeProbabilities>;
+            rolls: Record<string, { probabilities: OutcomeProbabilities; roll: { roll: number; outcome: ActionOutcome } }>;
+          }>(stageKey);
+          if (!stageData || !stageData.orderedActions?.length) {
+            send({ type: 'error', message: 'Calculate action probabilities before rolling.' });
+            closeResponse();
+            return;
+          }
+          const rolls = { ...(stageData.rolls ?? {}) };
+          for (const action of stageData.orderedActions) {
+            if (rolls[action.id]) continue;
+            const probabilities = stageData.probabilities[action.id];
+            if (!probabilities) throw new Error(`Missing saved probabilities for ${action.id}.`);
+            rolls[action.id] = { probabilities, roll: rollActionOutcome(probabilities) };
+          }
+          await dbSet(stageKey, { ...stageData, rolls, rolledAt: Date.now() });
+          send({ type: 'rolls_complete', totalActions: stageData.orderedActions.length, message: `Server rolled and saved all ${stageData.orderedActions.length} action outcomes. No Claude result generation has happened yet.` });
+          closeResponse();
+          return;
+        }
 
         // ── PHASE: NEWS ───────────────────────────────────────────────────────
         // Runs after 'pk' has advanced the year. Reads PK from Redis, writes publicSummary.
@@ -1917,6 +1945,7 @@ Rules:
             year, players, map, actions, state, k, turnId,
             message => send({ type: 'progress', step: 1, message }),
             text => send({ type: 'token', step: 0, text }),
+            phase === 'action-probabilities' ? 'probabilities' : 'results',
           );
           if (structuredResolution && !structuredResolution.complete) {
             // Release the per-game lock before closing the stream so the GM can
@@ -1936,16 +1965,18 @@ Rules:
             return;
           }
           structuredResolutionText = structuredResolution?.formatted ?? '';
-          if (phase === 'pk') {
+          if (phase === 'action-probabilities' || phase === 'action-results' || phase === 'pk') {
             if (processLockKey) {
               await dbDel(processLockKey);
               processLockKey = null;
             }
             send({
-              type: 'resolution_complete',
+              type: phase === 'action-probabilities' ? 'probabilities_complete' : 'resolution_complete',
               processed: structuredResolution?.processed ?? 0,
               totalActions: structuredResolution?.totalActions ?? 0,
-              message: '✓ All ordered actions have been resolved and checkpointed. Press the separate PK button when you are ready to generate Perfect Knowledge.',
+              message: phase === 'action-probabilities'
+                ? '✓ Probabilities calculated and saved for every action. The server can now roll them.'
+                : '✓ Actual results generated and checkpointed. Press Generate Perfect Knowledge when you are ready.',
             });
             closeResponse();
             return;
