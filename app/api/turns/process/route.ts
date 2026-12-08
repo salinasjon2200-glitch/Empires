@@ -1549,7 +1549,7 @@ export async function POST(req: NextRequest) {
             }
           }
           const pkFinalMessage = await pkStream.finalMessage();
-          console.info('[turn-ai] Perfect Knowledge stream completed', { requestId: pkFinalMessage._request_id ?? null, model: pkFinalMessage.model, inputTokens: pkFinalMessage.usage?.input_tokens, outputTokens: pkFinalMessage.usage?.output_tokens, generatedCharacters: pkFullText.length, durationMs: Date.now() - pkStartedAt });
+          console.info('[turn-ai] Perfect Knowledge stream completed', {  model: pkFinalMessage.model, inputTokens: pkFinalMessage.usage?.input_tokens, outputTokens: pkFinalMessage.usage?.output_tokens, generatedCharacters: pkFullText.length, durationMs: Date.now() - pkStartedAt });
 
             const jsonMatch = pkFullText.match(/```json\s*([\s\S]*?)```/);
             if (jsonMatch) {
