@@ -1889,7 +1889,9 @@ Rules:
             }
             send({
               type: 'resolution_complete',
-              message: '✓ All ordered actions have been resolved and checkpointed. Starting Perfect Knowledge generation in a separate Vercel request...',
+              processed: structuredResolution?.processed ?? 0,
+              totalActions: structuredResolution?.totalActions ?? 0,
+              message: '✓ All ordered actions have been resolved and checkpointed. Press the separate PK button when you are ready to generate Perfect Knowledge.',
             });
             closeResponse();
             return;
