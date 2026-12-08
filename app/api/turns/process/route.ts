@@ -1344,7 +1344,7 @@ export async function POST(req: NextRequest) {
           const saved = await dbGet<{ perfectKnowledge: string }>(k(`turn:${turnId}:summary`));
           if (!saved?.perfectKnowledge) {
             send({ type: 'error', message: `No Perfect Knowledge found for Year ${year}. Run Phase 1 first.` });
-            controller.close();
+            closeResponse();
             return;
           }
           const { perfectKnowledge } = saved;
@@ -1378,7 +1378,7 @@ export async function POST(req: NextRequest) {
             await summaryStream.finalMessage();
           } catch (e) {
             send({ type: 'error', message: `News generation failed: ${e}` });
-            controller.close();
+            closeResponse();
             return;
           }
 
@@ -1393,7 +1393,7 @@ export async function POST(req: NextRequest) {
 
           send({ type: 'step_done', step: 2, message: '✓ World News Report complete.' });
           send({ type: 'done', success: true, year, nextYear: year + 1, phase: 'news' });
-          controller.close();
+          closeResponse();
           return;
         }
 
@@ -1411,7 +1411,7 @@ export async function POST(req: NextRequest) {
 
           if (!summary?.perfectKnowledge) {
             send({ type: 'error', message: `No Perfect Knowledge found for ${turnLabel}. Run Phase 1 first.` });
-            controller.close();
+            closeResponse();
             return;
           }
 
@@ -1439,7 +1439,7 @@ export async function POST(req: NextRequest) {
               .map(x => x.p);
             if (playersToRun.length === 0) {
               send({ type: 'done', success: true, year, nextYear: year + 1, advisorErrors: [], phase: 'advisors' });
-              controller.close();
+              closeResponse();
               return;
             }
           }
@@ -1493,7 +1493,7 @@ export async function POST(req: NextRequest) {
           await dbSet(k(`turn:${turnId}:processing`), { step: 'done', completedAt: Date.now() });
 
           send({ type: 'done', success: true, year, nextYear: year + 1, advisorErrors, phase: 'advisors' });
-          controller.close();
+          closeResponse();
           return;
         }
 
@@ -1583,11 +1583,11 @@ export async function POST(req: NextRequest) {
             send({ type: 'step_done', step: 1, message: `✓ Perfect Knowledge regenerated for ${turnLabel}.` });
           } catch (e) {
             send({ type: 'error', message: `PK regen failed: ${e}` });
-            controller.close();
+            closeResponse();
             return;
           }
           send({ type: 'done', success: true, year, turnId, nextYear: year + 1, phase: 'pk-regen' });
-          controller.close();
+          closeResponse();
           return;
         }
 
@@ -1601,7 +1601,7 @@ export async function POST(req: NextRequest) {
           const saved = await dbGet<{ perfectKnowledge: string }>(k(`turn:${turnId}:summary`));
           if (!saved?.perfectKnowledge) {
             send({ type: 'error', message: `No Perfect Knowledge found for ${turnLabel}. Run Phase 1 first.` });
-            controller.close();
+            closeResponse();
             return;
           }
           const mapGenMap = await dbGet<TerritoryMap>(k('map:territories')) ?? {};
@@ -1644,14 +1644,14 @@ Rules:
             await mapGenStream.finalMessage();
           } catch (e) {
             send({ type: 'error', message: `Map generation failed: ${e}` });
-            controller.close();
+            closeResponse();
             return;
           }
 
           const jsonMatch2 = mapGenText.match(/```json\s*([\s\S]*?)```/);
           if (!jsonMatch2) {
             send({ type: 'error', message: 'Map gen: no JSON block found in Sonnet output.' });
-            controller.close();
+            closeResponse();
             return;
           }
           try {
@@ -1687,11 +1687,11 @@ Rules:
             send({ type: 'step_done', step: 1, message: `✓ Map updated from PK for ${turnLabel}.` });
           } catch (e) {
             send({ type: 'error', message: `Map gen JSON parse failed: ${e}` });
-            controller.close();
+            closeResponse();
             return;
           }
           send({ type: 'done', success: true, year, turnId, nextYear: year + 1, phase: 'map-gen' });
-          controller.close();
+          closeResponse();
           return;
         }
 
@@ -1710,7 +1710,7 @@ Rules:
 
         if (state?.scenarioId === 'cold-war-1949' && activePlayers.length !== 2) {
           send({ type: 'error', message: 'The Cold War scenario requires both USA and USSR players before a turn can be processed.' });
-          controller.close();
+          closeResponse();
           return;
         }
 
@@ -1750,7 +1750,7 @@ Rules:
         } catch (resolutionError) {
           const message = resolutionError instanceof Error ? resolutionError.message : String(resolutionError);
           send({ type: 'error', message: `Structured action resolution failed; the turn was NOT advanced: ${message}` });
-          controller.close();
+          closeResponse();
           return;
         }
 
@@ -1897,7 +1897,7 @@ Rules:
         }
       }
 
-      controller.close();
+      closeResponse();
     },
   });
 
