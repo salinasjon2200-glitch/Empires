@@ -282,14 +282,13 @@ const ACTION_OUTCOMES: ActionOutcome[] = [
   'critical-success',
 ];
 
-async function requestEngineJson(system: string, user: string): Promise<Record<string, unknown>> {
-  const response = await client.messages.create({
-    model: 'claude-sonnet-4-6',
-    max_tokens: 2600,
-    system,
-    messages: [{ role: 'user', content: user }],
-  });
-  const raw = response.content
+async function requestEngineJson(system: string, user: string, onStatus?: (message: string) => void): Promise<Record<string, unknown>> {
+  const startedAt = Date.now();
+  onStatus?.('Waiting for Claude action evaluator...');
+  try {
+    const response = await client.messages.create({ model: 'claude-sonnet-4-6', max_tokens: 2600, system, messages: [{ role: 'user', content: user }], timeout: 120_000 });
+    console.info('[turn-ai] action evaluator completed', { requestId: response._request_id ?? null, model: response.model, inputTokens: response.usage?.input_tokens, outputTokens: response.usage?.output_tokens, durationMs: Date.now() - startedAt });
+    const raw = response.content
     .filter((block) => block.type === 'text')
     .map((block) => block.text)
     .join('\n')
@@ -298,10 +297,12 @@ async function requestEngineJson(system: string, user: string): Promise<Record<s
   const last = raw.lastIndexOf('}');
   if (first < 0 || last <= first) throw new Error('Action evaluator returned no JSON object.');
   const parsed: unknown = JSON.parse(raw.slice(first, last + 1));
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Action evaluator JSON must be an object.');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Action evaluator JSON must be an object.');
+    return parsed as Record<string, unknown>;
+  } catch (error) {
+    console.error('[turn-ai] action evaluator failed', { durationMs: Date.now() - startedAt, error: error instanceof Error ? error.message : String(error) });
+    throw error;
   }
-  return parsed as Record<string, unknown>;
 }
 
 async function resolveStructuredTurnActions(
@@ -312,6 +313,7 @@ async function resolveStructuredTurnActions(
   gameState: GameState | null,
   k: (key: string) => string,
   storageTurnId: number,
+  onProgress?: (message: string) => void,
 ): Promise<{ formatted: string; results: unknown[] } | null> {
   const existing = await dbGet<{
     formatted?: string;
@@ -572,9 +574,11 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
     string
   >(initialState, allActions, {
     orderTie: async (tied, state) => {
+      onProgress?.(`Claude is ordering ${tied.length} tied actions at priority ${tied[0]?.priority ?? ''}...`);
       const response = await requestEngineJson(
         tieSystem,
         `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT MAIN-GAME CAPABILITIES:\n${JSON.stringify(state.blocCapabilities)}\n\nCURRENT MAIN-GAME CAPABILITY SUB-STATS:\n${JSON.stringify(state.blocCapabilitySubstats)}\n\nCURRENT GLOBAL CRISIS STATE:\n${JSON.stringify(state.activeCrisis)}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nCURRENT COLD WAR NATIONAL CAPABILITIES (AUTHORITATIVE AND UPDATED AFTER EACH RESOLVED ACTION):\n${JSON.stringify(state.coldWarStats)}\n\nCURRENT COLD WAR INFLUENCE MAP:\n${JSON.stringify(state.coldWarInfluence)}\n\nALL SUBMITTED ACTIONS:\n${JSON.stringify(state.allActions)}\n\nALREADY RESOLVED ACTIONS:\n${JSON.stringify(state.history)}\n\nEQUAL-PRIORITY ACTIONS TO ORDER:\n${JSON.stringify(tied)}\n\nReturn the contextual execution order.`,
+        onProgress,
       );
       if (!Array.isArray(response.orderedIds) || response.orderedIds.some((id) => typeof id !== 'string')) {
         throw new Error('Tie-break evaluator returned an invalid orderedIds array.');
@@ -592,6 +596,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       return orderedIds.map((id) => byId.get(id)!);
     },
     evaluate: async (action, state, priorResults) => {
+      onProgress?.(`Claude is evaluating ${action.empire} — ${action.category} (priority ${action.priority})...`);
       const response = await requestEngineJson(
         outcomeSystem,
         `CURRENT WORLD CONTEXT:\n${state.worldContext}\n\nCURRENT MAIN-GAME CAPABILITIES:\n${JSON.stringify(state.blocCapabilities)}\n\nCURRENT MAIN-GAME CAPABILITY SUB-STATS:\n${JSON.stringify(state.blocCapabilitySubstats)}\n\nCURRENT GLOBAL CRISIS STATE:\n${JSON.stringify(state.activeCrisis)}\n\nCURRENT COLD WAR STATE:\n${JSON.stringify(state.coldWarState)}\n\nCURRENT COLD WAR NATIONAL CAPABILITIES (AUTHORITATIVE AND UPDATED AFTER EACH RESOLVED ACTION):\n${JSON.stringify(state.coldWarStats)}\n\nCURRENT COLD WAR INFLUENCE MAP:\n${JSON.stringify(state.coldWarInfluence)}\n\nALL BLOC ACTIONS THIS TURN:\n${JSON.stringify(state.allActions)}\n\nPREVIOUSLY RESOLVED ACTIONS (authoritative; include their actual d100 rolls and consequences):\n${JSON.stringify(priorResults.map((item) => ({
@@ -600,6 +605,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           roll: item.roll,
           result: item.result,
         })))}\n\nCURRENT ACTION TO EVALUATE:\n${JSON.stringify(action)}\n\nCalculate the six outcome probabilities and conditional consequences for this action in the current, updated circumstances.`,
+        onProgress,
       );
       // Historical leader appointments are a guaranteed diplomatic action when the
       // requested leader belongs to the acting superpower and is available this year.
@@ -1312,8 +1318,15 @@ export async function POST(req: NextRequest) {
 
   const responseStream = new ReadableStream({
     async start(controller) {
+      let responseCancelled = false;
       function send(event: object) {
-        controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'));
+        if (responseCancelled) return;
+        try { controller.enqueue(encoder.encode(JSON.stringify(event) + '\n')); }
+        catch { responseCancelled = true; console.warn('[turn-ai] Client disconnected; continuing server-side processing.'); }
+      }
+      function closeResponse() {
+        if (responseCancelled) return;
+        try { closeResponse(); } catch { responseCancelled = true; }
       }
 
       try {
@@ -1520,13 +1533,23 @@ export async function POST(req: NextRequest) {
                 content: `TURN BEING PROCESSED: ${turnLabel}\n\nGAME HISTORY — ALL PRIOR PERFECT KNOWLEDGE DOCUMENTS (chronological, oldest first):\n${regenPKHistory}\n\nCURRENT TERRITORY OWNERSHIP (entering ${turnLabel}):\n${buildTerritoryContext(regenMap)}${buildEliminatedContext(players)}${buildNewPlayersContext(players, year, season)}\n\nPLAYER ACTIONS FOR ${turnLabel}:\n${actionLines}\n\nAUTHORITATIVE SERVER-ROLLED ACTION RESOLUTION:\n${regenResolutionText || '[No structured d100 actions were recorded for this year.]'}\n\nUsing the full game history above for continuity and memory, regenerate the exhaustive Perfect Knowledge document for ${turnLabel}, then the territory JSON block.`,
               }],
             });
-            for await (const chunk of pkStream) {
-              if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {
-                pkFullText += chunk.delta.text;
-                send({ type: 'token', step: 1, text: chunk.delta.text });
+            const pkStartedAt = Date.now();
+          let lastDraftSaveAt = Date.now();
+          let lastDraftSaveLength = 0;
+          for await (const chunk of pkStream) {
+            if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {
+              pkFullText += chunk.delta.text;
+              send({ type: 'token', step: 1, text: chunk.delta.text });
+              if (pkFullText.length - lastDraftSaveLength >= 6000 || Date.now() - lastDraftSaveAt >= 5000) {
+                await dbSet(k(`turn:${turnId}:pk-draft`), { text: pkFullText, updatedAt: Date.now(), status: 'generating' });
+                lastDraftSaveLength = pkFullText.length;
+                lastDraftSaveAt = Date.now();
+                send({ type: 'progress', step: 1, message: `Claude has generated ${pkFullText.length.toLocaleString()} characters; checkpoint saved.` });
               }
             }
-            await pkStream.finalMessage();
+          }
+          const pkFinalMessage = await pkStream.finalMessage();
+          console.info('[turn-ai] Perfect Knowledge stream completed', { requestId: pkFinalMessage._request_id ?? null, model: pkFinalMessage.model, inputTokens: pkFinalMessage.usage?.input_tokens, outputTokens: pkFinalMessage.usage?.output_tokens, generatedCharacters: pkFullText.length, durationMs: Date.now() - pkStartedAt });
 
             const jsonMatch = pkFullText.match(/```json\s*([\s\S]*?)```/);
             if (jsonMatch) {
@@ -1720,7 +1743,7 @@ Rules:
         let structuredResolutionText = '';
         try {
           send({ type: 'progress', step: 1, message: 'Evaluating structured actions, resolving priority ties, and rolling d100 outcomes...' });
-          const structuredResolution = await resolveStructuredTurnActions(year, players, map, actions, state, k, turnId);
+          const structuredResolution = await resolveStructuredTurnActions(year, players, map, actions, state, k, turnId, message => send({ type: 'progress', step: 1, message }));
           structuredResolutionText = structuredResolution?.formatted ?? '';
           // Reload the state persisted by the action engine so the year advance cannot overwrite capability changes or a recorded winner.
           state = await dbGet<GameState>(k('game:state')) ?? state;
@@ -1822,7 +1845,9 @@ Rules:
           }
 
           // Save PK — publicSummary added by the 'news' phase
+          if (perfectKnowledge.length < 100) throw new Error(`Claude returned only ${perfectKnowledge.length} usable Perfect Knowledge characters; refusing to publish an empty document.`);
           await dbSet(k(`turn:${turnId}:summary`), { perfectKnowledge, publicSummary: '' });
+          await dbSet(k(`turn:${turnId}:pk-draft`), { text: perfectKnowledge, updatedAt: Date.now(), status: 'complete' });
           await dbSet(k(`turn:${turnId}:processing`), { step: 'pk-done', completedAt });
 
           send({ type: 'step_done', step: 1, message: '✓ Perfect Knowledge complete.' });
