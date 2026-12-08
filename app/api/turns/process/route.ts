@@ -1210,6 +1210,7 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
       totalActions: preparedActions.orderedActions.length,
     } : undefined),
     precomputed: stage === 'results' ? preparedActions?.rolls : undefined,
+    skipRoll: stage === 'probabilities',
     onCheckpoint: async (checkpoint) => {
       await dbSet(k(stage === 'probabilities' ? `turn:${storageTurnId}:action-probability-checkpoint` : `turn:${storageTurnId}:action-resolution-checkpoint`), checkpoint);
       // The resolved action and its exact roll are now durably checkpointed.
