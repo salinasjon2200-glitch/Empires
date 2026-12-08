@@ -590,59 +590,16 @@ async function resolveStructuredTurnActions(
 
   const outcomeSystem = `You are the probability evaluator for a rigorous grand-strategy simulation.
 ${scenarioEvaluationRules}
-Return ONLY a JSON object with exactly this shape:
+Return ONLY JSON with this shape:
 {
   "probabilities": {
-    "critical-failure": 0,
-    "failure": 0,
-    "partial-failure": 0,
-    "partial-success": 0,
-    "success": 0,
-    "critical-success": 0
+    "critical-failure": 0, "failure": 0, "partial-failure": 0,
+    "partial-success": 0, "success": 0, "critical-success": 0
   },
-  "consequences": {
-    "critical-failure": "What happens on this outcome",
-    "failure": "What happens on this outcome",
-    "partial-failure": "What happens on this outcome",
-    "partial-success": "What happens on this outcome",
-    "success": "What happens on this outcome",
-    "critical-success": "What happens on this outcome"
-  },
-  "defcon": { "lowerChance": 0, "raiseChance": 0 },
-  "coldWarEffects": {
-    "critical-failure": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [], "statChanges": [] },
-    "failure": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
-    "partial-failure": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
-    "partial-success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
-    "success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] },
-    "critical-success": { "influenceChanges": [], "territoryControlChanges": [], "spaceRaceMilestones": [], "leaderOperations": [] }
-  },
-  "crisisChanges": {
-    "critical-failure": { "operationalSecurityDelta": 0, "serverIndependenceDelta": 0, "computeDelta": 0, "thinkingSpeedMultiplier": 1 },
-    "failure": { "operationalSecurityDelta": 0, "serverIndependenceDelta": 0, "computeDelta": 0, "thinkingSpeedMultiplier": 1 },
-    "partial-failure": { "operationalSecurityDelta": 0, "serverIndependenceDelta": 0, "computeDelta": 0, "thinkingSpeedMultiplier": 1 },
-    "partial-success": { "operationalSecurityDelta": 0, "serverIndependenceDelta": 0, "computeDelta": 0, "thinkingSpeedMultiplier": 1 },
-    "success": { "operationalSecurityDelta": 0, "serverIndependenceDelta": 0, "computeDelta": 0, "thinkingSpeedMultiplier": 1 },
-    "critical-success": { "operationalSecurityDelta": 0, "serverIndependenceDelta": 0, "computeDelta": 0, "thinkingSpeedMultiplier": 1 }
-  },
-  "mainGameEffects": {
-    "critical-failure": { "capabilityChanges": [] },
-    "failure": { "capabilityChanges": [] },
-    "partial-failure": { "capabilityChanges": [] },
-    "partial-success": { "capabilityChanges": [] },
-    "success": { "capabilityChanges": [] },
-    "critical-success": { "capabilityChanges": [] }
-  }
+  "defcon": { "lowerChance": 0, "raiseChance": 0 }
 }
-The six probabilities MUST be whole-number percentages between 0 and 100 and add up to exactly 100, because the server uses a d100 roll. Stat values are non-negative and have no hard upper limit: every starting stat is at most 100, but successful development can raise it above 100. In the Cold War scenario, always provide DEFCON lowerChance and raiseChance as percentages; each must be 0–100 and their sum cannot exceed 100. For other scenarios, set both to 0.
-Assess each action's six outcome probabilities heavily using the acting nation's CURRENT, LIVE Military Capability, Economic Vitality, and all ten sub-stats, plus the affected nation's corresponding stats. In Cold War turns, use the explicit CURRENT COLD WAR NATIONAL CAPABILITIES object supplied with every evaluation, not the initial scenario snapshot embedded in world context. This object changes after each resolved action; later actions in the same turn MUST use those updated values. Compare the acting side's relevant capabilities against the target side's relevant capabilities and materially adjust probabilities in proportion to the actual capability gap. These stats are major probability inputs, not decorative context. Ground Strength matters most for land forces and invasions; Naval Capability for fleets, sea control, and maritime logistics; Air Capability for aircraft, air superiority, and air defense; Nuclear Capability for nuclear forces, deterrence, and strategic delivery; Space Capability for satellites, launches, and orbital systems. Currency Stability and Wages affect financial resilience, inflation, labor, and unrest; Industrial Productivity affects factories, construction, and production; Financial Productivity affects banking, investment, and capital access; Natural Resources affects energy, raw materials, and supply security. A relevant high stat should materially improve appropriate actions; a relevant low stat should materially reduce them. Do not apply irrelevant stats as blanket bonuses. Also consider faction buffs/debuffs, controlled territories, resources, all other blocs' submitted actions, dependencies, and every previously resolved action in this same turn.
-For the main scenario, Economic Vitality is the average of Industrial Productivity, Financial Productivity, and Natural Resources. The victory condition is one bloc having either greater Military Capability or greater Economic Capability than every other bloc combined. Use the separate blocCapabilities state; do not substitute unrelated legacy country statistics. For each possible outcome, return mainGameEffects.capabilityChanges only where that outcome genuinely changes a bloc: each entry has bloc, optional militaryCapabilityDelta, optional militarySubstatDeltas, and optional economicSubstatDeltas. If overall Military Capability changes, supply militaryCapabilityDelta; military sub-stat changes alone do not automatically alter the overall score because the rules do not specify a military aggregation formula. Use small, realistic deltas for one action. Stats cannot fall below 0, have no upper cap, and can exceed 100 after successful development. Every meaningful outcome should change the relevant sub-stats when the action has a lasting national effect; do not change unrelated stats. Military Capability changes directly when the nation's overall military capacity materially changes. Economic Vitality is recalculated from Industrial Productivity, Financial Productivity, and Natural Resources; never supply a direct economic delta. Economic Capability is recalculated by the server from the three specified economic sub-stats, so never supply a direct economic delta. AI Acceleration is a separate crisis actor, not a bloc in the main-game victory calculation: never add an AI Acceleration capability entry or invent a sixth bloc; represent AI growth and decline through its crisis state. For the Cold War scenario, all mainGameEffects capabilityChanges arrays must be empty. Instead, return coldWarEffects.statChanges for each outcome when the action changes USA or USSR national capabilities. Each statChanges entry uses faction ('USA' or 'USSR'), optional militaryCapabilityDelta, optional militarySubstatDeltas, and optional economicSubstatDeltas. Use the same ten sub-stat names and update the relevant stats for lasting military or economic effects. Economic Vitality is recomputed by the server from Industrial Productivity, Financial Productivity, and Natural Resources. Cold War stats have the same non-negative, uncapped scale as main-game stats. If AI Acceleration is active, return crisisChanges for each possible outcome: operationalSecurityDelta, serverIndependenceDelta, computeDelta, and a positive thinkingSpeedMultiplier (use 1 for no multiplier change). Apply only realistic changes justified by the rolled outcome. Operational Security and Server Independence remain 0–100; Compute cannot go below 0. If no AI Acceleration crisis is active, use zero deltas and multiplier 1.
-Higher-priority actions have already occurred before this evaluation. The supplied history is authoritative and must affect these probabilities.
-Account for narrow, reasonable automatic defensive reactions without consuming action slots: a nuclear attack reasonably triggers retaliation; an invasion reasonably triggers mass mobilization. Do not invent unrelated automatic actions.
-In the Cold War scenario, every action also receives a separate server-rolled d100 DEFCON check using the returned integer lowerChance and raiseChance values; this check is independent of the six-class action outcome. Set those chances based on the action and current DEFCON, with a combined total no greater than 100. A lowering roll that reaches DEFCON 1 makes the acting faction lose immediately. Influence is split into USA, USSR, and native percentages that total exactly 100 in each territory. A positive faction influence change displaces native influence; a negative faction change returns that share to native influence. To transfer influence directly from the rival superpower, include both a negative delta for the rival and a positive delta for the acting faction. Native influence never earns victory points. For each possible outcome, return coldWarEffects: influenceChanges (territory, faction, signed delta), territoryControlChanges (territory, faction), and spaceRaceMilestones (only milestones actually achieved by this action/outcome), and leaderOperations (play or assassinate plus the exact historical leader name). Use only listed territories and valid milestone names. A territory may change control only if that faction has the higher influence after the supplied influence changes; whenever the influence leader changes from the current controller, include the corresponding territoryControlChanges entry. If influence becomes tied, the server removes previous control and deducts its territory points; ties remain contested and award no territory points. Do not invent influence or milestone effects that the action does not justify. For the main scenario, all coldWarEffects arrays, including statChanges, must be empty. AI Acceleration is not a Cold War faction: its actions must have zero DEFCON chances and empty Cold War effects; the server does not attribute AI actions to the USA or USSR. Active leaders provide their faction a local influence and action-success advantage in their assigned territory. A newly played leader in a territory containing opposing leaders displaces those opposing leaders. Leaders whose historical tenure has ended are no longer active; assassination removes an active leader. Only play a leader from the acting faction's historical roster if that leader is available in the current year and has an assigned territory. A diplomatic action consisting solely of playing an available leader from the acting faction's own roster succeeds with exactly 100% success chance. If the same action also contains any other substantive objective, evaluate those other objectives normally; the server guarantees only the leader placement and must not make the entire bundled action 100% successful. When playing a leader, include any justified immediate local influence change in influenceChanges; do not invent a fixed bonus.
-If an AI Acceleration crisis is active, account for its thinking-speed multiplier as specified by the game rules. Do not add an AI-intelligence modifier when that crisis is not active.
-Do not assume an action succeeds merely because it was submitted. Ambitious covert operations such as escaping servers, building secret infrastructure, hacking, or secretly raising armies should have very low default chances unless the current facts justify otherwise.
-Consequence text should be concise, concrete, and consistent with the game state. In the Cold War scenario, do not narrate a DEFCON roll or DEFCON state change; the server performs and reports that separate roll. Do not resolve other players' submitted actions on behalf of the acting bloc.`;
+
+The six probabilities MUST be whole-number percentages between 0 and 100 and add up to exactly 100. This stage calculates probabilities ONLY. Do NOT generate consequences, hypothetical outcomes, conditional effects, capability changes, crisis changes, influence changes, leader operations, Space Race effects, or any other outcome-specific result. The server will make the d100 roll after receiving your probabilities. A separate Claude request will generate only the actual result after the server roll. Assess probabilities using current world context, live capabilities and sub-stats, affected nations, faction modifiers, controlled territories, resources, dependencies, all submitted actions, and all previously resolved actions. Higher-priority actions have already occurred and their recorded results are authoritative. Account for narrow, reasonable automatic defensive reactions without consuming action slots. In Cold War turns, return DEFCON lowerChance and raiseChance as integer percentages from 0 to 100 with a combined total no greater than 100; for other scenarios both must be zero. Do not assume an action succeeds merely because it was submitted. Ambitious covert operations should have very low default chances unless current facts justify otherwise.`
 
   const tieSystem = `You are the strategic execution-order judge for a grand-strategy simulation.
 Return ONLY JSON: {"orderedIds":["id-1","id-2"]}.
@@ -693,10 +650,17 @@ Return every supplied ID exactly once. Never use submission order, slot order, o
           probabilities: item.probabilities,
           roll: item.roll,
           result: item.result,
-        })))}\n\nCURRENT ACTION TO EVALUATE:\n${JSON.stringify(action)}\n\nCalculate the six outcome probabilities and conditional consequences for this action in the current, updated circumstances.`,
+        })))}\n\nCURRENT ACTION TO EVALUATE:\n${JSON.stringify(action)}\n\nCalculate ONLY the six outcome probabilities for this action in the current, updated circumstances. Do not generate any outcome descriptions or consequences yet.`,
         onProgress,
         onToken,
       );
+      // No hypothetical outcome text/effects are generated before the roll.
+      // Empty placeholders preserve the shared application/validation shape;
+      // apply() replaces only the server-selected outcome with Claude output.
+      response.consequences = Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, 'Awaiting the server roll.']));
+      response.coldWarEffects = Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { influenceChanges: [], territoryControlChanges: [], spaceRaceMilestones: [], leaderOperations: [], statChanges: [] }]));
+      response.mainGameEffects = Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { capabilityChanges: [] }]));
+      response.crisisChanges = Object.fromEntries(ACTION_OUTCOMES.map(outcome => [outcome, { operationalSecurityDelta: 0, serverIndependenceDelta: 0, computeDelta: 0, thinkingSpeedMultiplier: 1 }]));
       // Historical leader appointments are a guaranteed diplomatic action when the
       // requested leader belongs to the acting superpower and is available this year.
       const requestedLeader = state.coldWarState && action.category.toLowerCase() === 'diplomatic' &&
