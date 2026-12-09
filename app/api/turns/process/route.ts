@@ -1989,7 +1989,7 @@ Rules:
                 `   d100: ${roll.roll} — ${roll.outcome.toUpperCase()}`,
                 `   Probabilities: ${probabilityText}`,
                 `   Result: ${String(item.result ?? '')}`,
-              ].join('\\n');
+              ].join('\n');
             }).join('\\n\\n');
             structuredResolutionText = [
               '### PARTIAL SERVER-ROLLED D100 ACTION RESOLUTION',
