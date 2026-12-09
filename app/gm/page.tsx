@@ -546,7 +546,7 @@ export default function GMPage() {
       r = await fetch('/api/turns/process', {
         method: 'POST',
         headers: headers(),
-        body: JSON.stringify({ previousPerfectKnowledge: prevPK, phase: requestPhaseOverride ?? phase, retryOnly }),
+        body: JSON.stringify({ previousPerfectKnowledge: prevPK, phase: requestPhaseOverride ?? phase, retryOnly, forcePartialPK: requestPhaseOverride === 'pk-generate' && !actionsResolved }),
         signal: abortController.signal,
       });
     } catch (e) {
@@ -2090,10 +2090,10 @@ async function runAlerts(targetYear: number) {
                 </div>
                 <div className="pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
                   <p className="text-xs mb-2" style={{ color: 'var(--text2)' }}>
-                    Once every actual result is saved, generate one Perfect Knowledge document containing all actions, probabilities, rolls, and consequences.
+                    Generate one Perfect Knowledge document containing all actions, probabilities, rolls, and consequences. If Phase 3 is incomplete, you can force Phase 4; saved results will be included and unevaluated actions will be explicitly marked.
                   </p>
-                  <button className="btn-primary w-full py-2" onClick={() => runPhase('pk', false, 'pk-generate')} disabled={processing || !actionsResolved || phase1Done}>
-                    {processing && processPhase === 'pk' ? 'Generating the single Perfect Knowledge document…' : phase1Done ? 'Perfect Knowledge generated' : '4 — Generate one Perfect Knowledge document'}
+                  <button className="btn-primary w-full py-2" onClick={() => runPhase('pk', false, 'pk-generate')} disabled={processing || !actionRollsDone || phase1Done}>
+                    {processing && processPhase === 'pk' ? 'Generating the single Perfect Knowledge document…' : phase1Done ? 'Perfect Knowledge generated' : !actionsResolved ? `4 — FORCE Perfect Knowledge with saved results (${actionBatchProgress.processed}/${actionBatchProgress.total})` : '4 — Generate one Perfect Knowledge document'}
                   </button>
                 </div>
                 {processing && (processPhase === 'action-probabilities' || processPhase === 'action-rolls' || processPhase === 'action-results' || processPhase === 'pk') && (
