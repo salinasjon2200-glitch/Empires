@@ -1990,7 +1990,7 @@ Rules:
                 `   Probabilities: ${probabilityText}`,
                 `   Result: ${String(item.result ?? '')}`,
               ].join('\n');
-            }).join('\\n\\n');
+            }).join('\n\n');
             structuredResolutionText = [
               '### PARTIAL SERVER-ROLLED D100 ACTION RESOLUTION',
               'The GM explicitly force-started Perfect Knowledge before every action consequence was generated. Only the saved results below are authoritative; unresolved actions were not evaluated and must not be described as completed.',
