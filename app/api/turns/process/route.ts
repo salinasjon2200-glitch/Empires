@@ -1980,7 +1980,7 @@ Rules:
             const resolvedIds = new Set(partialResults.map(item => item.action.id));
             const unresolvedActions = (savedStageData?.orderedActions ?? []).filter(action => !resolvedIds.has(action.id));
             const partialLines = partialResults.map((item, index) => {
-              const p = item.probabilities as Record<string, number>;
+              const p = item.probabilities as unknown as Record<string, number>;
               const probabilityText = ACTION_OUTCOMES.map(outcome => `${outcome}: ${p[outcome]}%`).join(', ');
               const action = item.action;
               const roll = item.roll as { roll: number; outcome: string };
