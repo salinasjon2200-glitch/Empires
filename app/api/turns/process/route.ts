@@ -1435,7 +1435,7 @@ export async function POST(req: NextRequest) {
   // phase 'pk'       → Perfect Knowledge + territory JSON + year advance  (~3–5 min)
   // phase 'news'     → World News Report (reads PK from Redis)            (~1–2 min)
   // phase 'advisors' → All advisor reports in parallel                    (~2–3 min)
-  const { previousPerfectKnowledge, phase = 'pk', retryOnly = false } = await req.json() as { previousPerfectKnowledge?: string; phase?: string; retryOnly?: boolean };
+  const { previousPerfectKnowledge, phase = 'pk', retryOnly = false, forcePartialPK = false } = await req.json() as { previousPerfectKnowledge?: string; phase?: string; retryOnly?: boolean; forcePartialPK?: boolean };
   const gameId = getGameId(req);
   const k = gk(gameId);
   let processLockKey: string | null = null;
@@ -1968,12 +1968,51 @@ Rules:
         let structuredResolutionText = '';
         try {
           send({ type: 'progress', step: 1, message: phase === 'action-probabilities' ? 'Calculating probabilities for all submitted actions...' : phase === 'action-results' ? 'Generating actual consequences for the saved server rolls...' : 'Preparing the Perfect Knowledge document...' });
-          const structuredResolution = await resolveStructuredTurnActions(
-            year, players, map, actions, state, k, turnId,
-            message => send({ type: 'progress', step: 1, message }),
-            text => send({ type: 'token', step: 0, text }),
-            phase === 'action-probabilities' ? 'probabilities' : 'results',
-          );
+          let structuredResolution: Awaited<ReturnType<typeof resolveStructuredTurnActions>> = null;
+          if (phase === 'pk-generate' && forcePartialPK) {
+            const partialCheckpoint = await dbGet<ActionResolutionCheckpoint<unknown, { id: string; empire: string; category: string; slotId: string; priority: number; priorityLimit: number }, unknown>>(
+              k(`turn:${turnId}:action-resolution-checkpoint`),
+            );
+            const savedStageData = await dbGet<{ orderedActions?: Array<{ id: string; empire?: string; category?: string; slotId?: string; priority?: number; priorityLimit?: number }> }>(
+              k(`turn:${turnId}:action-stage-data`),
+            );
+            const partialResults = partialCheckpoint?.results ?? [];
+            const resolvedIds = new Set(partialResults.map(item => item.action.id));
+            const unresolvedActions = (savedStageData?.orderedActions ?? []).filter(action => !resolvedIds.has(action.id));
+            const partialLines = partialResults.map((item, index) => {
+              const p = item.probabilities as Record<string, number>;
+              const probabilityText = ACTION_OUTCOMES.map(outcome => `${outcome}: ${p[outcome]}%`).join(', ');
+              const action = item.action;
+              const roll = item.roll as { roll: number; outcome: string };
+              return [
+                `${index + 1}. ${action.empire} — ${action.category.toUpperCase()} (${action.slotId}) — Priority ${action.priority}/${action.priorityLimit}`,
+                `   d100: ${roll.roll} — ${roll.outcome.toUpperCase()}`,
+                `   Probabilities: ${probabilityText}`,
+                `   Result: ${String(item.result ?? '')}`,
+              ].join('\\n');
+            }).join('\\n\\n');
+            structuredResolutionText = [
+              '### PARTIAL SERVER-ROLLED D100 ACTION RESOLUTION',
+              'The GM explicitly force-started Perfect Knowledge before every action consequence was generated. Only the saved results below are authoritative; unresolved actions were not evaluated and must not be described as completed.',
+              partialLines || '[No action consequences had been saved before force-generating Perfect Knowledge.]',
+              `UNRESOLVED ACTIONS: ${unresolvedActions.length}`,
+              ...unresolvedActions.map((action, index) => `${index + 1}. ${action.empire ?? 'Unknown empire'} — ${action.category ?? 'Action'} (${action.slotId ?? action.id}) — NOT EVALUATED`),
+            ].join('\\n\\n');
+            await dbSet(k(`turn:${turnId}:action-resolution-forced-partial`), {
+              formatted: structuredResolutionText,
+              results: partialResults,
+              unresolvedActionIds: unresolvedActions.map(action => action.id),
+              forcedAt: Date.now(),
+            });
+            send({ type: 'progress', step: 1, message: `Force-generating Perfect Knowledge with ${partialResults.length} saved results; ${unresolvedActions.length} actions will be clearly marked not evaluated.` });
+          } else {
+            structuredResolution = await resolveStructuredTurnActions(
+              year, players, map, actions, state, k, turnId,
+              message => send({ type: 'progress', step: 1, message }),
+              text => send({ type: 'token', step: 0, text }),
+              phase === 'action-probabilities' ? 'probabilities' : 'results',
+            );
+          }
           if (structuredResolution && !structuredResolution.complete) {
             // Release the per-game lock before closing the stream so the GM can
             // immediately open the next independent Vercel invocation.
