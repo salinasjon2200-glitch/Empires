@@ -1932,6 +1932,98 @@ Rules:
         const activePlayers = players.filter(p => p.status === 'active');
         const playerCount = activePlayers.length;
 
+        // Phase 4 is a deterministic compilation of Phase 3's saved outcomes.
+        // It must not call Claude, re-evaluate actions, or generate new consequences.
+        if (phase === 'pk-generate') {
+          const stageData = await dbGet<{
+            orderedActions?: Array<{ id: string; empire?: string; category?: string; slotId?: string; priority?: number; priorityLimit?: number }>;
+            probabilities?: Record<string, unknown>;
+            rolls?: Record<string, { roll: number; outcome: string }>;
+          }>(k(`turn:${turnId}:action-stage-data`));
+          const checkpoint = await dbGet<ActionResolutionCheckpoint<
+            unknown,
+            { id: string; empire?: string; category?: string; slotId?: string; priority?: number; priorityLimit?: number },
+            unknown
+          >>(k(`turn:${turnId}:action-resolution-checkpoint`));
+          const savedResolution = await dbGet<{ formatted?: string; results?: Array<{
+            action: { id: string; empire?: string; category?: string; slotId?: string; priority?: number; priorityLimit?: number };
+            probabilities?: unknown;
+            roll?: { roll: number; outcome: string };
+            result?: unknown;
+          }> }>(k(`turn:${turnId}:action-resolution`));
+          const results = savedResolution?.results ?? checkpoint?.results ?? [];
+          const resolvedIds = new Set(results.map(item => item.action.id));
+          const orderedActions = stageData?.orderedActions ?? [];
+          const unresolved = orderedActions.filter(action => !resolvedIds.has(action.id));
+          const lines = results.map((item, index) => {
+            const action = item.action;
+            const probabilityMap = (item.probabilities ?? {}) as Record<string, number>;
+            const probabilityText = ACTION_OUTCOMES
+              .map(outcome => `${outcome}: ${probabilityMap[outcome] ?? '—'}%`)
+              .join(', ');
+            const roll = item.roll ?? stageData?.rolls?.[action.id];
+            return [
+              `### ${index + 1}. ${action.empire ?? 'Unknown empire'} — ${(action.category ?? 'Action').toUpperCase()}`,
+              `- Slot: ${action.slotId ?? action.id}`,
+              `- Priority: ${action.priority ?? '—'}/${action.priorityLimit ?? '—'}`,
+              `- Probability breakdown: ${probabilityText}`,
+              `- Server d100: ${roll ? `${roll.roll} — ${roll.outcome}` : 'Not recorded'}`,
+              `- Phase 3 result: ${String(item.result ?? 'No result text was saved.')}`,
+            ].join('\\n');
+          });
+          const unresolvedLines = unresolved.map((action, index) =>
+            `- ${action.empire ?? 'Unknown empire'} — ${action.category ?? 'Action'} (${action.slotId ?? action.id}): **NOT EVALUATED**`
+          );
+          const compiled = [
+            `# Action Results — ${turnLabel}`,
+            '',
+            'This report is a direct compilation of the saved Phase 3 results. No new AI evaluation or additional outcomes were generated in Phase 4.',
+            '',
+            `## Evaluated actions (${results.length})`,
+            ...(lines.length ? lines : ['No Phase 3 action results were saved.']),
+            '',
+            `## Not evaluated (${unresolved.length})`,
+            ...(unresolvedLines.length ? unresolvedLines : ['All submitted actions have saved Phase 3 results.']),
+            '',
+            savedResolution?.formatted && results.length === 0 ? savedResolution.formatted : '',
+          ].filter(Boolean).join('\\n\\n');
+
+          await dbSet(k(`turn:${turnId}:summary`), { perfectKnowledge: compiled, publicSummary: '' });
+          await dbSet(k(`turn:${turnId}:pk-draft`), { text: compiled, updatedAt: Date.now(), status: 'complete' });
+          await dbSet(k(`turn:${turnId}:processing`), { step: 'pk-done', completedAt: Date.now() });
+
+          // Advance and charge only after the compiled report has been safely saved.
+          const gameInstances = await dbGet<GameInstance[]>('games:index') ?? [];
+          const gameInstance = gameInstances.find(entry => entry.id === gameId);
+          const perPlayerTurnCost =
+            typeof gameInstance?.warChestPerPlayer === 'number' &&
+            Number.isFinite(gameInstance.warChestPerPlayer) &&
+            gameInstance.warChestPerPlayer >= 0
+              ? gameInstance.warChestPerPlayer
+              : 0.25;
+          const turnCost = Math.round(activePlayers.length * perPlayerTurnCost * 100) / 100;
+          const completedAt = Date.now();
+          const chest = await dbGet<WarChest>(k('war:chest'));
+          if (chest) {
+            chest.balance = Math.max(0, Math.round((chest.balance - turnCost) * 100) / 100);
+            chest.lastTurnCost = turnCost;
+            chest.lastUpdated = completedAt;
+            await dbSet(k('war:chest'), chest);
+          }
+          await dbSet(k('game:state'), {
+            ...state,
+            processingComplete: true,
+            currentYear: state?.scenarioId === 'wwii-1941' ? (season === 'Winter' ? year + 1 : year) : year + 1,
+            currentSeason: season ? (season === 'Spring' ? 'Summer' : season === 'Summer' ? 'Fall' : season === 'Fall' ? 'Winter' : 'Spring') : state?.currentSeason,
+            lastCompletedTurnId: turnId,
+            lastTurnCompletedAt: completedAt,
+          });
+          send({ type: 'step_done', step: 1, message: `✓ Phase 4 compiled ${results.length} saved action results; ${unresolved.length} actions marked not evaluated. No Claude generation was used.` });
+          send({ type: 'done', success: true, year, turnId, nextYear: year + 1, actualCost: turnCost, phase: 'pk' });
+          closeResponse();
+          return;
+        }
+
         if (state?.scenarioId === 'cold-war-1949' && activePlayers.length !== 2) {
           send({ type: 'error', message: 'The Cold War scenario requires both USA and USSR players before a turn can be processed.' });
           closeResponse();
