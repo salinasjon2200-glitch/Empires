@@ -526,7 +526,7 @@ export default function GMPage() {
       phase === 'action-probabilities' ? `━━ ACTION STAGE 1: Calculate probabilities ━━`
       : phase === 'action-rolls' ? `━━ ACTION STAGE 2: Server d100 rolls ━━`
       : phase === 'action-results' ? `━━ ACTION STAGE 3: Generate actual results ━━`
-      : phase === 'pk' ? `━━ PERFECT KNOWLEDGE ━━`
+      : phase === 'pk' ? `━━ PHASE 4: COMPILE ACTION RESULTS ━━`
       : phase === 'news' ? `━━ PHASE 2: World News Report ━━`
       : phase === 'pk-regen' ? `━━ REGEN: Perfect Knowledge ━━`
       : phase === 'map-gen' ? `━━ MAP GENERATOR ━━`
@@ -534,7 +534,7 @@ export default function GMPage() {
       : `━━ PHASE 3: Advisor Reports ━━`]);
     setProcessError('');
     setStreamingText('');
-    setStreamingStatus(phase === 'pk' ? 'Waiting for the server to start Claude…' : '');
+    setStreamingStatus(phase === 'pk' ? 'Compiling saved Phase 3 results…' : '');
     setStreamingStep(0);
     setAdvisorProgress({ index: 0, total: 0 });
 
@@ -588,12 +588,12 @@ export default function GMPage() {
             } else if (event.type === 'stream_reset') {
               setStreamingText('');
               setStreamingStep(1);
-              setStreamingStatus('Claude is beginning the Perfect Knowledge document...');
+              setStreamingStatus('Compiling saved Phase 3 results...');
             } else if (event.type === 'token') {
               setStreamingStep(event.step);
               setStreamingText(t => t + event.text);
               if ((phase === 'pk' || phase === 'action-probabilities' || phase === 'action-results') && event.step === 0) setStreamingStatus('Claude is streaming action-stage output in real time.');
-              if (phase === 'pk' && event.step === 1) setStreamingStatus('Claude is streaming the Perfect Knowledge document in real time.');
+              if (phase === 'pk' && event.step === 1) setStreamingStatus('Compiling saved Phase 3 results...');
             } else if (event.type === 'step_done') {
               setProcessLog(l => [...l, event.message]);
               setStreamingText('');
@@ -623,7 +623,7 @@ export default function GMPage() {
                 setProcessLog(l => [...l, `✓ Map updated from PK for Year ${event.year}.`]);
                 loadAll();
               } else if (event.phase === 'pk') {
-                setProcessLog(l => [...l, `✓ Phase 1 complete. Year ${event.year} → ${event.nextYear}.`]);
+                setProcessLog(l => [...l, `✓ Phase 4 complete. Saved Phase 3 results compiled for ${event.year}.`]);
                 setProcessLog(l => [...l, `Ready for Phase 2: World News Report.`]);
                 await loadPKFromTurn(event.turnId ?? event.year);
                 setPhase1Done(true);
@@ -665,7 +665,7 @@ export default function GMPage() {
                 });
               }
               setProcessLog(l => [...l, event.message ?? 'All actions resolved. Press the separate PK button when ready.']);
-              setStreamingStatus('All action batches are complete. Press Generate Perfect Knowledge when ready.');
+              setStreamingStatus('All Phase 3 action results are saved. Press Phase 4 to compile them.');
             } else if (event.type === 'batch_continue') {
               if (phase === 'action-probabilities') {
                 setProbabilityProgress({ processed: event.processed ?? 0, total: event.totalActions ?? 0 });
@@ -2085,15 +2085,15 @@ async function runAlerts(targetYear: number) {
                     <span style={{ color: actionsResolved ? 'var(--success)' : 'var(--text2)' }}>{actionsResolved ? '✓ COMPLETE' : 'WAITING'}</span>
                   </div>
                   <button className="btn-primary w-full py-2" onClick={() => runPhase('action-results')} disabled={processing || !actionRollsDone || actionsResolved}>
-                    {processing && processPhase === 'action-results' ? 'Generating actual results…' : actionsResolved ? 'All actual results saved' : '3 — Generate all actual results'}
+                    {processing && processPhase === 'action-results' ? 'Generating actual results…' : actionsResolved ? 'All Phase 3 results saved' : '3 — Generate all actual results'}
                   </button>
                 </div>
                 <div className="pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
                   <p className="text-xs mb-2" style={{ color: 'var(--text2)' }}>
-                    Generate one Perfect Knowledge document containing all actions, probabilities, rolls, and consequences. If Phase 3 is incomplete, you can force Phase 4; saved results will be included and unevaluated actions will be explicitly marked.
+                    Phase 4 simply compiles the saved Phase 3 results. If Phase 3 is incomplete, you can force the compilation; evaluated results are included and unevaluated actions are explicitly marked.
                   </p>
                   <button className="btn-primary w-full py-2" onClick={() => runPhase('pk', false, 'pk-generate')} disabled={processing || !actionRollsDone || phase1Done}>
-                    {processing && processPhase === 'pk' ? 'Generating the single Perfect Knowledge document…' : phase1Done ? 'Perfect Knowledge generated' : !actionsResolved ? `4 — FORCE Perfect Knowledge with saved results (${actionBatchProgress.processed}/${actionBatchProgress.total})` : '4 — Generate one Perfect Knowledge document'}
+                    {processing && processPhase === 'pk' ? 'Compiling Phase 3 results…' : phase1Done ? 'Phase 4 compilation complete' : !actionsResolved ? `4 — FORCE COMPILE saved results (${actionBatchProgress.processed}/${actionBatchProgress.total})` : '4 — Compile Phase 3 results'}
                   </button>
                 </div>
                 {processing && (processPhase === 'action-probabilities' || processPhase === 'action-rolls' || processPhase === 'action-results' || processPhase === 'pk') && (
